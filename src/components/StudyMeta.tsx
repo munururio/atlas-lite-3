@@ -1,0 +1,69 @@
+import { BookOpen, CirclePlay, Lightbulb, PenLine, type LucideIcon } from 'lucide-react'
+import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
+import { cn } from '../lib/cn'
+
+export const TYPE_META: Record<StudyItemType, { label: string; plural: string; icon: LucideIcon }> = {
+  lesson: { label: 'Aula', plural: 'Aulas', icon: CirclePlay },
+  example: { label: 'Exemplo', plural: 'Exemplos', icon: Lightbulb },
+  exercise: { label: 'Exercício', plural: 'Exercícios', icon: PenLine },
+  review: { label: 'Revisão', plural: 'Revisões', icon: BookOpen },
+}
+
+export const STATUS_LABEL: Record<StudyStatus, string> = {
+  pending: 'Pendente',
+  in_progress: 'Em andamento',
+  done: 'Concluída',
+}
+
+export const ORIGIN_META: Record<ModuleOrigin, { short: string; label: string; hint: string }> = {
+  course: { short: 'Curso', label: 'Confirmado no curso', hint: 'Veio do material do curso.' },
+  complement: { short: 'Complemento', label: 'Complemento proposto', hint: 'Adicionado depois, fora do guia.' },
+  catalog: { short: 'Catálogo', label: 'Confirmado no catálogo do curso', hint: 'Existe no catálogo atual do curso.' },
+}
+
+export function StatusIcon({ status, size = 22 }: { status: StudyStatus; size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden className="shrink-0">
+      {status === 'done' ? (
+        <>
+          <circle cx="11" cy="11" r="10" fill="#7c5cff" />
+          <path d="M6.6 11.3l2.9 2.9 5.9-6" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+        </>
+      ) : status === 'in_progress' ? (
+        <>
+          <circle cx="11" cy="11" r="9.25" fill="none" stroke="#3b82f6" strokeWidth="1.5" />
+          <path d="M11 4.5a6.5 6.5 0 0 1 0 13z" fill="#3b82f6" />
+        </>
+      ) : (
+        <circle cx="11" cy="11" r="9.25" fill="none" stroke="#3d3d4d" strokeWidth="1.5" />
+      )}
+    </svg>
+  )
+}
+
+export function TypeTag({ type, className }: { type: StudyItemType; className?: string }) {
+  const { label, icon: Icon } = TYPE_META[type]
+  return (
+    <span className={cn('inline-flex items-center gap-1.5 text-[13px] text-faint', className)}>
+      <Icon size={14} strokeWidth={1.8} aria-hidden />
+      {label}
+    </span>
+  )
+}
+
+/** Barra fina segmentada: um traço por atividade, com o estado real. */
+export function ProgressStrip({ statuses, className }: { statuses: StudyStatus[]; className?: string }) {
+  return (
+    <div className={cn('flex h-1.5 gap-[3px]', className)} aria-hidden>
+      {statuses.map((status, i) => (
+        <span
+          key={i}
+          className={cn(
+            'h-full min-w-[3px] flex-1 rounded-full transition-colors duration-300',
+            status === 'done' ? 'bg-violet' : status === 'in_progress' ? 'bg-blue/70' : 'bg-line',
+          )}
+        />
+      ))}
+    </div>
+  )
+}

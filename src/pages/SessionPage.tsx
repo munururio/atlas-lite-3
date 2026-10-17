@@ -1,0 +1,248 @@
+import { ArrowLeft, ArrowRight, Check, ExternalLink, MonitorPlay, SearchX } from 'lucide-react'
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
+import { StatusIcon, TypeTag } from '../components/StudyMeta'
+import { toast } from '../components/Toast'
+import { Button, ButtonLink, EmptyState, IconButton, Page, Toggle } from '../components/ui'
+import { COURSE_REFERENCE } from '../data/demo'
+import { cn } from '../lib/cn'
+import { relativeDay } from '../lib/date'
+import { useGoBack } from '../lib/nav'
+import { nextPendingIn, useCatalog } from '../state/catalog'
+import { dispatch, getState, useAtlasState } from '../state/store'
+
+const REVIEW_AFTER_DAYS = 3
+
+export default function SessionPage() {
+  const { itemId = '' } = useParams()
+  const state = useAtlasState()
+  const catalog = useCatalog()
+  const navigate = useNavigate()
+
+  const item = catalog.itemById.get(itemId)
+  const module = item ? catalog.moduleById.get(item.moduleId) : undefined
+  const goBack = useGoBack(module ? `/trilha/${module.id}` : '/trilha')
+
+  const record = state.records[itemId]
+  const status = record?.status ?? 'pending'
+  const review = state.reviews.find((r) => r.itemId === itemId)
+  const [notes, setNotes] = useState(record?.notes ?? '')
+  const doneHeading = useRef<HTMLParagraphElement>(null)
+  const justCompleted = useRef(false)
+
+  useEffect(() => {
+    if (module) dispatch({ type: 'focusModule', moduleId: module.id })
+  }, [module])
+
+  // nota salva automaticamente, sem botão extra
+  const latestNotes = useRef(notes)
+  latestNotes.current = notes
+  const saveNotes = useCallback(() => {
+    if (item && latestNotes.current !== (getState().records[item.id]?.notes ?? '')) {
+      dispatch({ type: 'setNotes', itemId: item.id, notes: latestNotes.current })
+    }
+  }, [item])
+
+  useEffect(() => {
+    const timer = window.setTimeout(saveNotes, 400)
+    return () => window.clearTimeout(timer)
+  }, [notes, saveNotes])
+
+  useEffect(() => saveNotes, [saveNotes])
+
+  useEffect(() => {
+    if (status === 'done' && justCompleted.current) {
+      justCompleted.current = false
+      doneHeading.current?.focus()
+    }
+  }, [status])
+
+  if (!item || !module) {
+    return (
+      <Page>
+        <EmptyState
+          icon={<SearchX size={22} />}
+          title="Atividade não encontrada"
+          action={
+            <ButtonLink to="/trilha" variant="secondary">
+              Ir para a trilha
+            </ButtonLink>
+          }
+        />
+      </Page>
+    )
+  }
+
+  const items = catalog.itemsByModule.get(module.id) ?? []
+  const index = items.indexOf(item)
+  const done = status === 'done'
+  const following = done ? nextPendingIn(state, items, index) : undefined
+
+  const complete = () => {
+    justCompleted.current = true
+    dispatch({ type: 'setStatus', itemId: item.id, moduleId: module.id, status: 'done' })
+  }
+
+  const notYet = () => {
+    const previous = getState()
+    dispatch({ type: 'setStatus', itemId: item.id, moduleId: module.id, status: 'in_progress' })
+    toast('Fica para depois', { label: 'Desfazer', onAction: () => dispatch({ type: 'restore', state: previous }) })
+    goBack()
+  }
+
+  return (
+    <Page>
+      <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top)-18px)] flex-col md:min-h-0">
+        <div className="flex h-12 items-center justify-between">
+          <IconButton label="Voltar" onClick={goBack} className="-ml-3">
+            <ArrowLeft size={22} />
+          </IconButton>
+          <Link
+            to={`/trilha/${module.id}`}
+            className="flex h-11 items-center rounded-full px-3 font-mono text-[12px] text-faint transition-colors hover:text-mute"
+          >
+            {module.code}
+            <span className="mx-1.5 text-line">·</span>
+            <span className="tabular">
+              {index + 1}/{items.length}
+            </span>
+          </Link>
+          <span className="size-11" aria-hidden />
+        </div>
+
+        <header className="pt-8">
+          <TypeTag type={item.type} />
+          <h1 className="mt-3 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
+            {item.title}
+          </h1>
+          <p className="mt-2 text-[14px] text-mute">{module.title}</p>
+        </header>
+
+        {done && (
+          <section className="mt-8 rounded-card border border-violet/25 bg-violet/[0.07] p-4 pb-2" aria-labelledby="done-heading">
+            <div className="flex items-center gap-3 px-1">
+              <span className="animate-pop">
+                <StatusIcon status="done" size={26} />
+              </span>
+              <p id="done-heading" ref={doneHeading} tabIndex={-1} className="text-[15px] font-medium text-ink outline-none">
+                Concluída
+              </p>
+            </div>
+            <div className="mt-2 border-t border-violet/15 pt-1">
+              <Toggle
+                label="Comparei minha solução com a do professor"
+                checked={!!record?.comparedWithTeacher}
+                onChange={(value) => dispatch({ type: 'setCompared', itemId: item.id, value })}
+              />
+              <Toggle
+                label="Revisar daqui a alguns dias"
+                description={review ? `Na fila · ${relativeDay(review.dueAt)}` : `Volta na Revisão em ${REVIEW_AFTER_DAYS} dias`}
+                checked={!!review}
+                onChange={(value) =>
+                  dispatch(
+                    value
+                      ? { type: 'scheduleReview', itemId: item.id, inDays: REVIEW_AFTER_DAYS }
+                      : { type: 'cancelReview', itemId: item.id },
+                  )
+                }
+              />
+            </div>
+          </section>
+        )}
+
+        <div className="mt-8 flex items-center gap-4 rounded-2xl border border-line bg-surface p-4">
+          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-raised text-violet-soft">
+            <MonitorPlay size={20} aria-hidden />
+          </span>
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] text-ink">Assista no curso</span>
+            <span className="mt-0.5 block truncate text-[13px] text-faint">
+              {(item.reference ?? COURSE_REFERENCE).replace('Curso · ', '')} · {module.code}
+            </span>
+          </span>
+          {item.url && (
+            <a
+              href={item.url}
+              target="_blank"
+              rel="noreferrer"
+              aria-label="Abrir aula"
+              className="flex size-11 items-center justify-center rounded-full text-mute hover:text-ink"
+            >
+              <ExternalLink size={18} />
+            </a>
+          )}
+        </div>
+
+        <label className="mt-6 block">
+          <span className="mb-2 block text-[13px] text-mute">
+            Nota <span className="text-faint">(opcional)</span>
+          </span>
+          <textarea
+            value={notes}
+            onChange={(e) => setNotes(e.target.value)}
+            onBlur={saveNotes}
+            rows={3}
+            placeholder="Uma ideia, uma dúvida, onde travou…"
+            className="block min-h-[96px] w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[15px] leading-relaxed text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none"
+          />
+        </label>
+
+        {item.custom && (
+          <button
+            type="button"
+            onClick={() => {
+              dispatch({ type: 'removeItem', itemId: item.id })
+              toast('Atividade removida')
+              navigate(`/trilha/${module.id}`, { replace: true })
+            }}
+            className="mt-4 h-11 self-start rounded-full px-1 text-[13px] text-faint hover:text-mute"
+          >
+            Remover atividade
+          </button>
+        )}
+
+        <div className="min-h-8 flex-1" />
+
+        <div
+          className={cn(
+            'sticky bottom-0 -mx-5 bg-[linear-gradient(to_top,var(--color-canvas)_72%,transparent)] px-5 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-6',
+            'md:static md:mx-0 md:bg-none md:px-0 md:pb-0',
+          )}
+        >
+          {done ? (
+            following ? (
+              <Button
+                variant="primary"
+                size="lg"
+                className="w-full"
+                onClick={() => navigate(`/estudar/${following.id}`, { replace: true })}
+                aria-label={`Próxima: ${following.title}`}
+              >
+                Próxima
+                <ArrowRight size={18} aria-hidden />
+              </Button>
+            ) : (
+              <ButtonLink to={`/trilha/${module.id}`} replace variant="primary" size="lg" className="w-full">
+                <Check size={18} aria-hidden />
+                Módulo em dia
+              </ButtonLink>
+            )
+          ) : (
+            <Button variant="primary" size="lg" className="w-full" onClick={complete}>
+              <Check size={18} aria-hidden />
+              Concluí
+            </Button>
+          )}
+          <div className="mt-2 grid grid-cols-2 gap-2">
+            <Button variant="secondary" onClick={notYet}>
+              Ainda não
+            </Button>
+            <Button variant="ghost" onClick={goBack}>
+              Voltar
+            </Button>
+          </div>
+        </div>
+      </div>
+    </Page>
+  )
+}

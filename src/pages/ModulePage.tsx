@@ -1,0 +1,260 @@
+import { ArrowLeft, ArrowRight, Check, ChevronRight, Inbox, Plus } from 'lucide-react'
+import { useState } from 'react'
+import { Link, useParams } from 'react-router'
+import { AddItemSheet } from '../components/ModuleForms'
+import { Sheet } from '../components/Sheet'
+import { ORIGIN_META, ProgressStrip, STATUS_LABEL, StatusIcon, TYPE_META, TypeTag } from '../components/StudyMeta'
+import { toast } from '../components/Toast'
+import { Button, ButtonLink, EmptyState, IconButton, Page } from '../components/ui'
+import type { ModuleOrigin, StudyItem, StudyItemType } from '../data/types'
+import { cn } from '../lib/cn'
+import { useGoBack } from '../lib/nav'
+import { plural } from '../lib/text'
+import { nextPendingIn, progressOf, statusOf, useCatalog } from '../state/catalog'
+import { dispatch, getState, useAtlasState } from '../state/store'
+import NotFoundPage from './NotFoundPage'
+
+type Filter = StudyItemType | 'all'
+
+export default function ModulePage() {
+  const { moduleId = '' } = useParams()
+  const state = useAtlasState()
+  const catalog = useCatalog()
+  const goBack = useGoBack('/trilha')
+  const [filter, setFilter] = useState<Filter>('all')
+  const [originOpen, setOriginOpen] = useState(false)
+  const [adding, setAdding] = useState(false)
+  const [confirmDelete, setConfirmDelete] = useState(false)
+
+  const module = catalog.moduleById.get(moduleId)
+  if (!module) return <NotFoundPage />
+
+  const items = catalog.itemsByModule.get(module.id) ?? []
+  const progress = progressOf(state, items)
+  const next = nextPendingIn(state, items)
+  const area = catalog.areas.find((a) => a.id === module.areaId)
+  const types = (Object.keys(TYPE_META) as StudyItemType[]).filter((t) => items.some((i) => i.type === t))
+  const visible = filter === 'all' ? items : items.filter((i) => i.type === filter)
+
+  const toggle = (item: StudyItem) => {
+    const previous = getState()
+    const done = statusOf(state, item.id) === 'done'
+    dispatch({ type: 'setStatus', itemId: item.id, moduleId: module.id, status: done ? 'pending' : 'done' })
+    toast(done ? 'Desmarcada' : 'Concluída', {
+      label: 'Desfazer',
+      onAction: () => dispatch({ type: 'restore', state: previous }),
+    })
+  }
+
+  return (
+    <Page>
+      <div className="flex h-12 items-center justify-between">
+        <IconButton label="Voltar" onClick={goBack} className="-ml-3">
+          <ArrowLeft size={22} />
+        </IconButton>
+        <button
+          type="button"
+          onClick={() => setOriginOpen(true)}
+          className={cn(
+            'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[12px] font-medium transition-colors',
+            module.origin === 'course' ? 'border-line text-mute hover:text-ink' : 'border-blue/40 text-blue-soft',
+          )}
+          aria-label={`Origem: ${ORIGIN_META[module.origin].label}. Alterar`}
+        >
+          {ORIGIN_META[module.origin].short}
+        </button>
+      </div>
+
+      <header className="pt-5">
+        <p className="font-mono text-[13px] text-violet-soft">
+          {module.code}
+          {area && <span className="font-sans text-faint"> · {area.name}</span>}
+        </p>
+        <h1 className="mt-2 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
+          {module.title}
+        </h1>
+        {items.length > 0 && (
+          <p className="mt-2 text-[14px] text-mute">
+            {plural(items.length, 'atividade', 'atividades')}
+            {progress.hasData && (
+              <span className="text-faint"> · {plural(progress.done, 'concluída', 'concluídas')}</span>
+            )}
+          </p>
+        )}
+        {module.prerequisites.length > 0 && (
+          <p className="mt-2 text-[13px] text-faint">
+            Antes:{' '}
+            {module.prerequisites
+              .map((id) => catalog.moduleById.get(id)?.code)
+              .filter(Boolean)
+              .join(', ')}
+          </p>
+        )}
+      </header>
+
+      {items.length > 0 && (
+        <>
+          <ProgressStrip statuses={items.map((i) => statusOf(state, i.id))} className="mt-6" />
+          {next ? (
+            <ButtonLink
+              to={`/estudar/${next.id}`}
+              variant="primary"
+              size="lg"
+              className="mt-6 w-full"
+              aria-label={`${progress.hasData ? 'Continuar' : 'Começar'}: ${next.title}`}
+            >
+              {progress.hasData ? 'Continuar' : 'Começar'}
+              <ArrowRight size={18} aria-hidden />
+            </ButtonLink>
+          ) : (
+            <div className="mt-6 flex h-[52px] items-center justify-center gap-2 rounded-full border border-violet/30 bg-violet/10 text-[15px] text-violet-soft">
+              <Check size={18} aria-hidden />
+              Tudo concluído
+            </div>
+          )}
+
+          {types.length > 1 && (
+            <div className="no-scrollbar -mx-5 mt-8 flex gap-2 overflow-x-auto px-5 md:mx-0 md:px-0" role="group" aria-label="Filtrar">
+              {(['all', ...types] as Filter[]).map((t) => {
+                const count = t === 'all' ? items.length : items.filter((i) => i.type === t).length
+                return (
+                  <button
+                    key={t}
+                    type="button"
+                    aria-pressed={filter === t}
+                    onClick={() => setFilter(t)}
+                    className={cn(
+                      'inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[13px] transition-colors',
+                      filter === t ? 'border-transparent bg-raised text-ink' : 'border-line text-faint hover:text-mute',
+                    )}
+                  >
+                    {t === 'all' ? 'Tudo' : TYPE_META[t].plural}
+                    <span className="font-mono text-[11px] text-faint tabular">{count}</span>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+
+          <ul className={cn('overflow-hidden rounded-card border border-line/80 bg-surface shadow-card', types.length > 1 ? 'mt-4' : 'mt-8')}>
+            {visible.map((item, i) => {
+              const status = statusOf(state, item.id)
+              const isNext = item === next
+              return (
+                <li key={item.id} className={cn('flex items-center', i > 0 && 'border-t border-line/70')}>
+                  <button
+                    type="button"
+                    onClick={() => toggle(item)}
+                    aria-pressed={status === 'done'}
+                    aria-label={`${item.title}: ${STATUS_LABEL[status]}. ${status === 'done' ? 'Desmarcar' : 'Marcar como concluída'}`}
+                    className="flex size-[60px] shrink-0 items-center justify-center transition-transform active:scale-90"
+                  >
+                    <StatusIcon status={status} />
+                  </button>
+                  <Link
+                    to={`/estudar/${item.id}`}
+                    className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 transition-colors hover:bg-white/[0.02]"
+                  >
+                    <span className="min-w-0 flex-1">
+                      <span className={cn('block text-[15px] leading-snug', status === 'done' ? 'text-mute' : 'text-ink')}>
+                        {item.title}
+                      </span>
+                      <span className="mt-0.5 flex items-center gap-2">
+                        <TypeTag type={item.type} />
+                        {isNext && <span className="text-[12px] font-medium text-violet-soft">próxima</span>}
+                      </span>
+                    </span>
+                    <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+                  </Link>
+                </li>
+              )
+            })}
+          </ul>
+        </>
+      )}
+
+      {items.length === 0 ? (
+        <EmptyState
+          icon={<Inbox size={22} />}
+          title="Sem atividades ainda"
+          text={module.custom ? 'Adicione as aulas deste módulo.' : 'As aulas deste módulo ainda serão importadas do curso.'}
+          action={
+            <Button variant="secondary" onClick={() => setAdding(true)}>
+              <Plus size={18} aria-hidden />
+              Adicionar atividade
+            </Button>
+          }
+        />
+      ) : (
+        <Button variant="ghost" className="mt-3 w-full" onClick={() => setAdding(true)}>
+          <Plus size={18} aria-hidden />
+          Adicionar atividade
+        </Button>
+      )}
+
+      {!module.custom && items.some((i) => !i.custom) && (
+        <p className="mt-8 text-center text-[12px] text-faint">Demonstração · amostra do curso, a conferir</p>
+      )}
+
+      {module.custom && (
+        <div className="mt-10 flex justify-center">
+          {confirmDelete ? (
+            <div className="flex gap-2">
+              <Button variant="ghost" onClick={() => setConfirmDelete(false)}>
+                Cancelar
+              </Button>
+              <Button
+                variant="secondary"
+                className="border-[#5a2a36] text-[#ff9aa8]"
+                onClick={() => {
+                  dispatch({ type: 'removeModule', moduleId: module.id })
+                  goBack()
+                  toast('Módulo excluído')
+                }}
+              >
+                Excluir módulo
+              </Button>
+            </div>
+          ) : (
+            <Button variant="ghost" className="text-faint" onClick={() => setConfirmDelete(true)}>
+              Excluir módulo
+            </Button>
+          )}
+        </div>
+      )}
+
+      <AddItemSheet open={adding} onClose={() => setAdding(false)} moduleId={module.id} />
+
+      <Sheet open={originOpen} onClose={() => setOriginOpen(false)} title="Origem do módulo">
+        <div className="space-y-2 pt-1" role="radiogroup" aria-label="Origem do módulo">
+          {(Object.keys(ORIGIN_META) as ModuleOrigin[]).map((origin, i) => {
+            const selected = module.origin === origin
+            return (
+              <button
+                key={origin}
+                type="button"
+                role="radio"
+                aria-checked={selected}
+                data-autofocus={i === 0 ? true : undefined}
+                onClick={() => {
+                  dispatch({ type: 'setModuleOrigin', moduleId: module.id, origin })
+                  setOriginOpen(false)
+                }}
+                className={cn(
+                  'flex w-full items-center gap-4 rounded-2xl border px-4 py-3.5 text-left transition-colors',
+                  selected ? 'border-violet/60 bg-violet/10' : 'border-line hover:bg-white/[0.03]',
+                )}
+              >
+                <span className="min-w-0 flex-1">
+                  <span className="block text-[15px] text-ink">{ORIGIN_META[origin].label}</span>
+                  <span className="mt-0.5 block text-[13px] text-faint">{ORIGIN_META[origin].hint}</span>
+                </span>
+                {selected && <Check size={18} className="shrink-0 text-violet-soft" aria-hidden />}
+              </button>
+            )
+          })}
+        </div>
+      </Sheet>
+    </Page>
+  )
+}

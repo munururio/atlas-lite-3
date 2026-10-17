@@ -1,0 +1,31 @@
+import { lazy } from 'react'
+import { createHashRouter, RouterProvider } from 'react-router'
+import { AppShell } from './components/AppShell'
+import NotFoundPage from './pages/NotFoundPage'
+import TodayPage from './pages/TodayPage'
+
+// Hoje carrega junto; as demais telas chegam sob demanda
+const TrailPage = lazy(() => import('./pages/TrailPage'))
+const ModulePage = lazy(() => import('./pages/ModulePage'))
+const SessionPage = lazy(() => import('./pages/SessionPage'))
+const ReviewPage = lazy(() => import('./pages/ReviewPage'))
+
+
+// Hash router: funciona em hospedagem estática sem configuração de servidor
+const router = createHashRouter([
+  {
+    element: <AppShell />,
+    children: [
+      { index: true, element: <TodayPage /> },
+      { path: 'trilha', element: <TrailPage /> },
+      { path: 'trilha/:moduleId', element: <ModulePage /> },
+      { path: 'estudar/:itemId', element: <SessionPage /> },
+      { path: 'revisao', element: <ReviewPage /> },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+])
+
+export default function App() {
+  return <RouterProvider router={router} />
+}
