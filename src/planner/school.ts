@@ -8,7 +8,8 @@ import type { BlockedDay, PlanNote, PlannerExam, PlannerPreferences, SchoolBlock
  *  • Véspera de QUALQUER prova: nenhuma matemática nova. O dia vai para a
  *    preparação de TODAS as provas do dia seguinte (uma para cada, pelo tempo
  *    da dificuldade), dentro da disponibilidade do dia.
- *  • Dia da prova: nenhuma matemática nova.
+ *  • Dia da prova: nenhuma matemática nova — mesmo depois de marcar a prova
+ *    como realizada (ela só deixa de pedir preparação).
  *  • Dias comuns: 30 min (configurável) para a próxima avaliação que estiver
  *    dentro da janela de preparação. Com várias provas perto, vai para a que tem
  *    mais preparação faltando por dia que resta: isso junta urgência, dificuldade
@@ -30,6 +31,31 @@ const DIFFICULTY_ORDER = { dificil: 0, normal: 1, leve: 2 } as const
 
 /** Bloco menor que isto não ajuda a estudar; abaixo dele, o aviso de pouco tempo basta. */
 const MIN_BLOCK_MINUTES = 15
+
+const sum = (values: number[]) => values.reduce((total, m) => total + m, 0)
+
+/**
+ * Minutos de cada preparação da véspera (a mais difícil primeiro) dentro da
+ * disponibilidade do dia. Sem tempo para todas, cada uma encolhe na proporção,
+ * sem ficar abaixo de MIN_BLOCK_MINUTES; se nem assim cabem, as últimas (as mais
+ * leves) ficam de fora e o tempo vai para as outras — a soma nunca passa do dia.
+ */
+export function fitEve(wanted: number[], available: number): number[] {
+  for (let n = wanted.length; n > 0; n--) {
+    const some = wanted.slice(0, n)
+    if (sum(some) <= available) return some
+    const scale = available / sum(some)
+    const minutes = some.map((m) => Math.max(MIN_BLOCK_MINUTES, Math.floor((m * scale) / 5) * 5))
+    // o mínimo por bloco pode passar do dia: tira dos maiores, de 5 em 5
+    while (sum(minutes) > available) {
+      const largest = minutes.indexOf(Math.max(...minutes))
+      if (minutes[largest] <= MIN_BLOCK_MINUTES) break
+      minutes[largest] = Math.max(MIN_BLOCK_MINUTES, minutes[largest] - 5)
+    }
+    if (sum(minutes) <= available) return minutes
+  }
+  return []
+}
 
 export interface SchoolPlan {
   /** preparações de `from` até `to`, em ordem de data */
@@ -54,9 +80,11 @@ export function planSchool(args: {
   prefs: PlannerPreferences
 }): SchoolPlan {
   const { from, to, unavailable, prefs } = args
-  const open = args.exams
-    .filter((e) => !e.done && e.date >= from)
+  const ahead = args.exams
+    .filter((e) => e.date >= from)
     .sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject) || a.id.localeCompare(b.id))
+  // prova realizada não pede preparação, mas o dia dela continua sendo dia de prova
+  const open = ahead.filter((e) => !e.done)
   const byId = new Map(args.exams.map((e) => [e.id, e]))
 
   // o que já foi feito: por dia, e por prova (antes de `from`) para a distribuição
@@ -94,7 +122,7 @@ export function planSchool(args: {
 
   for (let day = from; day <= to; day = addDaysToKey(day, 1)) {
     const tomorrow = addDaysToKey(day, 1)
-    const examsToday = open.filter((e) => e.date === day)
+    const examsToday = ahead.filter((e) => e.date === day)
     const examsTomorrow = open.filter((e) => e.date === tomorrow)
     const doneToday = doneOn.get(day) ?? []
 
@@ -120,18 +148,18 @@ export function planSchool(args: {
         (a, b) => DIFFICULTY_ORDER[a.difficulty] - DIFFICULTY_ORDER[b.difficulty] || a.subject.localeCompare(b.subject),
       )
       const wanted = eve.map((e) => prefs.eveMinutesByDifficulty[e.difficulty])
-      const total = wanted.reduce((sum, m) => sum + m, 0)
-      const scale = total > prefs.dailyMinutes ? prefs.dailyMinutes / total : 1
-      if (scale < 1) {
+      const total = sum(wanted)
+      const minutes = fitEve(wanted, prefs.dailyMinutes)
+      if (total > prefs.dailyMinutes) {
+        const left = eve.slice(minutes.length).map((e) => e.subject)
         limitations.push({
           code: 'school-tight',
-          message: `Véspera de ${eve.length} provas (${fmtDay(tomorrow)}): ${total} min de preparação pedidos, ${prefs.dailyMinutes} min disponíveis. Cada matéria ficou com menos tempo.`,
+          message: `Véspera de ${eve.length} provas (${fmtDay(tomorrow)}): ${total} min de preparação pedidos, ${prefs.dailyMinutes} min disponíveis. ${
+            left.length ? `Sem tempo para ${listPt(left)} nesse dia.` : 'Cada matéria ficou com menos tempo.'
+          }`,
         })
       }
-      eve.forEach((exam, i) => {
-        const minutes = Math.max(MIN_BLOCK_MINUTES, Math.floor((wanted[i] * scale) / 5) * 5)
-        place(block(exam, day, 'eve', minutes, doneToday.includes(exam.id)))
-      })
+      minutes.forEach((m, i) => place(block(eve[i], day, 'eve', m, doneToday.includes(eve[i].id))))
       // preparação de outra prova já feita hoje continua aparecendo como feita
       for (const examId of doneToday) {
         const exam = byId.get(examId)
