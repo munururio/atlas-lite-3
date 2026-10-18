@@ -39,7 +39,8 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
               type="button"
               onClick={() => {
                 dispatch({ type: 'removeProblem', problemId: problem.id })
-                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem }) })
+                // desfazer devolve o problema e as tentativas (a evidência delas)
+                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem, attempts: mine }) })
               }}
               className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute"
             >

@@ -5,7 +5,7 @@ import { AttemptButtons, DifficultyDots, ProblemLink, skillNames } from '../comp
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
-import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP } from '../curriculum/knowledge'
+import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
 import { challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges } from '../curriculum/olympic'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
@@ -18,7 +18,10 @@ import NotFoundPage from './NotFoundPage'
 
 const PRACTICE_PREVIEW = 6
 
-const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
+const day = (iso: string) => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(date)
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -59,9 +62,14 @@ export default function SkillPage() {
   // prática do curso que ainda não foi feita: Embasamento primeiro quando a teoria já é conhecida
   const pendingPractice = (list: typeof materials.fixacao) => list.filter((i) => state.records[i.id]?.status !== 'done')
   const knowsTheory = isAvailable(status.stage)
-  const practice = knowsTheory
-    ? [...pendingPractice(materials.embasamento), ...pendingPractice(materials.fixacao)]
-    : [...pendingPractice(materials.fixacao), ...pendingPractice(materials.embasamento)]
+  // nos desafios (ou dominada) a prática do curso é opcional: só aparece se você quis continuar com ela
+  const optionalPractice = stageIndex(status.stage) >= stageIndex('desafiar')
+  const practiceOff = optionalPractice && !view.knowledge.keepUnPractice
+  const practice = practiceOff
+    ? []
+    : knowsTheory
+      ? [...pendingPractice(materials.embasamento), ...pendingPractice(materials.fixacao)]
+      : [...pendingPractice(materials.fixacao), ...pendingPractice(materials.embasamento)]
 
   const challenges = challengesFor(skill.id, olympicView.problems, olympicView.attempts, (id) => view.status.get(id)?.stage)
   const next = readyForChallenges(status.stage) ? nextChallenge(challenges) : undefined
@@ -108,7 +116,7 @@ export default function SkillPage() {
       {practice.length > 0 && (
         <section className="mt-8" aria-labelledby="practice-heading">
           <Eyebrow className="px-1">
-            <span id="practice-heading">{status.stage === 'dominada' ? 'Prática opcional no curso' : 'Praticar no curso'}</span>
+            <span id="practice-heading">{optionalPractice ? 'Prática opcional no curso' : 'Praticar no curso'}</span>
           </Eyebrow>
           <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
             {knowsTheory
@@ -135,6 +143,15 @@ export default function SkillPage() {
             <p className="mt-2 px-1 text-[12px] text-faint">E mais {practice.length - PRACTICE_PREVIEW} no material abaixo.</p>
           )}
         </section>
+      )}
+
+      {practiceOff && materials.fixacao.length + materials.embasamento.length > 0 && (
+        <p className="mt-8 px-1 text-[13px] leading-relaxed text-faint">
+          Exercícios do curso desligados para o que você já sabe.{' '}
+          <Link to="/ponto-de-partida" className="text-mute underline underline-offset-2 hover:text-ink">
+            Mudar no ponto de partida
+          </Link>
+        </p>
       )}
 
       <section className="mt-8" aria-labelledby="challenge-heading">
@@ -185,7 +202,7 @@ export default function SkillPage() {
         </Eyebrow>
         <Card className="mt-3 divide-y divide-line/70 px-5">
           <Row label="Conhecimento declarado">
-            {status.declared ? `${DECLARED_SHORT[status.declared.level]} · ${day(status.declared.at)}` : <span className="text-faint">Não declarado</span>}
+            {status.declared ? [DECLARED_SHORT[status.declared.level], day(status.declared.at)].filter(Boolean).join(' · ') : <span className="text-faint">Não declarado</span>}
           </Row>
           <Row label="Aulas do curso assistidas">
             {status.watched.total ? `${status.watched.done} de ${status.watched.total}` : <span className="text-faint">sem aula no curso</span>}

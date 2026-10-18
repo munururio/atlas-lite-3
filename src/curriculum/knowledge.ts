@@ -82,13 +82,15 @@ export const emptyKnowledge: KnowledgeState = { declared: {}, flags: {}, watched
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+/** data-hora que o Date entende (texto qualquer quebraria a formatação na tela) */
+export const isTimestamp = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value))
 
 /** Lê o que está salvo, aproveitando só o que é válido (dados quebrados não derrubam a tela). */
 export function knowledgeFrom(raw: unknown): KnowledgeState {
   if (!isRecord(raw)) return emptyKnowledge
   const declared: KnowledgeState['declared'] = {}
   for (const [id, entry] of Object.entries(isRecord(raw.declared) ? raw.declared : {})) {
-    if (isRecord(entry) && DECLARED_LEVELS.includes(entry.level as DeclaredLevel) && typeof entry.at === 'string') {
+    if (isRecord(entry) && DECLARED_LEVELS.includes(entry.level as DeclaredLevel) && isTimestamp(entry.at)) {
       declared[id] = { level: entry.level as DeclaredLevel, at: entry.at }
     }
   }
@@ -100,14 +102,14 @@ export function knowledgeFrom(raw: unknown): KnowledgeState {
   }
   const watchedModules: KnowledgeState['watchedModules'] = {}
   for (const [id, at] of Object.entries(isRecord(raw.watchedModules) ? raw.watchedModules : {})) {
-    if (typeof at === 'string') watchedModules[id] = at
+    if (isTimestamp(at)) watchedModules[id] = at
   }
   return {
     declared,
     flags,
     watchedModules,
     keepUnPractice: raw.keepUnPractice !== false,
-    ...(typeof raw.onboardedAt === 'string' && { onboardedAt: raw.onboardedAt }),
+    ...(isTimestamp(raw.onboardedAt) && { onboardedAt: raw.onboardedAt }),
   }
 }
 
@@ -158,17 +160,30 @@ function completion(items: StudyItem[], doneAt: (item: StudyItem) => string | un
 /** Fixação indo bem em pelo menos tantas atividades (ou todas, se houver menos) libera o Embasamento. */
 const GOOD_FIXACAO = 2
 
-/** Até onde um resultado difícil faz recuar: Fixação volta à teoria, Embasamento volta à Fixação. */
-const LEVEL_FLOOR = { 1: 'aprender', 2: 'fixar' } as const
+/**
+ * Resultado difícil:
+ *  • Fixação (nível 1, fácil) → volta à teoria, de qualquer estágio: errar o
+ *    básico mostra que falta teoria, mesmo para quem disse que domina.
+ *  • Embasamento (nível 2) → recua um passo, nunca abaixo da Fixação: quem
+ *    domina e faz o Embasamento (Cenário D) não volta para a aula por uma lista.
+ */
+const AFTER_HARD: Record<SkillStage, string> = {
+  aprender: 'rever a teoria',
+  fixar: 'voltar à Fixação',
+  consolidar: 'mais Embasamento antes dos desafios',
+  desafiar: 'seguir nos desafios, sem considerar dominada',
+  dominada: '',
+}
 
 /** Tentativa de um desafio que treina a habilidade. */
 export interface ChallengeEvidence {
+  problemId: string
   at: string
   result: 'sozinho' | 'com-dica' | 'nao-resolvi'
   label: string
 }
 
-/** Desafios resolvidos sozinho para considerar a habilidade dominada. */
+/** Desafios DIFERENTES resolvidos sozinho para considerar a habilidade dominada. */
 const SOLVED_TO_MASTER = 2
 /** Desafios seguidos sem resolver para voltar a consolidar. */
 const FAILS_TO_CONSOLIDATE = 2
@@ -215,11 +230,11 @@ export function skillStatus(
       reasons.push(`${why} (${fmt(at)}).`)
     }
   }
-  const lower = (floor: SkillStage, why: string, at: string) => {
-    const to = STAGES[Math.max(stageIndex(floor), stageIndex(stage) - 1)]
+  const hard = (item: StudyItem, level: 1 | 2, at: string) => {
+    const to = level === 1 ? 'aprender' : STAGES[Math.max(stageIndex('fixar'), stageIndex(stage) - 1)]
     if (stageIndex(to) < stageIndex(stage)) {
       stage = to
-      reasons.push(`${why} (${fmt(at)}).`)
+      reasons.push(`${item.title} foi difícil: ${AFTER_HARD[to]} (${fmt(at)}).`)
     }
   }
 
@@ -244,7 +259,7 @@ export function skillStatus(
       at: r.at,
       apply: () => {
         if (r.result === 'dificil') {
-          lower(LEVEL_FLOOR[r.level], `${r.item.title} foi difícil: ${r.level === 1 ? 'rever a teoria' : 'voltar à Fixação'}`, r.at)
+          hard(r.item, r.level, r.at)
         } else if (r.result === 'bem' && r.level === 1) {
           goodFix += 1
           if (goodFix >= Math.min(GOOD_FIXACAO, materials.fixacao.length)) raise('consolidar', `Fixação indo bem (${goodFix})`, r.at)
@@ -256,17 +271,18 @@ export function skillStatus(
   }
   // nível 3: desafios olímpicos
   const attempts = challenges.filter((c) => after(c.at))
-  let solo = 0
+  // o mesmo problema resolvido de novo (ou um clique repetido) não conta duas vezes
+  const solved = new Set<string>()
   let failStreak = 0
   for (const c of attempts) {
     events.push({
       at: c.at,
       apply: () => {
         if (c.result === 'sozinho') {
-          solo += 1
+          solved.add(c.problemId)
           failStreak = 0
           raise('desafiar', `${c.label}: resolvido sozinho`, c.at)
-          if (solo >= SOLVED_TO_MASTER) raise('dominada', `${solo} desafios resolvidos sozinho`, c.at)
+          if (solved.size >= SOLVED_TO_MASTER) raise('dominada', `${solved.size} desafios diferentes resolvidos sozinho`, c.at)
         } else if (c.result === 'com-dica') {
           failStreak = 0
         } else {

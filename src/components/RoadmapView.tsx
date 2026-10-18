@@ -12,10 +12,14 @@ import { Card, Eyebrow } from './ui'
 const MONTH_WEEKS = 4
 
 const weeks = (stage: RoadmapStage) =>
-  stage.weekFrom === stage.weekTo ? `semana ${stage.weekFrom}` : `semanas ${stage.weekFrom}–${stage.weekTo}`
+  stage.sessions === undefined
+    ? `semana ${stage.weekFrom} · sem estimativa`
+    : stage.weekFrom === stage.weekTo
+      ? `semana ${stage.weekFrom}`
+      : `semanas ${stage.weekFrom}–${stage.weekTo}`
 
 function stepOf(item: RoadmapSkill) {
-  if (!item.minutes && item.stage !== 'desafiar' && item.stage !== 'dominada') {
+  if (!item.material && item.stage !== 'desafiar' && item.stage !== 'dominada') {
     return 'Sem aula no curso: o treino depende do banco olímpico'
   }
   return STAGE_STEP[item.stage]

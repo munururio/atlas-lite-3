@@ -87,8 +87,10 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   notes.push(...school.notes)
   const blocked = new Set(school.blockedDays.map((d) => d.date))
   const schoolMinutes = (day: string) => school.minutesByDay.get(day) ?? 0
+  /** disponibilidade geral do dia que sobra depois da escola: teto rígido */
+  const dayRoom = (day: string) => prefs.dailyMinutes - schoolMinutes(day)
   /** tempo de matemática que cabe no dia, depois da escola */
-  const mathRoom = (day: string) => Math.min(prefs.minutesPerSession, prefs.dailyMinutes - schoolMinutes(day))
+  const mathRoom = (day: string) => Math.min(prefs.minutesPerSession, dayRoom(day))
 
   // ── O que já foi feito nesta semana ──────────────────────────────────────
   const doneMap = new Map<string, DoneDay>()
@@ -118,8 +120,11 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const chosen: Array<{ date: string; kind: MathSession['kind'] }> = []
   // a sessão de hoje já começou: ela conta, onde quer que caia (num dia bloqueado, sem nada novo)
   if (startedToday) chosen.push({ date: today, kind: required > 0 && !blocked.has(today) ? 'required' : 'optional' })
+  // num dia bloqueado ela não se chama obrigatória, mas o que foi feito conta na meta da semana
+  const frozenToday = startedToday && required > 0 && blocked.has(today) ? 1 : 0
+  const requiredCount = () => chosen.filter((c) => c.kind === 'required').length + frozenToday
   const pool = candidates.filter((day) => !chosen.some((c) => c.date === day)).sort(rank)
-  while (chosen.filter((c) => c.kind === 'required').length < required && pool.length) {
+  while (requiredCount() < required && pool.length) {
     chosen.push({ date: pool.shift()!, kind: 'required' })
   }
 
@@ -130,12 +135,13 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     if (heavyWeek) {
       notes.push({ code: 'optional-suspended', message: 'Sessão opcional suspensa: semana com prova difícil ou várias provas.' })
     } else {
-      const already = chosen.filter((c) => c.kind === 'optional').length
+      // a sessão congelada de hoje conta na meta, não como a opcional
+      const already = chosen.filter((c) => c.kind === 'optional').length - frozenToday
       for (const day of pool.slice(0, Math.max(0, prefs.optionalSessions - already))) chosen.push({ date: day, kind: 'optional' })
     }
   }
 
-  const gotRequired = chosen.filter((c) => c.kind === 'required').length
+  const gotRequired = requiredCount()
   const blockedFree = free.filter((day) => blocked.has(day))
   if (blocked.has(today) && !startedToday) {
     const day = school.blockedDays.find((d) => d.date === today)!
@@ -173,6 +179,8 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   // o próximo cálculo ajusta.
   const assigned = new Set<string>()
   const exhausted = new Set<string>()
+  /** atividade que não coube em nenhum dia escolhido, nem sozinha */
+  const tooLong = new Map<string, { title: string; minutes: number }>()
   const blocks = input.queue.map((block) => ({ block, pending: block.activities.filter((a) => statusOf(a.id) !== 'done') }))
   const open = (pending: PlannerActivity[], date: string) =>
     pending.filter((a) => !assigned.has(a.id) && !(input.postponed[a.id] && input.postponed[a.id] > date))
@@ -188,11 +196,23 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   }
   const noSpent: Spent = { theory: 0, follow: 0, practice: 0, challenges: 0, units: [] }
 
-  /** O que uma habilidade põe nesta sessão, pelo passo em que ela está. */
-  const pick = (block: SkillBlock, available: PlannerActivity[], room: number, empty: boolean, spent: Spent): PlannerActivity[] => {
+  /**
+   * O que uma habilidade põe nesta sessão, pelo passo em que ela está.
+   * `alone`: numa sessão ainda vazia, até quantos minutos uma atividade (ou um
+   * trecho de teoria) maior que o espaço pode entrar sozinha — o que sobra do
+   * dia depois da escola; 0 quando a sessão já tem algo.
+   */
+  const pick = (block: SkillBlock, available: PlannerActivity[], room: number, alone: number, spent: Spent): PlannerActivity[] => {
     const out: PlannerActivity[] = []
     let used = 0
     const fitsRoom = (m: number) => used + m <= room + prefs.toleranceMinutes
+    /** maior que o espaço: só sozinha, sem ser cortada, e sem passar do dia */
+    const fitsAlone = (first: PlannerActivity, m: number) => {
+      if (alone <= 0) return false
+      if (m <= alone + prefs.toleranceMinutes) return true
+      tooLong.set(first.id, { title: first.title, minutes: m })
+      return false
+    }
     const underCap = (already: number, m: number, cap: number) => already + m <= cap + prefs.toleranceMinutes
 
     // teoria vista em outro dia: o que sobra do bloco é prática (hoje, a Fixação segue o trecho estudado)
@@ -207,7 +227,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
         const m = items.reduce((sum, a) => sum + minutes(a), 0)
         if (!taken.size && !spent.theory) {
           // trecho maior que o espaço só entra sozinho numa sessão vazia, sem ser cortado
-          if (!fitsRoom(m) && !empty) return []
+          if (!fitsRoom(m) && !fitsAlone(items[0], m)) return []
         } else if (!fitsRoom(m) || !underCap(theoryUsed, m, prefs.theoryMinutes)) break
         out.push(...items)
         used += m
@@ -241,7 +261,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     for (const a of available) {
       const m = minutes(a)
       if (!out.length && !practice) {
-        if (!fitsRoom(m) && !empty) break
+        if (!fitsRoom(m) && !fitsAlone(a, m)) break
       } else if (!fitsRoom(m) || !underCap(practice, m, prefs.practiceMinutes)) break
       out.push(a)
       used += m
@@ -352,7 +372,8 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
       const room = budget - used
       if (room < MIN_BLOCK_MINUTES && (here.size || skillTasks.length)) break
       const empty = !doneTasks.length && !reviews.length && !skillTasks.length
-      const chosenNow = pick(block, open(entry.pending, date), room, empty, spentBy.get(block.skillId) ?? noSpent)
+      const alone = empty ? Math.max(0, dayRoom(date)) : 0
+      const chosenNow = pick(block, open(entry.pending, date), room, alone, spentBy.get(block.skillId) ?? noSpent)
       if (!chosenNow.length) continue
       for (const a of chosenNow) {
         const t = task(a, block, 'skill')
@@ -413,6 +434,13 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     notes.push({
       code: 'session-short',
       message: 'Algumas sessões ficaram mais curtas: o Atlas não completa o tempo com aulas que não são o seu passo agora.',
+    })
+  }
+  for (const [id, { title, minutes }] of tooLong) {
+    if (assigned.has(id)) continue
+    limitations.push({
+      code: 'too-long',
+      message: `${title} (${minutes} min) não cabe no tempo livre dos dias de matemática desta semana, depois da escola. Ajuste a duração ou a disponibilidade.`,
     })
   }
   if (sessions.some((s) => s.tasks.some((t) => t.estimated && !t.done))) {

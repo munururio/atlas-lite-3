@@ -4,7 +4,8 @@ import { buildCatalog } from '../state/catalog'
 import { buildSkillsView } from '../state/skills'
 import { initialState, reducer, type Action, type AtlasState } from '../state/store'
 import { isAvailable, knowledgeFrom, missingPrerequisites } from './knowledge'
-import { skillById } from './skills'
+import { unansweredGroups } from './onboarding'
+import { SKILLS, skillById } from './skills'
 
 const catalog = buildCatalog(initialState)
 const run = (state: AtlasState, ...actions: Action[]) => actions.reduce(reducer, state)
@@ -121,8 +122,14 @@ describe('ponto de partida no estado', () => {
     expect(state.knowledge?.keepUnPractice).toBe(false)
   })
 
-  it('concluir o ponto de partida registra a data; apagar o progresso apaga junto', () => {
-    const state = run(initialState, { type: 'completeOnboarding' })
+  it('concluir o ponto de partida exige resposta em todas as áreas; registra a data; apagar o progresso apaga junto', () => {
+    // sem resposta, não conclui: "Não avaliada" não pode sumir do aviso
+    const partial = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'teoria' }, { type: 'completeOnboarding' })
+    expect(partial.knowledge?.onboardedAt).toBeUndefined()
+    expect(unansweredGroups(knowledgeFrom(partial.knowledge)).map((g) => g.id)).toContain('contagem')
+    const answered = run(partial, { type: 'declareSkills', skillIds: SKILLS.map((s) => s.id), level: 'nao-estudei' })
+    expect(unansweredGroups(knowledgeFrom(answered.knowledge))).toEqual([])
+    const state = run(answered, { type: 'completeOnboarding' })
     expect(state.knowledge?.onboardedAt).toBe('2026-10-21T10:00:00.000Z')
     expect(run(state, { type: 'reset' }).knowledge).toBeUndefined()
   })
@@ -130,13 +137,14 @@ describe('ponto de partida no estado', () => {
   it('dados salvos quebrados: aproveita só o que é válido', () => {
     expect(
       knowledgeFrom({
-        declared: { a: { level: 'teoria', at: 'x' }, b: { level: 'talvez', at: 'x' }, c: null },
+        declared: { a: { level: 'teoria', at: '2026-10-01T10:00:00.000Z' }, b: { level: 'talvez', at: '2026-10-01' }, c: null, d: { level: 'uso', at: 'ontem' } },
         flags: { a: { difficulty: true, deepen: 'sim' }, b: 3 },
-        watchedModules: { 'mod-4': '2026-10-01', 'mod-5': 5 },
+        watchedModules: { 'mod-4': '2026-10-01', 'mod-5': 5, 'mod-6': 'x' },
         keepUnPractice: 'não',
+        onboardedAt: 'quando?',
       }),
     ).toEqual({
-      declared: { a: { level: 'teoria', at: 'x' } },
+      declared: { a: { level: 'teoria', at: '2026-10-01T10:00:00.000Z' } },
       flags: { a: { difficulty: true } },
       watchedModules: { 'mod-4': '2026-10-01' },
       keepUnPractice: true,
@@ -190,7 +198,18 @@ describe('"como foi" ajusta o estágio (evidência depois da declaração)', () 
     const domino = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'domino' })
     expect(statusOf(withResult(domino, list()[0], 'bem', 22), 'cnt.pfc').stage).toBe('dominada')
     // a autoavaliação é provisória: um Embasamento difícil ajusta para os desafios, não para a aula
-    expect(statusOf(withResult(domino, list()[0], 'dificil', 22), 'cnt.pfc').stage).toBe('desafiar')
+    const hardList = statusOf(withResult(domino, list()[0], 'dificil', 22), 'cnt.pfc')
+    expect(hardList.stage).toBe('desafiar')
+    expect(hardList.reasons.at(-1)).toMatch(/difícil: seguir nos desafios, sem considerar dominada/)
+  })
+
+  it('Fixação difícil volta à teoria de qualquer estágio, e o motivo diz isso', () => {
+    for (const level of ['uso', 'domino'] as const) {
+      const declared = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level })
+      const s = statusOf(withResult(declared, fix()[0], 'dificil', 22), 'cnt.pfc')
+      expect(s.stage, level).toBe('aprender')
+      expect(s.reasons.at(-1)).toMatch(/difícil: rever a teoria/)
+    }
   })
 
   it('resultado anterior à declaração não conta', () => {
