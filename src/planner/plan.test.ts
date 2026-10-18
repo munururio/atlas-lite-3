@@ -73,6 +73,22 @@ describe('sessões da semana', () => {
     expect(ids(p, 1)).toEqual(['g.l2'])
   })
 
+  it('atividade maior que a sessão não passa da disponibilidade do dia depois da escola: vai para outro dia', () => {
+    const big: PlannerModule = { id: 'g', code: 'G', prerequisites: [], items: [lesson('g.l1', 75), lesson('g.l2', 10)] }
+    // 90 min por dia; quarta e quinta têm 30 min de preparação para Química (sábado) → 60 min livres
+    const p = plan({ modules: [big], exams: [exam('Química', SAT, 'normal')], preferences: { dailyMinutes: 90, minSessionMinutes: 30 } })
+    for (const s of p.sessions) {
+      const school = p.schoolBlocks.filter((b) => b.date === s.date).reduce((sum, b) => sum + b.minutes, 0)
+      expect(s.plannedMinutes + school).toBeLessThanOrEqual(90 + 5)
+    }
+    expect(p.sessions.flatMap((s) => s.tasks.map((t) => t.itemId))).not.toContain('g.l1')
+    expect(p.limitations.find((l) => l.code === 'too-long')?.message).toMatch(/^g\.l1 \(75 min\) não cabe/)
+    // num dia sem escola, a mesma atividade entra sozinha
+    const free = plan({ modules: [big], preferences: { dailyMinutes: 90 } })
+    expect(ids(free, 0)[0]).toBe('g.l1')
+    expect(codes(free)).not.toContain('too-long')
+  })
+
   it('preferência não é obrigação: sem quarta a sábado, usa outros dias livres (inclusive para a opcional)', () => {
     const p = plan({ unavailable: [WED, THU, FRI, SAT] })
     expect(dates(p)).toEqual([`${MON}:required`, `${TUE}:required`, `${SUN}:optional`])
@@ -286,6 +302,37 @@ describe('escola em primeiro lugar: bloqueio, não preferência', () => {
     const today = p.sessions.find((s) => s.date === WED)!
     expect(today.tasks.map((t) => [t.itemId, t.done])).toEqual([['b1.l1', true]])
     expect(today.kind).toBe('optional')
+  })
+
+  it('matemática feita num dia bloqueado conta na meta: a semana não pede as duas sessões de novo', () => {
+    const exams = [exam('Química', TUE, 'normal')]
+    const p = plan({ exams, progress: doneOn(MON, 'b1.l1') })
+    expect(dates(p)).toEqual([`${MON}:optional`, `${WED}:required`, `${THU}:optional`])
+    expect(codes(p)).not.toContain('not-enough-days')
+    // amanhã, a sessão de segunda vira dia feito: a meta continua a mesma
+    const tomorrow = plan({ today: TUE, exams, progress: doneOn(MON, 'b1.l1') })
+    expect(dates(tomorrow).filter((d) => d.endsWith('required'))).toEqual([`${WED}:required`])
+  })
+
+  it('prova realizada hoje: o dia continua sendo de prova, sem matemática nova; só a preparação some', () => {
+    const p = plan({ today: WED, exams: [exam('Química', WED, 'normal', { done: true })] })
+    expect(p.blockedDays.map((d) => `${d.date} ${d.kind}`)).toEqual([`${WED} exam`])
+    expect(p.sessions.map((s) => s.date)).not.toContain(WED)
+    expect(p.schoolBlocks).toEqual([])
+    // véspera de prova já realizada (antecipada) não bloqueia
+    const early = plan({ today: WED, exams: [exam('Química', THU, 'normal', { done: true })] })
+    expect(early.blockedDays.map((d) => d.date)).toEqual([THU])
+  })
+
+  it('véspera com muitas provas e pouco tempo: a soma nunca passa do dia; o que não cabe é dito', () => {
+    const exams = [exam('A', TUE, 'dificil'), exam('B', TUE, 'leve'), exam('C', TUE, 'leve'), exam('D', TUE, 'leve')]
+    const p = plan({ exams, preferences: { dailyMinutes: 60 } })
+    const mon = p.schoolBlocks.filter((b) => b.date === MON)
+    expect(mon.reduce((sum, b) => sum + b.minutes, 0)).toBeLessThanOrEqual(60)
+    expect(mon.map((b) => `${b.subject} ${b.minutes}`)).toEqual(['A 15', 'B 15', 'C 15', 'D 15'])
+    const tiny = plan({ exams, preferences: { dailyMinutes: 40 } })
+    expect(school(tiny).filter((b) => b.startsWith(MON))).toEqual([`${MON} eve A 25`, `${MON} eve B 15`])
+    expect(tiny.limitations.find((l) => l.code === 'school-tight')?.message).toMatch(/Sem tempo para C e D nesse dia/)
   })
 
   it('escola e matemática respeitam a disponibilidade geral do dia', () => {
