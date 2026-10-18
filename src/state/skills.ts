@@ -1,12 +1,14 @@
 import { useMemo } from 'react'
 import { skillsByItem } from '../curriculum/activities'
-import { knowledgeFrom, skillStatus, type KnowledgeState, type SkillStatus } from '../curriculum/knowledge'
+import { knowledgeFrom, skillStatus, type ChallengeEvidence, type KnowledgeState, type SkillStatus } from '../curriculum/knowledge'
 import { materialsBySkill, type SkillMaterials } from '../curriculum/materials'
+import { problemLabel } from '../curriculum/olympic'
 import { buildRoadmap, type Roadmap } from '../curriculum/roadmap'
 import { AREAS, SKILLS } from '../curriculum/skills'
 import type { Skill } from '../curriculum/types'
 import { DEFAULT_PREFERENCES } from '../planner/types'
 import { useCatalog, type Catalog } from './catalog'
+import { olympicOf } from './olympic'
 import { useAtlasState, type AtlasState } from './store'
 
 export interface SkillsView {
@@ -25,18 +27,31 @@ for (const skill of SKILLS) {
   for (const p of skill.prerequisites) dependents.set(p.skillId, [...(dependents.get(p.skillId) ?? []), skill.id])
 }
 
-export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge'>, catalog: Catalog): SkillsView {
+export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge' | 'olympic'>, catalog: Catalog): SkillsView {
   const materials = materialsBySkill(SKILLS, catalog.itemsByModule)
   const knowledge = knowledgeFrom(state.knowledge)
-  const status = new Map(SKILLS.map((skill) => [skill.id, skillStatus(skill, materials.get(skill.id)!, state.records, knowledge)]))
+  // tentativas de desafios viram evidência das habilidades que o problema treina
+  const olympic = olympicOf(state)
+  const problemById = new Map(olympic.problems.map((p) => [p.id, p]))
+  const challenges = new Map<string, ChallengeEvidence[]>()
+  for (const attempt of olympic.attempts) {
+    const problem = problemById.get(attempt.problemId)
+    if (!problem) continue
+    for (const id of problem.skills) {
+      challenges.set(id, [...(challenges.get(id) ?? []), { at: attempt.at, result: attempt.result, label: problemLabel(problem) }])
+    }
+  }
+  const status = new Map(
+    SKILLS.map((skill) => [skill.id, skillStatus(skill, materials.get(skill.id)!, state.records, knowledge, challenges.get(skill.id))]),
+  )
   return { skills: SKILLS, materials, status, knowledge, dependents, skillsByItem: skillsByItem(materials) }
 }
 
 /** Habilidades com estágio e evidências, recalculadas a cada mudança de progresso. */
 export function useSkills(): SkillsView {
-  const { records, knowledge } = useAtlasState()
+  const { records, knowledge, olympic } = useAtlasState()
   const catalog = useCatalog()
-  return useMemo(() => buildSkillsView({ records, knowledge }, catalog), [records, knowledge, catalog])
+  return useMemo(() => buildSkillsView({ records, knowledge, olympic }, catalog), [records, knowledge, olympic, catalog])
 }
 
 /** Caminho de habilidades proposto pelo Atlas (ver curriculum/roadmap.ts). */

@@ -133,6 +133,8 @@ export interface SkillStatus {
   watched: Progress
   fixacao: PracticeProgress
   embasamento: PracticeProgress
+  /** domínio demonstrado: tentativas de desafios olímpicos depois da última declaração */
+  challenges: { sozinho: number; comDica: number; naoResolvi: number }
   difficulty: boolean
   deepen: boolean
   /** por que o estágio é este, na ordem em que aconteceu */
@@ -159,11 +161,24 @@ const GOOD_FIXACAO = 2
 /** Até onde um resultado difícil faz recuar: Fixação volta à teoria, Embasamento volta à Fixação. */
 const LEVEL_FLOOR = { 1: 'aprender', 2: 'fixar' } as const
 
+/** Tentativa de um desafio que treina a habilidade. */
+export interface ChallengeEvidence {
+  at: string
+  result: 'sozinho' | 'com-dica' | 'nao-resolvi'
+  label: string
+}
+
+/** Desafios resolvidos sozinho para considerar a habilidade dominada. */
+const SOLVED_TO_MASTER = 2
+/** Desafios seguidos sem resolver para voltar a consolidar. */
+const FAILS_TO_CONSOLIDATE = 2
+
 export function skillStatus(
   skill: Skill,
   materials: SkillMaterials,
   records: Record<string, StudyRecord>,
   knowledge: KnowledgeState,
+  challenges: ChallengeEvidence[] = [],
 ): SkillStatus {
   const declared = knowledge.declared[skill.id]
   const since = declared?.at ?? ''
@@ -239,10 +254,36 @@ export function skillStatus(
       },
     })
   }
+  // nível 3: desafios olímpicos
+  const attempts = challenges.filter((c) => after(c.at))
+  let solo = 0
+  let failStreak = 0
+  for (const c of attempts) {
+    events.push({
+      at: c.at,
+      apply: () => {
+        if (c.result === 'sozinho') {
+          solo += 1
+          failStreak = 0
+          raise('desafiar', `${c.label}: resolvido sozinho`, c.at)
+          if (solo >= SOLVED_TO_MASTER) raise('dominada', `${solo} desafios resolvidos sozinho`, c.at)
+        } else if (c.result === 'com-dica') {
+          failStreak = 0
+        } else {
+          failStreak += 1
+          if (failStreak >= FAILS_TO_CONSOLIDATE && stage === 'desafiar') {
+            stage = 'consolidar'
+            failStreak = 0
+            reasons.push(`${FAILS_TO_CONSOLIDATE} desafios seguidos sem resolver: consolidar com o Embasamento antes de novos (${fmt(c.at)}).`)
+          }
+        }
+      },
+    })
+  }
   events.sort((a, b) => a.at.localeCompare(b.at)).forEach((e) => e.apply())
 
   const flags = knowledge.flags[skill.id] ?? {}
-  const assessed = !!declared || watched.done > 0 || fixacao.done > 0 || embasamento.done > 0
+  const assessed = !!declared || watched.done > 0 || fixacao.done > 0 || embasamento.done > 0 || attempts.length > 0
   if (!assessed) reasons.push('Ainda não avaliada: o Atlas não supõe o que você sabe.')
 
   return {
@@ -253,6 +294,11 @@ export function skillStatus(
     watched: { done: watched.done, total: watched.total },
     fixacao: { done: fixacao.done, total: fixacao.total, ...count(fixResults) },
     embasamento: { done: embasamento.done, total: embasamento.total, ...count(listResults) },
+    challenges: {
+      sozinho: attempts.filter((c) => c.result === 'sozinho').length,
+      comDica: attempts.filter((c) => c.result === 'com-dica').length,
+      naoResolvi: attempts.filter((c) => c.result === 'nao-resolvi').length,
+    },
     difficulty: !!flags.difficulty,
     deepen: !!flags.deepen,
     reasons,

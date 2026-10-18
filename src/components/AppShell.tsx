@@ -20,7 +20,7 @@ interface Destination {
 // quatro destinos: a Agenda escolar é uma aba própria, sem passar por Hoje
 const destinations: Destination[] = [
   { to: '/', label: 'Hoje', icon: Sun, end: true, also: ['/semana'] },
-  { to: '/trilha', label: 'Trilha', icon: Route, also: ['/habilidade', '/ponto-de-partida'] },
+  { to: '/trilha', label: 'Trilha', icon: Route, also: ['/habilidade', '/ponto-de-partida', '/desafios'] },
   { to: '/agenda', label: 'Agenda', icon: CalendarDays },
   { to: '/revisao', label: 'Revisão', icon: RotateCcw },
 ]

@@ -1,0 +1,145 @@
+import { ArrowLeft, Plus, Trophy } from 'lucide-react'
+import { useState } from 'react'
+import { useSearchParams } from 'react-router'
+import { AttemptButtons, DifficultyDots, NewProblemSheet, ProblemLink, skillNames } from '../components/OlympicItems'
+import { toast } from '../components/Toast'
+import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
+import { ATTEMPT_LABEL, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
+import { useGoBack } from '../lib/nav'
+import { olympicBank, useOlympic } from '../state/olympic'
+import { useSkills } from '../state/skills'
+import { dispatch } from '../state/store'
+
+const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
+
+function ProblemCard({ problem }: { problem: OlympicProblem }) {
+  const { attempts } = useOlympic()
+  const { status } = useSkills()
+  const mine = attempts.filter((a) => a.problemId === problem.id)
+  const missing = [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
+  return (
+    <li>
+      <Card className="p-4">
+        <div className="flex items-start justify-between gap-3">
+          <p className="text-[15px] font-medium leading-snug text-ink">{problemLabel(problem)}</p>
+          <span className="shrink-0 text-[11px] text-faint">{problem.origin === 'atlas' ? 'Atlas' : 'seu'}</span>
+        </div>
+        <p className="mt-1 text-[13px] text-mute">{skillNames(problem.skills)}</p>
+        {problem.requires.length > 0 && <p className="mt-0.5 text-[12px] text-faint">Exige: {skillNames(problem.requires)}</p>}
+        <div className="mt-2">
+          <DifficultyDots value={problem.difficulty} />
+        </div>
+        {missing.length > 0 && (
+          <p className="mt-2 text-[12px] leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
+        )}
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <ProblemLink problem={problem} />
+          {problem.origin === 'pessoal' && (
+            <button
+              type="button"
+              onClick={() => {
+                dispatch({ type: 'removeProblem', problemId: problem.id })
+                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem }) })
+              }}
+              className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute"
+            >
+              Remover
+            </button>
+          )}
+        </div>
+        <div className="mt-3">
+          <AttemptButtons problem={problem} />
+        </div>
+        {mine.length > 0 && (
+          <ul className="mt-3 space-y-0.5 border-t border-line/70 pt-2 text-[12px] text-faint">
+            {mine.map((a) => (
+              <li key={a.id}>
+                {day(a.at)} · {ATTEMPT_LABEL[a.result]}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+    </li>
+  )
+}
+
+/** Banco olímpico: a seleção verificada do Atlas e os problemas que você cadastra. */
+export default function BankPage() {
+  const goBack = useGoBack('/trilha')
+  const { problems } = useOlympic()
+  const [params, setParams] = useSearchParams()
+  const [creating, setCreating] = useState(params.get('nova') === '1')
+  const skillId = params.get('habilidade') ?? undefined
+  const atlas = problems.filter((p) => p.origin === 'atlas')
+  const personal = problems.filter((p) => p.origin === 'pessoal')
+
+  return (
+    <Page>
+      <div className="flex h-12 items-center justify-between">
+        <IconButton label="Voltar" onClick={goBack} className="-ml-3">
+          <ArrowLeft size={22} />
+        </IconButton>
+        <IconButton label="Cadastrar desafio" onClick={() => setCreating(true)} className="border border-line">
+          <Plus size={20} />
+        </IconButton>
+      </div>
+      <h1 className="pt-4 font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">Banco olímpico</h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-mute">
+        Desafios de olimpíada (nível 3), independentes do curso. Cada um é uma referência à prova original: você resolve lá e registra como foi.
+      </p>
+
+      <section className="mt-8" aria-labelledby="atlas-heading">
+        <Eyebrow className="px-1">
+          <span id="atlas-heading">Seleção do Atlas · {atlas.length}</span>
+        </Eyebrow>
+        {atlas.length ? (
+          <ul className="mt-3 space-y-3">
+            {atlas.map((p) => (
+              <ProblemCard key={p.id} problem={p} />
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
+            Ainda sem problemas verificados. O Atlas só inclui um problema com a fonte e o link da prova conferidos, e não inventa nenhum.
+            {olympicBank.issues.length > 0 && ` ${olympicBank.issues.length} itens do arquivo foram recusados.`}
+          </p>
+        )}
+      </section>
+
+      <section className="mt-8" aria-labelledby="mine-heading">
+        <Eyebrow className="px-1">
+          <span id="mine-heading">Os seus · {personal.length}</span>
+        </Eyebrow>
+        {personal.length ? (
+          <ul className="mt-3 space-y-3">
+            {personal.map((p) => (
+              <ProblemCard key={p.id} problem={p} />
+            ))}
+          </ul>
+        ) : (
+          <EmptyState
+            icon={<Trophy size={22} />}
+            title="Nenhum desafio seu"
+            text="Encontrou um bom problema numa prova? Cadastre a fonte, o link e as habilidades que ele treina."
+            action={
+              <Button variant="secondary" onClick={() => setCreating(true)}>
+                <Plus size={18} aria-hidden />
+                Cadastrar desafio
+              </Button>
+            }
+          />
+        )}
+      </section>
+
+      <NewProblemSheet
+        open={creating}
+        skillId={skillId}
+        onClose={() => {
+          setCreating(false)
+          if (params.has('nova')) setParams({}, { replace: true })
+        }}
+      />
+    </Page>
+  )
+}

@@ -12,6 +12,7 @@ import type {
 } from '../data/types'
 import { catalogItems } from '../data/courseCatalog'
 import { knowledgeFrom, type DeclaredLevel, type KnowledgeState } from '../curriculum/knowledge'
+import type { Attempt, OlympicProblem } from '../curriculum/olympic'
 import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
@@ -40,6 +41,8 @@ export interface AtlasState {
   planner?: PlannerState
   /** ponto de partida e autoavaliação por habilidade (ver curriculum/knowledge.ts) */
   knowledge?: KnowledgeState
+  /** banco olímpico: problemas que você cadastrou e as suas tentativas (validados na leitura) */
+  olympic?: { problems: OlympicProblem[]; attempts: Attempt[] }
 }
 
 export type Action =
@@ -68,6 +71,10 @@ export type Action =
   | { type: 'setModuleWatched'; moduleId: string; watched: boolean }
   | { type: 'setKeepUnPractice'; value: boolean }
   | { type: 'completeOnboarding' }
+  | { type: 'addProblem'; problem: OlympicProblem }
+  | { type: 'removeProblem'; problemId: string }
+  | { type: 'recordAttempt'; attempt: Attempt }
+  | { type: 'removeAttempt'; attemptId: string }
   | { type: 'reset' }
 
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
@@ -258,6 +265,29 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
     case 'completeOnboarding': {
       const knowledge = knowledgeFrom(state.knowledge)
       return { ...state, knowledge: { ...knowledge, onboardedAt: now() } }
+    }
+    case 'addProblem': {
+      const olympic = state.olympic ?? { problems: [], attempts: [] }
+      if (olympic.problems.some((p) => p.id === action.problem.id)) return state
+      return { ...state, olympic: { ...olympic, problems: [...olympic.problems, action.problem] } }
+    }
+    case 'removeProblem': {
+      const olympic = state.olympic ?? { problems: [], attempts: [] }
+      return {
+        ...state,
+        olympic: {
+          problems: olympic.problems.filter((p) => p.id !== action.problemId),
+          attempts: olympic.attempts.filter((a) => a.problemId !== action.problemId),
+        },
+      }
+    }
+    case 'recordAttempt': {
+      const olympic = state.olympic ?? { problems: [], attempts: [] }
+      return { ...state, olympic: { ...olympic, attempts: [...olympic.attempts, action.attempt] } }
+    }
+    case 'removeAttempt': {
+      const olympic = state.olympic ?? { problems: [], attempts: [] }
+      return { ...state, olympic: { ...olympic, attempts: olympic.attempts.filter((a) => a.id !== action.attemptId) } }
     }
     case 'reset':
       return initialState
