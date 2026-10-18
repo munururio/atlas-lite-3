@@ -1,4 +1,4 @@
-import { RotateCcw, Route, Sun, type LucideIcon } from 'lucide-react'
+import { CalendarDays, RotateCcw, Route, Sun, type LucideIcon } from 'lucide-react'
 import { Suspense } from 'react'
 import { NavLink, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { cn } from '../lib/cn'
@@ -17,9 +17,11 @@ interface Destination {
   also?: string[]
 }
 
+// quatro destinos: a Agenda escolar é uma aba própria, sem passar por Hoje
 const destinations: Destination[] = [
-  { to: '/', label: 'Hoje', icon: Sun, end: true, also: ['/agenda', '/semana'] },
+  { to: '/', label: 'Hoje', icon: Sun, end: true, also: ['/semana'] },
   { to: '/trilha', label: 'Trilha', icon: Route },
+  { to: '/agenda', label: 'Agenda', icon: CalendarDays },
   { to: '/revisao', label: 'Revisão', icon: RotateCcw },
 ]
 

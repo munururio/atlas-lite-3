@@ -1,12 +1,15 @@
 import { CalendarClock, ChevronRight, GraduationCap, RotateCcw } from 'lucide-react'
 import { Link } from 'react-router'
 import { cn } from '../lib/cn'
-import { addDaysToKey, daysBetween, formatDay, untilLabel } from '../lib/dateKey'
+import { addDaysToKey, daysBetween, untilLabel, weekdayOfKey } from '../lib/dateKey'
 import type { PlannedTask, SchoolBlock } from '../planner/types'
+import { dispatchExam } from '../state/examStore'
 import { dispatch, getState } from '../state/store'
 import { StatusIcon, TYPE_META } from './StudyMeta'
 import { toast } from './Toast'
 import { IconButton } from './ui'
+
+const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 export const minutesLabel = (minutes: number) => `${Math.max(1, Math.round(minutes))} min`
 
@@ -90,18 +93,47 @@ export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionD
   )
 }
 
-/** Bloco escolar: só a matéria e a prova. O Atlas não inventa conteúdo de outras matérias. */
+/**
+ * Preparação escolar: só a matéria e a prova (o Atlas não inventa conteúdo de
+ * outras matérias). A de hoje, ou de um dia que passou, pode ser marcada como feita.
+ */
 export function SchoolBlockRow({ block, today }: { block: SchoolBlock; today: string }) {
   const days = daysBetween(today, block.examDate)
+  const canMark = block.date <= today
+
+  const toggle = () => {
+    dispatchExam({ type: 'setPrepDone', date: block.date, examId: block.examId, done: !block.done })
+    toast(block.done ? 'Desmarcada' : 'Preparação feita', {
+      label: 'Desfazer',
+      onAction: () => dispatchExam({ type: 'setPrepDone', date: block.date, examId: block.examId, done: block.done }),
+    })
+  }
+
   return (
-    <li className="flex min-h-12 items-center gap-3 px-1 py-2">
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-full bg-blue/10 text-blue-soft" aria-hidden>
-        <GraduationCap size={17} />
-      </span>
+    <li className="flex min-h-12 items-center gap-2 py-1 pr-1">
+      {canMark ? (
+        <button
+          type="button"
+          onClick={toggle}
+          aria-pressed={block.done}
+          aria-label={`${block.label}: ${block.done ? 'feita. Desmarcar' : 'marcar como feita'}`}
+          className="flex size-12 shrink-0 items-center justify-center transition-transform active:scale-90"
+        >
+          <StatusIcon status={block.done ? 'done' : 'pending'} size={20} />
+        </button>
+      ) : (
+        <span className="flex size-12 shrink-0 items-center justify-center text-blue-soft" aria-hidden>
+          <GraduationCap size={18} />
+        </span>
+      )}
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-[14px] text-ink">{block.label}</span>
-        <span className="mt-0.5 block text-[12px] text-faint">
-          Prova {untilLabel(days)} · {formatDay(block.examDate).split(',')[0]}
+        <span className={cn('block truncate text-[14px]', block.done ? 'text-faint line-through decoration-line' : 'text-ink')}>
+          {block.label}
+        </span>
+        <span className="mt-0.5 block truncate text-[12px] text-faint">
+          {block.kind === 'eve' && <span className="text-violet-soft">Véspera · </span>}
+          Prova {untilLabel(days)}
+          {days > 1 && ` · ${WEEKDAY_SHORT[weekdayOfKey(block.examDate)]} ${Number(block.examDate.slice(8))}`}
         </span>
       </span>
       <span className="shrink-0 font-mono text-[12px] text-faint tabular">{minutesLabel(block.minutes)}</span>

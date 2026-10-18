@@ -1,17 +1,17 @@
-import { ArrowLeft, CalendarPlus, ChevronRight, Plus } from 'lucide-react'
+import { CalendarPlus, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
 import { ExamSheet } from '../components/ExamSheet'
 import { MonthCalendar } from '../components/MonthCalendar'
+import { PrepSettings } from '../components/PrepSettings'
 import { StatusIcon } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
+import { Button, Card, EmptyState, Eyebrow, IconButton, Page, PageTitle } from '../components/ui'
 import { DIFFICULTY_LABEL, EXAM_TYPE_LABEL, type ExamView } from '../data/exams'
 import { cn } from '../lib/cn'
 import { capitalize, dateFromKey, daysBetween, formatDay, formatShortMonth, isDateKey, toDateKey, untilLabel } from '../lib/dateKey'
-import { useGoBack } from '../lib/nav'
 import { groupByDate } from '../state/agenda'
-import { dispatchExam, schoolCalendar, useExams } from '../state/examStore'
+import { dispatchExam, schoolCalendar, useExams, usePrep } from '../state/examStore'
 
 type SheetState = { mode: 'new'; date: string } | { mode: 'edit'; id: string } | null
 
@@ -23,8 +23,8 @@ function examMeta(exam: ExamView) {
 
 export default function AgendaPage() {
   const exams = useExams()
+  const prep = usePrep()
   const today = toDateKey()
-  const goBack = useGoBack('/')
   const [params] = useSearchParams()
   const requested = params.get('dia')
   const initial = isDateKey(requested) ? requested : today
@@ -58,16 +58,15 @@ export default function AgendaPage() {
 
   return (
     <Page width="wide">
-      <div className="flex h-12 items-center justify-between">
-        <IconButton label="Voltar" onClick={goBack} className="-ml-3">
-          <ArrowLeft size={22} />
-        </IconButton>
-        <IconButton label="Nova prova" onClick={() => setSheet({ mode: 'new', date: selected })} className="border border-line">
-          <Plus size={20} />
-        </IconButton>
-      </div>
-
-      <h1 className="pb-6 pt-4 font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">Agenda</h1>
+      <PageTitle
+        aside={
+          <IconButton label="Nova prova" onClick={() => setSheet({ mode: 'new', date: selected })} className="border border-line">
+            <Plus size={20} />
+          </IconButton>
+        }
+      >
+        Agenda
+      </PageTitle>
 
       <div className="mx-auto grid max-w-[560px] grid-cols-1 items-start gap-10 lg:max-w-none lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <div>
@@ -125,63 +124,70 @@ export default function AgendaPage() {
           </section>
         </div>
 
-        <section aria-labelledby="upcoming-heading">
-          <Eyebrow className="mb-3 px-1">
-            <span id="upcoming-heading">Próximas</span>
-          </Eyebrow>
-          {upcoming.length === 0 ? (
-            exams.length === 0 ? (
-              <EmptyState
-                icon={<CalendarPlus size={22} />}
-                title="Nenhuma prova cadastrada"
-                text="Adicione suas avaliações para ver quantos dias faltam."
-                action={
-                  <Button variant="secondary" onClick={() => setSheet({ mode: 'new', date: selected })}>
-                    <Plus size={18} aria-hidden />
-                    Nova prova
-                  </Button>
-                }
-              />
+        <div className="space-y-10">
+          <section aria-labelledby="upcoming-heading">
+            <Eyebrow className="mb-3 px-1">
+              <span id="upcoming-heading">Próximas</span>
+            </Eyebrow>
+            {upcoming.length === 0 ? (
+              exams.length === 0 ? (
+                <EmptyState
+                  icon={<CalendarPlus size={22} />}
+                  title="Nenhuma prova cadastrada"
+                  text="Adicione suas avaliações para ver quantos dias faltam."
+                  action={
+                    <Button variant="secondary" onClick={() => setSheet({ mode: 'new', date: selected })}>
+                      <Plus size={18} aria-hidden />
+                      Nova prova
+                    </Button>
+                  }
+                />
+              ) : (
+                <p className="px-1 text-[14px] text-faint">Nenhuma prova pela frente.</p>
+              )
             ) : (
-              <p className="px-1 text-[14px] text-faint">Nenhuma prova pela frente.</p>
-            )
-          ) : (
-            <div className="space-y-6">
-              {[...upcomingByMonth].map(([month, list]) => (
-                <div key={month}>
-                  <p className="mb-2 px-1 text-[13px] text-faint">{capitalize(monthName.format(dateFromKey(`${month}-01`)))}</p>
-                  <ul className="overflow-hidden rounded-card border border-line/80 bg-surface shadow-card">
-                    {list.map((exam, i) => {
-                      const days = daysBetween(today, exam.date)
-                      return (
-                        <li key={exam.id} className={cn(i > 0 && 'border-t border-line/70')}>
-                          <button
-                            type="button"
-                            onClick={() => setSheet({ mode: 'edit', id: exam.id })}
-                            className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.025]"
-                          >
-                            <span className="flex w-9 shrink-0 flex-col items-center leading-none" aria-hidden>
-                              <span className="font-display text-[19px] text-ink tabular">{Number(exam.date.slice(8))}</span>
-                              <span className="mt-1 font-mono text-[11px] text-faint">{formatShortMonth(exam.date)}</span>
-                            </span>
-                            <span className="min-w-0 flex-1">
-                              <span className="block truncate text-[15px] text-ink">{exam.subject}</span>
-                              <span className="mt-0.5 block truncate text-[13px] text-faint">{examMeta(exam)}</span>
-                            </span>
-                            <span className={cn('shrink-0 font-mono text-[12px] tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
-                              {untilLabel(days)}
-                            </span>
-                            <span className="sr-only">, {formatDay(exam.date)}</span>
-                          </button>
-                        </li>
-                      )
-                    })}
-                  </ul>
-                </div>
-              ))}
-            </div>
-          )}
-        </section>
+              <div className="space-y-6">
+                {[...upcomingByMonth].map(([month, list]) => (
+                  <div key={month}>
+                    <p className="mb-2 px-1 text-[13px] text-faint">{capitalize(monthName.format(dateFromKey(`${month}-01`)))}</p>
+                    <ul className="overflow-hidden rounded-card border border-line/80 bg-surface shadow-card">
+                      {list.map((exam, i) => {
+                        const days = daysBetween(today, exam.date)
+                        const prepared = prep.filter((p) => p.examId === exam.id).length
+                        return (
+                          <li key={exam.id} className={cn(i > 0 && 'border-t border-line/70')}>
+                            <button
+                              type="button"
+                              onClick={() => setSheet({ mode: 'edit', id: exam.id })}
+                              className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.025]"
+                            >
+                              <span className="flex w-9 shrink-0 flex-col items-center leading-none" aria-hidden>
+                                <span className="font-display text-[19px] text-ink tabular">{Number(exam.date.slice(8))}</span>
+                                <span className="mt-1 font-mono text-[11px] text-faint">{formatShortMonth(exam.date)}</span>
+                              </span>
+                              <span className="min-w-0 flex-1">
+                                <span className="block truncate text-[15px] text-ink">{exam.subject}</span>
+                                <span className="mt-0.5 block truncate text-[13px] text-faint">
+                                  {examMeta(exam)}
+                                  {prepared > 0 && ` · ${prepared} ${prepared === 1 ? 'preparação feita' : 'preparações feitas'}`}
+                                </span>
+                              </span>
+                              <span className={cn('shrink-0 font-mono text-[12px] tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
+                                {untilLabel(days)}
+                              </span>
+                              <span className="sr-only">, {formatDay(exam.date)}</span>
+                            </button>
+                          </li>
+                        )
+                      })}
+                    </ul>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+          <PrepSettings />
+        </div>
       </div>
 
       {schoolCalendar.issues.length > 0 && (

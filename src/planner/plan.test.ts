@@ -236,61 +236,145 @@ describe('interrupções e disponibilidade', () => {
   })
 })
 
-describe('provas escolares', () => {
-  it('blocos genéricos "Estudar <matéria>" nos dias anteriores, pela dificuldade', () => {
-    const p = plan({ exams: [exam('Biologia', SAT, 'leve'), exam('História', SUN, 'normal')] })
-    expect(p.schoolBlocks.map((b) => `${b.date} ${b.label}`)).toEqual([
-      `${FRI} Estudar Biologia`,
-      `${FRI} Estudar História`,
-      `${SAT} Estudar História`,
+const school = (p: WeeklyPlan) => p.schoolBlocks.map((b) => `${b.date} ${b.kind} ${b.subject} ${b.minutes}${b.done ? ' feito' : ''}`)
+const prep = (date: string, examId: string) => ({ date, examId })
+
+describe('escola em primeiro lugar: bloqueio, não preferência', () => {
+  it('Cenário A: três provas amanhã → zero matemática hoje e uma preparação para cada prova', () => {
+    const exams = [exam('Biologia', THU, 'normal'), exam('História', THU, 'leve'), exam('Física', THU, 'dificil')]
+    const p = plan({ today: WED, exams })
+    expect(p.sessions.some((s) => s.date === WED)).toBe(false)
+    expect(school(p).filter((b) => b.startsWith(WED))).toEqual([
+      `${WED} eve Física 60`,
+      `${WED} eve Biologia 45`,
+      `${WED} eve História 30`,
     ])
-    expect(p.schoolBlocks.every((b) => b.minutes === 45)).toBe(true)
+    expect(p.blockedDays.map((d) => `${d.date} ${d.kind}`)).toEqual([`${WED} eve`, `${THU} exam`])
+    expect(codes(p)).toContain('blocked-today')
+    // o dia da prova também fica sem matemática nova
+    expect(p.sessions.some((s) => s.date === THU)).toBe(false)
   })
 
-  it('prova difícil: 3 blocos; matemática evita o dia da prova e a véspera; opcional suspensa', () => {
-    const p = plan({ exams: [exam('Física', FRI, 'dificil')] })
-    expect(p.schoolBlocks.map((b) => b.date)).toEqual([TUE, WED, THU])
-    expect(dates(p)).toEqual([`${WED}:required`, `${SAT}:required`])
-    expect(codes(p)).toContain('optional-suspended')
+  it('qualquer prova bloqueia a véspera, até a leve; o dia da prova também', () => {
+    const p = plan({ exams: [exam('Arte', FRI, 'leve')] })
+    expect(p.sessions.map((s) => s.date)).not.toContain(THU)
+    expect(p.sessions.map((s) => s.date)).not.toContain(FRI)
+    expect(dates(p)).toEqual([`${MON}:optional`, `${WED}:required`, `${SAT}:required`])
   })
 
-  it('evitar o dia da prova vale mais que a preferência de dia da semana', () => {
-    const p = plan({ unavailable: [THU, FRI, SAT], exams: [exam('Química', WED, 'normal')] })
-    expect(p.sessions.map((s) => s.date)).not.toContain(WED)
-    expect(dates(p)).toEqual([`${MON}:required`, `${TUE}:required`, `${SUN}:optional`])
+  it('semana cheia de provas: meta reduzida, sem dívida e sem limitação falsa', () => {
+    const p = plan({ exams: [exam('A', TUE, 'leve'), exam('B', THU, 'leve'), exam('C', SAT, 'leve')] })
+    expect(dates(p)).toEqual([`${SUN}:required`])
+    expect(codes(p)).toContain('goal-reduced')
+    expect(p.limitations.map((l) => l.code)).not.toContain('not-enough-days')
   })
 
-  it('conflito: prova amanhã e hoje indisponível → limitação explícita', () => {
+  it('véspera marcada como indisponível: limitação explícita, nada inventado', () => {
     const p = plan({ unavailable: [MON], exams: [exam('Química', TUE, 'normal')] })
-    expect(p.schoolBlocks).toEqual([])
-    expect(p.limitations.map((l) => l.code)).toContain('exam-no-day')
+    expect(p.schoolBlocks.filter((b) => b.date === MON)).toEqual([])
+    expect(p.limitations.map((l) => l.code)).toContain('eve-unavailable')
   })
 
-  it('poucos dias antes da prova: coloca o que cabe e avisa', () => {
-    const p = plan({ exams: [exam('Física', TUE, 'dificil')] })
-    expect(p.schoolBlocks.map((b) => b.date)).toEqual([MON])
-    expect(codes(p)).toContain('exam-partial')
+  it('véspera com mais preparação do que tempo: reduz cada bloco e avisa', () => {
+    const p = plan({ exams: [exam('A', TUE, 'dificil'), exam('B', TUE, 'dificil'), exam('C', TUE, 'dificil')] })
+    expect(school(p).filter((b) => b.startsWith(MON))).toEqual([`${MON} eve A 50`, `${MON} eve B 50`, `${MON} eve C 50`])
+    expect(p.limitations.map((l) => l.code)).toContain('school-tight')
   })
 
-  it('blocos já marcados antes da semana contam: não pede de novo nem acusa falta', () => {
-    const hard = exam('Física', TUE, 'dificil')
-    const p = plan({ exams: [hard], scheduledBlocks: { [hard.id]: 2 } })
-    expect(p.schoolBlocks.map((b) => b.date)).toEqual([MON])
-    expect(codes(p)).not.toContain('exam-partial')
-    expect(plan({ exams: [hard], scheduledBlocks: { [hard.id]: 3 } }).schoolBlocks).toEqual([])
+  it('matemática já feita na véspera fica registrada, mas nada novo entra', () => {
+    const p = plan({ today: WED, exams: [exam('Química', THU, 'normal')], progress: doneOn(WED, 'b1.l1') })
+    const today = p.sessions.find((s) => s.date === WED)!
+    expect(today.tasks.map((t) => [t.itemId, t.done])).toEqual([['b1.l1', true]])
+    expect(today.kind).toBe('optional')
   })
 
-  it('no máximo 2 blocos escolares por dia', () => {
-    const p = plan({ exams: [exam('A', WED, 'leve'), exam('B', WED, 'leve'), exam('C', WED, 'leve')] })
-    expect(p.schoolBlocks.filter((b) => b.date === TUE)).toHaveLength(2)
+  it('escola e matemática respeitam a disponibilidade geral do dia', () => {
+    const exams = [exam('Química', SAT, 'normal')]
+    const tight = plan({ exams, preferences: { dailyMinutes: 100 } })
+    const wed = tight.sessions.find((s) => s.date === WED)!
+    expect(wed.budgetMinutes).toBe(70)
+    expect(wed.plannedMinutes).toBeLessThanOrEqual(75)
+    expect(codes(tight)).toContain('session-reduced')
+    // com só 60 min por dia, dia com preparação não comporta uma sessão de verdade
+    const tiny = plan({ exams, preferences: { dailyMinutes: 60 } })
+    expect(dates(tiny)).toEqual([`${SUN}:required`])
+    expect(tiny.limitations.map((l) => l.code)).toContain('not-enough-days')
+  })
+})
+
+describe('preparação escolar diária', () => {
+  it('prova na janela: 30 min por dia até a véspera; a véspera tem o tempo da dificuldade', () => {
+    const p = plan({ exams: [exam('Geografia', SUN, 'normal')] })
+    expect(school(p)).toEqual([
+      `${MON} daily Geografia 30`,
+      `${TUE} daily Geografia 30`,
+      `${WED} daily Geografia 30`,
+      `${THU} daily Geografia 30`,
+      `${FRI} daily Geografia 30`,
+      `${SAT} eve Geografia 45`,
+    ])
+    expect(p.schoolBlocks.every((b) => b.label === 'Estudar Geografia')).toBe(true)
+    expect(codes(p)).not.toContain('prep-short')
+  })
+
+  it('a preparação é separada da matemática: os dois cabem no mesmo dia', () => {
+    const p = plan({ exams: [exam('Geografia', SUN, 'normal')] })
+    expect(dates(p)).toEqual([`${WED}:required`, `${THU}:required`, `${FRI}:optional`])
+    expect(p.sessions.every((s) => s.budgetMinutes === 90)).toBe(true)
+  })
+
+  it('prova além da janela ainda não gera preparação; a janela é configurável', () => {
+    expect(plan({ exams: [exam('Geografia', '2026-11-10', 'normal')] }).schoolBlocks).toEqual([])
+    const p = plan({ exams: [exam('Geografia', SUN, 'normal')], preferences: { schoolWindowDays: 3 } })
+    expect(school(p)).toEqual([`${THU} daily Geografia 30`, `${FRI} daily Geografia 30`, `${SAT} eve Geografia 45`])
+  })
+
+  it('várias provas: urgência, dificuldade e o que falta decidem; véspera de cada uma garantida', () => {
+    const p = plan({ exams: [exam('Química', SAT, 'dificil'), exam('Geografia', FRI, 'leve')] })
+    expect(school(p)).toEqual([
+      `${MON} daily Química 30`,
+      `${TUE} daily Química 30`,
+      `${WED} daily Geografia 30`,
+      `${THU} eve Geografia 30`,
+      `${FRI} eve Química 60`,
+    ])
+    // pouco tempo para tudo: o plano diz quanto coube
+    expect(p.notes.filter((n) => n.code === 'prep-short').map((n) => n.message)).toEqual([
+      'Geografia (23/10): 1 de 2 preparações diárias cabem antes da véspera.',
+      'Química (24/10): 2 de 5 preparações diárias cabem antes da véspera.',
+    ])
+  })
+
+  it('preparação concluída não se repete: o dia fica com ela e o que foi feito conta', () => {
+    const geo = exam('Geografia', SUN, 'normal')
+    const qui = exam('Química', SAT, 'normal')
+    // hoje você estudou Geografia, mesmo que o plano fosse sugerir Química
+    const p = plan({ exams: [geo, qui], schoolDone: [prep(MON, geo.id)] })
+    expect(school(p).filter((b) => b.startsWith(MON))).toEqual([`${MON} daily Geografia 30 feito`])
     expect(p.schoolBlocks.filter((b) => b.date === MON)).toHaveLength(1)
+    // preparações anteriores contam na distribuição
+    const before = plan({ today: WED, exams: [geo, qui] })
+    const after = plan({ today: WED, exams: [geo, qui], schoolDone: [prep(MON, qui.id), prep(TUE, qui.id)] })
+    expect(before.schoolBlocks[0].subject).toBe('Química')
+    expect(after.schoolBlocks[0].subject).toBe('Geografia')
   })
 
-  it('prova realizada, de hoje ou distante não gera blocos', () => {
-    const p = plan({
-      exams: [exam('A', THU, 'normal', { done: true }), exam('B', MON, 'dificil'), exam('C', '2026-11-20', 'dificil')],
-    })
-    expect(p.schoolBlocks).toEqual([])
-    expect(codes(p)).toContain('exam-today')
+  it('na véspera, cada prova de amanhã tem a sua; a feita aparece como feita', () => {
+    const a = exam('Biologia', TUE, 'normal')
+    const b = exam('História', TUE, 'leve')
+    const p = plan({ exams: [a, b], schoolDone: [prep(MON, b.id)] })
+    expect(school(p).filter((x) => x.startsWith(MON))).toEqual([`${MON} eve Biologia 45`, `${MON} eve História 30 feito`])
+  })
+
+  it('prova já realizada não gera preparação; preparação diária zerada mantém a véspera', () => {
+    expect(plan({ exams: [exam('A', THU, 'normal', { done: true })] }).schoolBlocks).toEqual([])
+    const p = plan({ exams: [exam('A', THU, 'normal')], preferences: { schoolDailyMinutes: 0 } })
+    expect(school(p)).toEqual([`${WED} eve A 45`])
+  })
+
+  it('preparações planejadas antes do plano (semana anterior) contam na distribuição', () => {
+    const hard = exam('Física', SUN, 'dificil')
+    const p = plan({ exams: [hard, exam('Arte', SUN, 'leve')], scheduledBlocks: { [hard.id]: 5 } })
+    expect(p.schoolBlocks[0].subject).toBe('Arte')
   })
 })

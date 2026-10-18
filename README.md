@@ -73,10 +73,15 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - sessão perdida não vira dívida, porque o plano é recalculado do progresso real;
 - sem dias livres, ou com menos dias do que a meta, o plano diz isso em `limitations`.
 
-**Provas:**
-- blocos genéricos "Estudar <matéria>" nos dias anteriores, pela dificuldade (leve 1, normal 2, difícil 3; até 2 por dia), sem inventar conteúdo;
-- a matemática evita o dia da prova e a véspera de prova difícil quando há alternativa;
-- a sessão opcional é suspensa em semanas pesadas.
+**Escola primeiro (v0.5, `src/planner/school.ts`):**
+- **bloqueio, não preferência:** na véspera de qualquer prova e no dia da prova não entra matemática nova. Se você já estudou matemática nesse dia, o que fez fica registrado, e nada novo entra;
+- **véspera:** uma preparação para **cada** prova do dia seguinte (leve 30, normal 45, difícil 60 min). Se não couber na disponibilidade do dia, cada uma diminui e o plano avisa;
+- **preparação diária:** em dias comuns, 30 min para a próxima avaliação que estiver dentro da janela (7 dias antes, por padrão). Com várias provas perto, vai para a que tem mais preparação faltando por dia que resta. Isso junta urgência, dificuldade (cada uma pede um número de preparações: leve 2, normal 3, difícil 5) e o que você já fez;
+- **sem repetição:** a preparação marcada como feita fica no dia, sem outra automática;
+- **disponibilidade geral:** escola e matemática cabem no tempo de estudo do dia (2h30 por padrão). Se não couber, a sessão de matemática diminui, ou o dia fica sem ela, e o plano diz isso;
+- **semana de provas:** a meta de matemática diminui naquela semana, sem dívida;
+- a sessão opcional é suspensa em semanas pesadas;
+- os blocos são genéricos ("Estudar Química"), sem conteúdo inventado. Tempo por dia, janela e disponibilidade se ajustam na aba Agenda (chave `atlas.settings.v1`, que "Apagar progresso de matemática" não apaga). As preparações feitas ficam com a agenda (`atlas.exams.v1`).
 
 **Honestidade:** se não houver o que planejar (tudo concluído, bloqueado por pré-requisitos ou adiado), o plano volta vazio com o motivo, nunca com uma agenda falsa. Os tempos vêm marcados como estimativa quando não foram conferidos.
 
@@ -117,6 +122,10 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Uma prova criada à mão que depois aparece no JSON com a mesma data, matéria e tipo vira uma só, levando "realizada", dificuldade e observação.
 - O progresso de matemática (`atlas.state.v1`) não é tocado pela agenda.
 
+## Direção pedagógica
+
+O Atlas é um treinador de matemática olímpica, e o curso é uma fonte de aulas e exercícios. A arquitetura que organiza o estudo por habilidades, e não pela ordem do curso, está em arquitetura pedagógica. Lá também estão a análise dos PRs, o plano de entregas e os cenários de aceitação.
+
 ## O que falta
 
 - Conferir durações reais e listas além do Embasamento, quando disponíveis (o curso não traz).
@@ -135,5 +144,5 @@ src/
   state/       stores (useSyncExternalStore + localStorage), seletores, migrações e lógica da agenda (+ testes)
   planner/     motor de planejamento semanal, puro (+ testes)
   components/  shell de navegação, anel, folhas, toasts, primitivas
-  pages/       Hoje, Trilha, Módulo, Sessão, Revisão, Agenda
+  pages/       Hoje, Semana, Trilha, Módulo, Sessão, Revisão, Agenda
 ```

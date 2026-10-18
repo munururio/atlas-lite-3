@@ -1,4 +1,6 @@
-import { addDaysToKey, daysBetween, weekStartOf, weekdayOfKey } from '../lib/dateKey'
+import { addDaysToKey, weekStartOf, weekdayOfKey } from '../lib/dateKey'
+import { listPt } from '../lib/text'
+import { planSchool } from './school'
 import {
   DEFAULT_PREFERENCES,
   type DoneDay,
@@ -9,7 +11,6 @@ import {
   type PlannerItem,
   type PlannerModule,
   type PlannerPreferences,
-  type SchoolBlock,
   type TaskSource,
   type WeeklyPlan,
 } from './types'
@@ -21,6 +22,10 @@ import {
  * O plano é recalculado a partir do progresso real, então uma sessão perdida
  * não vira dívida: o que não foi feito simplesmente volta para a fila, e cada
  * semana tem no máximo as sessões que cabem nela.
+ *
+ * Escola primeiro (ver school.ts): véspera de qualquer prova e dia de prova não
+ * recebem matemática nova; a preparação escolar diária entra antes e a sessão
+ * de matemática usa o que sobra da disponibilidade do dia.
  *
  * Ordem de uma sessão (orçamento nominal, atividades inteiras):
  *   1. o que você já concluiu hoje (consome o orçamento: terminar rápido não
@@ -59,43 +64,22 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   }
   const statusOf = (id: string) => input.progress[id]?.status ?? 'pending'
 
-  // ── Provas e blocos escolares ────────────────────────────────────────────
-  const exams = input.exams
-    .filter((e) => !e.done && e.date >= today && daysBetween(today, e.date) <= prefs.examLookaheadDays)
-    .sort((a, b) => a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject) || a.id.localeCompare(b.id))
-
-  const blocks: SchoolBlock[] = []
-  const blocksPerDay = new Map<string, number>()
-  for (const exam of exams) {
-    if (exam.date === today) {
-      notes.push({ code: 'exam-today', message: `Prova de ${exam.subject} hoje.` })
-      continue
-    }
-    const wanted = Math.max(0, prefs.blocksByDifficulty[exam.difficulty] - (input.scheduledBlocks?.[exam.id] ?? 0))
-    if (!wanted) continue
-    let placed = 0
-    for (let day = addDaysToKey(exam.date, -1); day >= today && placed < wanted; day = addDaysToKey(day, -1)) {
-      if (unavailable.has(day) || (blocksPerDay.get(day) ?? 0) >= prefs.maxSchoolBlocksPerDay) continue
-      blocks.push({
-        id: `${exam.id}@${day}`,
-        date: day,
-        examId: exam.id,
-        subject: exam.subject,
-        examDate: exam.date,
-        difficulty: exam.difficulty,
-        minutes: prefs.schoolBlockMinutes,
-        label: `Estudar ${exam.subject}`,
-      })
-      blocksPerDay.set(day, (blocksPerDay.get(day) ?? 0) + 1)
-      placed++
-    }
-    if (placed === 0) {
-      limitations.push({ code: 'exam-no-day', message: `Sem dia livre para estudar ${exam.subject} antes da prova de ${fmtDay(exam.date)}.` })
-    } else if (placed < wanted) {
-      notes.push({ code: 'exam-partial', message: `${exam.subject}: só ${placed} de ${wanted} blocos cabem antes da prova de ${fmtDay(exam.date)}.` })
-    }
-  }
-  const schoolBlocks = blocks.filter((b) => b.date <= weekEnd).sort((a, b) => a.date.localeCompare(b.date) || a.id.localeCompare(b.id))
+  // ── Escola primeiro: preparação diária, vésperas e dias de prova ────────
+  const school = planSchool({
+    from: today,
+    to: weekEnd,
+    exams: input.exams,
+    unavailable,
+    done: input.schoolDone ?? [],
+    scheduledBlocks: input.scheduledBlocks,
+    prefs,
+  })
+  limitations.push(...school.limitations)
+  notes.push(...school.notes)
+  const blocked = new Set(school.blockedDays.map((d) => d.date))
+  const schoolMinutes = (day: string) => school.minutesByDay.get(day) ?? 0
+  /** tempo de matemática que cabe no dia, depois da escola */
+  const mathRoom = (day: string) => Math.min(prefs.minutesPerSession, prefs.dailyMinutes - schoolMinutes(day))
 
   // ── O que já foi feito nesta semana ──────────────────────────────────────
   const doneMap = new Map<string, DoneDay>()
@@ -115,25 +99,22 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const startedToday = doneToday.length > 0
 
   // ── Dias das sessões ─────────────────────────────────────────────────────
-  const examDays = new Set(exams.map((e) => e.date))
-  const hardEveDays = new Set(exams.filter((e) => e.difficulty === 'dificil').map((e) => addDaysToKey(e.date, -1)))
-  const penalty = (day: string) => (examDays.has(day) ? 2 : 0) + (hardEveDays.has(day) ? 1 : 0)
+  // véspera e dia de prova estão fora: é bloqueio, não preferência
   const preferred = (day: string) => prefs.preferredWeekdays.includes(weekdayOfKey(day))
-  // evitar dia de prova (e véspera de prova difícil) vem antes da preferência de dia da semana
-  const rank = (a: string, b: string) =>
-    penalty(a) - penalty(b) || Number(!preferred(a)) - Number(!preferred(b)) || a.localeCompare(b)
+  const rank = (a: string, b: string) => Number(!preferred(a)) - Number(!preferred(b)) || a.localeCompare(b)
 
-  const candidates = week.filter((day) => day >= today && !unavailable.has(day))
+  const free = week.filter((day) => day >= today && !unavailable.has(day))
+  const candidates = free.filter((day) => !blocked.has(day) && mathRoom(day) >= prefs.minSessionMinutes)
   const required = Math.max(0, prefs.sessionsPerWeek - doneDays.length)
   const chosen: Array<{ date: string; kind: MathSession['kind'] }> = []
-  // a sessão de hoje já começou: ela conta, onde quer que caia
-  if (startedToday) chosen.push({ date: today, kind: required > 0 ? 'required' : 'optional' })
+  // a sessão de hoje já começou: ela conta, onde quer que caia (num dia bloqueado, sem nada novo)
+  if (startedToday) chosen.push({ date: today, kind: required > 0 && !blocked.has(today) ? 'required' : 'optional' })
   const pool = candidates.filter((day) => !chosen.some((c) => c.date === day)).sort(rank)
   while (chosen.filter((c) => c.kind === 'required').length < required && pool.length) {
     chosen.push({ date: pool.shift()!, kind: 'required' })
   }
 
-  const weekExams = exams.filter((e) => e.date <= addDaysToKey(weekEnd, 1))
+  const weekExams = input.exams.filter((e) => !e.done && e.date >= today && e.date <= addDaysToKey(weekEnd, 1))
   const heavyWeek = weekExams.some((e) => e.difficulty === 'dificil') || weekExams.length >= 2
   // a opcional também pode cair fora de quarta a sábado; a ordem já prefere esses dias
   if (prefs.optionalSessions > 0 && pool.length) {
@@ -145,14 +126,33 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     }
   }
 
-  if (!candidates.length && !startedToday) {
-    limitations.push({ code: 'no-days', message: 'Nenhum dia livre para matemática no resto desta semana.' })
-  } else if (chosen.filter((c) => c.kind === 'required').length < required) {
-    const got = chosen.filter((c) => c.kind === 'required').length
-    limitations.push({
-      code: 'not-enough-days',
-      message: `Só ${got} de ${required} sessões cabem nos dias livres desta semana. O que faltar não vira dívida.`,
+  const gotRequired = chosen.filter((c) => c.kind === 'required').length
+  const blockedFree = free.filter((day) => blocked.has(day))
+  if (blocked.has(today) && !startedToday) {
+    const day = school.blockedDays.find((d) => d.date === today)!
+    notes.push({
+      code: 'blocked-today',
+      message:
+        day.kind === 'eve'
+          ? `Véspera de prova (${listPt(day.subjects)}): hoje não entra matemática obrigatória.`
+          : `Dia de prova (${listPt(day.subjects)}): hoje não entra matemática obrigatória.`,
     })
+  }
+  if (!free.length && !startedToday) {
+    limitations.push({ code: 'no-days', message: 'Nenhum dia livre para matemática no resto desta semana.' })
+  } else if (gotRequired < required) {
+    // faltou dia por causa de prova: meta menor nesta semana, sem dívida
+    if (free.length - blockedFree.length < required && blockedFree.length > 0 && free.length >= required) {
+      notes.push({
+        code: 'goal-reduced',
+        message: `Semana de provas: ${gotRequired} de ${required} sessões de matemática. O treino continua na semana que vem, sem dívida.`,
+      })
+    } else {
+      limitations.push({
+        code: 'not-enough-days',
+        message: `Só ${gotRequired} de ${required} sessões cabem nos dias livres desta semana. O que faltar não vira dívida.`,
+      })
+    }
   } else if (required === 0 && !startedToday) {
     notes.push({ code: 'goal-met', message: `Meta de ${prefs.sessionsPerWeek} sessões desta semana já cumprida.` })
   }
@@ -199,7 +199,15 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
 
   const sessions: MathSession[] = []
   for (const { date, kind } of chosen) {
-    const budget = prefs.minutesPerSession
+    const budget = Math.max(0, mathRoom(date))
+    // dia bloqueado em que você já estudou: fica o que foi feito, nada novo
+    const frozen = blocked.has(date)
+    if (budget < prefs.minutesPerSession && !frozen) {
+      notes.push({
+        code: 'session-reduced',
+        message: `Sessão de ${fmtDay(date)} com ${budget} min: ${schoolMinutes(date)} min do dia vão para a escola.`,
+      })
+    }
     let used = 0
     const doneTasks: PlannedTask[] = []
     if (date === today) {
@@ -209,7 +217,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
         used += t.minutes
       }
     }
-    const fits = (minutes: number) => used + minutes <= budget + prefs.toleranceMinutes
+    const fits = (minutes: number) => !frozen && used + minutes <= budget + prefs.toleranceMinutes
 
     const reviews: PlannedTask[] = []
     let reviewUsed = 0
@@ -243,7 +251,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
       const { minutes } = minutesOf(item, prefs)
       const empty = !reviews.length && !prioritized.length && !sequenced.length && !doneTasks.length
       // atividade maior que a sessão inteira entra sozinha, sem ser cortada
-      if (!fits(minutes) && !empty) break
+      if (frozen || (!fits(minutes) && !empty)) break
       sequenced.push(task(item, module, 'sequence'))
       assigned.add(item.id)
       used += minutes
@@ -271,5 +279,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     notes.push({ code: 'estimates', message: 'Tempos são estimativas nominais, não a duração real das aulas.' })
   }
 
-  return { today, weekStart, weekEnd, sessions, schoolBlocks, doneDays, limitations, notes }
+  const schoolBlocks = school.blocks
+  const blockedDays = school.blockedDays
+  return { today, weekStart, weekEnd, sessions, schoolBlocks, blockedDays, doneDays, limitations, notes }
 }

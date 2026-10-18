@@ -69,11 +69,12 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
   const blocks = plan.schoolBlocks.filter((b) => b.date === date)
   const dayExams = exams.filter((e) => e.date === date && !e.done)
   const doneDay = plan.doneDays.find((d) => d.date === date)
+  const blocked = plan.blockedDays.find((d) => d.date === date)
   const unavailable = (state.planner ?? emptyPlanner).unavailable.includes(date)
   const past = date < today
   const isToday = date === today
   const tasks = session ? (expanded ? session.tasks : session.tasks.slice(0, TASK_PREVIEW)) : []
-  const empty = !session && !blocks.length && !dayExams.length && !doneDay
+  const empty = !session && !blocks.length && !dayExams.length && !doneDay && !blocked
 
   return (
     <li
@@ -99,6 +100,9 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
             Prova de {exam.subject} · {DIFFICULTY_LABEL[exam.difficulty].toLowerCase()}
           </p>
         ))}
+        {blocked && !session && (
+          <p className="py-1 text-[13px] text-faint">{blocked.kind === 'eve' ? 'Véspera de prova' : 'Dia de prova'} · sem matemática</p>
+        )}
 
         {session && (
           <div className="mt-1">
@@ -193,7 +197,7 @@ export default function WeekPage() {
             <span className="text-faint">
               {' · '}
               <GraduationCap size={13} className="inline -translate-y-px" aria-hidden /> {plan.schoolBlocks.length}{' '}
-              {plan.schoolBlocks.length === 1 ? 'bloco escolar' : 'blocos escolares'}
+              {plan.schoolBlocks.length === 1 ? 'preparação escolar' : 'preparações escolares'}
             </span>
           )}
         </p>
@@ -216,7 +220,8 @@ export default function WeekPage() {
           ))}
         </ul>
         <p className="mt-8 text-center text-[12px] text-faint">
-          Matemática: tempos nominais estimados pelo cronograma do curso. Escola: blocos genéricos por matéria.
+          Matemática: tempos nominais estimados pelo cronograma do curso. Escola: preparação por matéria, sem conteúdo inventado;
+          véspera e dia de prova ficam sem matemática. Ajuste a preparação na Agenda.
         </p>
       </div>
     </Page>
