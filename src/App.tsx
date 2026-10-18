@@ -10,6 +10,7 @@ const ModulePage = lazy(() => import('./pages/ModulePage'))
 const SessionPage = lazy(() => import('./pages/SessionPage'))
 const ReviewPage = lazy(() => import('./pages/ReviewPage'))
 const AgendaPage = lazy(() => import('./pages/AgendaPage'))
+const WeekPage = lazy(() => import('./pages/WeekPage'))
 
 
 // Hash router: funciona em hospedagem estática sem configuração de servidor
@@ -23,6 +24,7 @@ const router = createHashRouter([
       { path: 'estudar/:itemId', element: <SessionPage /> },
       { path: 'revisao', element: <ReviewPage /> },
       { path: 'agenda', element: <AgendaPage /> },
+      { path: 'semana', element: <WeekPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

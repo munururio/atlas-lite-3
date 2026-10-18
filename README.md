@@ -29,7 +29,13 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 
 ## O que está pronto
 
-- **Hoje**: a ação principal vem primeiro — a próxima atividade da trilha com `Começar`/`Continuar` e, logo abaixo, a seguinte ("Depois"). Não é um plano do dia: é a sequência da trilha, a partir do módulo em foco. Em seguida, as duas próximas provas com quantos dias faltam, as revisões e, como apoio visual, o anel 3D com o progresso do módulo. No desktop, a coluna da direita reúne provas, revisões e módulo.
+- **Hoje** (v0.4): o card principal é a **sessão do plano**, a de hoje ou a próxima:
+  - tarefas com tipo (aula, exemplo, exercício, lista, revisão) e carga nominal;
+  - concluir (círculo), abrir (linha) e adiar para a próxima sessão, sempre com "Desfazer";
+  - terminar a sessão não traz tarefa nova.
+
+  Os blocos escolares do dia aparecem à parte ("Escola hoje"). Sem sessão possível, o card diz o motivo e oferece "Ajustar a semana". Ao lado: provas, revisões e o anel 3D do módulo.
+- **Semana** (alternância "Hoje | Semana"): os 7 dias com a sessão de matemática (obrigatória ou opcional), os blocos "Estudar <matéria>", as provas, o que já foi feito e um interruptor **Livre/Indisponível** por dia, que refaz o plano. Inclui uma prévia da semana seguinte, que supõe feito o que está planejado nesta.
 - **Agenda** (v0.2, aberta a partir de Hoje): calendário mensal com pontos nos dias de prova, lista do dia selecionado e lista cronológica das próximas provas. Permite criar, editar, excluir (com "Desfazer") e marcar como realizada. Cada prova tem matéria, data, tipo (trimestral, semestral, simulado, formativa ou outro), dificuldade estimada (leve, normal ou difícil) e observação opcional. Várias provas no mesmo dia ficam separadas.
 - **Trilha**: módulos agrupados por área, com busca por código, título ou nome de aula, sem diferenciar acentos. A conclusão só aparece quando há registro real. O botão `+` cria um módulo complementar.
 - **Detalhe do módulo**: código e título, origem editável (Curso, complemento proposto ou catálogo do curso), barra de progresso por atividade, filtro por tipo e lista com estado individual. Dá para marcar direto na lista, com opção de desfazer. `Continuar` abre a próxima atividade pendente. Também permite adicionar atividades e excluir módulos criados por você.

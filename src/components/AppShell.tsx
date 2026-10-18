@@ -18,7 +18,7 @@ interface Destination {
 }
 
 const destinations: Destination[] = [
-  { to: '/', label: 'Hoje', icon: Sun, end: true, also: ['/agenda'] },
+  { to: '/', label: 'Hoje', icon: Sun, end: true, also: ['/agenda', '/semana'] },
   { to: '/trilha', label: 'Trilha', icon: Route },
   { to: '/revisao', label: 'Revisão', icon: RotateCcw },
 ]

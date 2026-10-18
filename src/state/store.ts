@@ -14,6 +14,16 @@ import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
 
+/** Ajustes do plano semanal feitos por você. */
+export interface PlannerState {
+  /** dias (AAAA-MM-DD) marcados como indisponíveis */
+  unavailable: string[]
+  /** atividade → primeiro dia em que pode voltar ao plano */
+  postponed: Record<string, string>
+}
+
+export const emptyPlanner: PlannerState = { unavailable: [], postponed: {} }
+
 export interface AtlasState {
   version: 1
   /** versão dos ids do catálogo (ver migrations.ts) */
@@ -25,6 +35,7 @@ export interface AtlasState {
   customModules: Module[]
   customItems: StudyItem[]
   settings: Settings
+  planner?: PlannerState
 }
 
 export type Action =
@@ -44,6 +55,9 @@ export type Action =
   | { type: 'removeItem'; itemId: string }
   | { type: 'revertStatus'; itemId: string; previous?: StudyRecord }
   | { type: 'revertReview'; previous: Review }
+  | { type: 'setUnavailable'; date: string; unavailable: boolean }
+  | { type: 'postpone'; itemId: string; until: string }
+  | { type: 'cancelPostpone'; itemId: string }
   | { type: 'reset' }
 
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
@@ -63,6 +77,12 @@ export const initialState: AtlasState = {
 }
 
 const now = () => new Date().toISOString()
+
+function withoutKey<T>(record: Record<string, T>, key: string): Record<string, T> {
+  const copy = { ...record }
+  delete copy[key]
+  return copy
+}
 
 function patchRecord(state: AtlasState, itemId: string, patch: Partial<StudyRecord>): AtlasState {
   const previous: StudyRecord = state.records[itemId] ?? { itemId, status: 'pending', updatedAt: now() }
@@ -84,7 +104,11 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
         status: action.status,
         completedAt: action.status === 'done' ? now() : undefined,
       })
-      return { ...next, focusModuleId: action.moduleId }
+      // concluída, a atividade não está mais adiada
+      const planner = next.planner?.postponed[action.itemId] && action.status === 'done'
+        ? { ...next.planner, postponed: withoutKey(next.planner.postponed, action.itemId) }
+        : next.planner
+      return { ...next, planner, focusModuleId: action.moduleId }
     }
     case 'setNotes':
       return patchRecord(state, action.itemId, { notes: action.notes })
@@ -164,6 +188,21 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
         ...state,
         reviews: state.reviews.map((r) => (r.id === id ? { ...r, dueAt, result, reviewedAt, solutionViewed } : r)),
       }
+    }
+    case 'setUnavailable': {
+      const planner = state.planner ?? emptyPlanner
+      const others = planner.unavailable.filter((d) => d !== action.date)
+      const unavailable = action.unavailable ? [...others, action.date].sort() : others
+      return { ...state, planner: { ...planner, unavailable } }
+    }
+    case 'postpone': {
+      const planner = state.planner ?? emptyPlanner
+      return { ...state, planner: { ...planner, postponed: { ...planner.postponed, [action.itemId]: action.until } } }
+    }
+    case 'cancelPostpone': {
+      const planner = state.planner ?? emptyPlanner
+      if (!(action.itemId in planner.postponed)) return state
+      return { ...state, planner: { ...planner, postponed: withoutKey(planner.postponed, action.itemId) } }
     }
     case 'reset':
       return initialState
