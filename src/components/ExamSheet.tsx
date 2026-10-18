@@ -11,8 +11,8 @@ import {
 } from '../data/exams'
 import { cn } from '../lib/cn'
 import { isDateKey } from '../lib/dateKey'
-import { newExamId } from '../state/agenda'
-import { dispatchExam, examStore } from '../state/examStore'
+import { applyFormChanges, newExamId } from '../state/agenda'
+import { currentExam, dispatchExam, examStore } from '../state/examStore'
 import { ChoiceGroup, Field, inputClass } from './ModuleForms'
 import { Sheet } from './Sheet'
 import { toast } from './Toast'
@@ -55,6 +55,8 @@ function ExamForm({ exam, defaultDate, subjects, onClose }: Omit<ExamSheetProps,
   const [type, setType] = useState<ExamType>(exam?.type ?? 'trimestral')
   const [difficulty, setDifficulty] = useState<ExamDifficulty>(exam?.difficulty ?? 'normal')
   const [notes, setNotes] = useState(exam?.notes ?? '')
+  // valores na abertura: ao salvar, só o que mudou desde então é aplicado
+  const [opened] = useState(() => (exam ? { ...exam, notes: exam.notes ?? '' } : undefined))
   const [confirming, setConfirming] = useState(false)
   const valid = subject.trim().length > 0 && isDateKey(date)
 
@@ -62,9 +64,14 @@ function ExamForm({ exam, defaultDate, subjects, onClose }: Omit<ExamSheetProps,
     event.preventDefault()
     if (!valid) return
     const fields = { subject, date, type, difficulty, notes }
-    if (exam) {
-      dispatchExam({ type: 'update', id: exam.id, fields })
-      toast('Alterações salvas')
+    if (exam && opened) {
+      const latest = currentExam(exam.id)
+      if (!latest) {
+        toast('Esta prova foi excluída em outra aba')
+      } else {
+        dispatchExam({ type: 'update', id: exam.id, fields: applyFormChanges(latest, opened, fields) })
+        toast('Alterações salvas')
+      }
     } else {
       dispatchExam({ type: 'create', exam: { id: newExamId(), ...fields, done: false } })
       toast('Prova adicionada')

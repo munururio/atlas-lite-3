@@ -52,13 +52,13 @@ export interface ExamStore {
 
 export function createExamStore(storage: KeyValueStorage | undefined, imported: SchoolExam[]): ExamStore {
   const listeners = new Set<() => void>()
-  const read = () => {
+  const read = (writeBack: boolean) => {
     const loaded = load(storage)
     const reconciled = reconcile(loaded, imported)
-    if (reconciled !== loaded) persist(storage, reconciled)
+    if (writeBack && reconciled !== loaded) persist(storage, reconciled)
     return reconciled
   }
-  let state = read()
+  let state = read(true)
   const emit = () => listeners.forEach((listener) => listener())
 
   return {
@@ -74,8 +74,10 @@ export function createExamStore(storage: KeyValueStorage | undefined, imported: 
       listeners.add(listener)
       return () => listeners.delete(listener)
     },
+    // Outra aba gravou: ajusta só em memória. Regravar aqui faria abas com versões
+    // diferentes do JSON reescreverem o snapshot uma da outra sem parar.
     reload() {
-      state = read()
+      state = read(false)
       emit()
     },
   }
@@ -97,6 +99,11 @@ if (typeof window !== 'undefined') {
     if (event.key === EXAMS_STORAGE_KEY) examStore.reload()
   })
   if (schoolCalendar.issues.length) console.warn('[atlas] schoolCalendar2026.json:', schoolCalendar.issues)
+}
+
+/** Versão atual de uma prova, lida direto do armazenamento em memória. */
+export function currentExam(id: string): ExamView | undefined {
+  return mergeExams(examStore.getState(), schoolCalendar.exams).find((exam) => exam.id === id)
 }
 
 /** Todas as provas, em ordem cronológica. */

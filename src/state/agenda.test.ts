@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { CreatedExam, SchoolExam } from '../data/exams'
 import {
+  applyFormChanges,
   examReducer,
   groupByDate,
   initialExamState,
@@ -121,6 +122,21 @@ describe('várias provas na mesma data', () => {
     const [f, q] = mergeExams(state, [fisica, quimica])
     expect(f).toMatchObject({ id: 't3-fisica', done: true })
     expect(q).toMatchObject({ id: 't3-quimica', done: false })
+  })
+})
+
+describe('salvar o formulário', () => {
+  it('não desfaz o que outra aba salvou nos campos que você não mexeu', () => {
+    const opened = { ...fisica, notes: 'nota antiga' }
+    const current = { ...fisica, notes: 'nota nova' } // outra aba salvou
+    const form = { ...opened, difficulty: 'dificil' as const } // esta aba só mudou a dificuldade
+    expect(applyFormChanges(current, opened, form)).toEqual({ ...fisica, notes: 'nota nova', difficulty: 'dificil' })
+  })
+
+  it('o campo que você mudou vale, mesmo se a outra aba também mudou', () => {
+    const opened = { ...fisica, notes: 'antes' }
+    const current = { ...fisica, notes: 'da outra aba' }
+    expect(applyFormChanges(current, opened, { ...opened, notes: 'desta aba' }).notes).toBe('desta aba')
   })
 })
 

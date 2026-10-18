@@ -260,6 +260,21 @@ export function reconcile(state: ExamState, imported: SchoolExam[]): ExamState {
   return changed ? { ...state, created, imported: changes } : state
 }
 
+// ── Formulário ───────────────────────────────────────────────────────────
+
+/**
+ * O que salvar ao editar: o estado atual da prova mais só os campos que o
+ * formulário mudou desde que foi aberto. Assim, salvar numa aba não desfaz o
+ * que outra aba salvou nos campos que você não tocou.
+ */
+export function applyFormChanges(current: ExamFields, opened: ExamFields, form: ExamFields): ExamFields {
+  const result: ExamFields = { ...current }
+  for (const key of FIELD_KEYS) {
+    if ((form[key] ?? '') !== (opened[key] ?? '')) Object.assign(result, { [key]: form[key] })
+  }
+  return result
+}
+
 // ── Ações ────────────────────────────────────────────────────────────────
 
 function patchImported(state: ExamState, id: string, patch: Partial<ImportedChange>, base?: ExamFields): ExamState {

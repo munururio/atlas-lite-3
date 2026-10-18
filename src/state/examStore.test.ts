@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import calendarFile from '../data/schoolCalendar2026.json'
 import type { SchoolExam } from '../data/exams'
 import { mergeExams, parseSchoolCalendar } from './agenda'
-import { createExamStore, EXAMS_STORAGE_KEY, type KeyValueStorage } from './examStore'
+import { createExamStore, EXAMS_STORAGE_KEY, type ExamStore, type KeyValueStorage } from './examStore'
 
 class MemoryStorage implements KeyValueStorage {
   data = new Map<string, string>()
@@ -114,6 +114,47 @@ describe('persistência local', () => {
     const storage = new MemoryStorage()
     createExamStore(storage, [fisica])
     expect(storage.getItem(EXAMS_STORAGE_KEY)).toBeNull()
+  })
+})
+
+describe('várias abas abertas', () => {
+  /** Abas no mesmo navegador: gravar numa aba dispara o evento `storage` (reload) nas outras. */
+  function openTabs(saved: string | null, versions: SchoolExam[][]) {
+    const shared = new MemoryStorage()
+    if (saved) shared.setItem(EXAMS_STORAGE_KEY, saved)
+    let writes = 0
+    const tabs: ExamStore[] = []
+    versions.forEach((imported, index) => {
+      const storage: KeyValueStorage = {
+        getItem: (key) => shared.getItem(key),
+        removeItem: (key) => shared.removeItem(key),
+        setItem: (key, value) => {
+          shared.setItem(key, value)
+          // trava do teste: sem ela, um laço de gravações nunca terminaria
+          if (++writes > 50) return
+          tabs.forEach((other, i) => i !== index && other.reload())
+        },
+      }
+      tabs.push(createExamStore(storage, imported))
+    })
+    return { tabs, writes: () => writes }
+  }
+
+  it('abas com versões diferentes do JSON não entram em laço de gravações', () => {
+    const oldJson = [fisica]
+    const newJson = [{ ...fisica, date: '2026-11-11' }]
+    const seed = new MemoryStorage()
+    createExamStore(seed, oldJson).dispatch({ type: 'setDone', id: 't3-fisica', done: true })
+
+    const { tabs, writes } = openTabs(seed.getItem(EXAMS_STORAGE_KEY), [oldJson, newJson])
+    expect(writes()).toBeLessThanOrEqual(1)
+
+    tabs[1].dispatch({ type: 'update', id: 't3-fisica', fields: { ...newJson[0], notes: 'óptica' } })
+    expect(writes()).toBeLessThanOrEqual(2)
+
+    // cada aba segue a própria versão do JSON e vê as alterações da outra
+    expect(mergeExams(tabs[0].getState(), oldJson)[0]).toMatchObject({ date: '2026-11-10', done: true, notes: 'óptica' })
+    expect(mergeExams(tabs[1].getState(), newJson)[0]).toMatchObject({ date: '2026-11-11', done: true, notes: 'óptica' })
   })
 })
 
