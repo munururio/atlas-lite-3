@@ -175,6 +175,7 @@ export interface PlanNote {
     | 'goal-reduced'
     | 'blocked-today'
     | 'session-reduced'
+    | 'too-long'
     | 'nothing-eligible'
     | 'blocked-by-prerequisites'
     | 'eve-unavailable'

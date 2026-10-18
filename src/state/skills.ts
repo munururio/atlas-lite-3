@@ -20,6 +20,8 @@ export interface SkillsView {
   dependents: Map<string, string[]>
   /** atividade do curso → habilidades que ela treina */
   skillsByItem: Map<string, string[]>
+  /** atividades concluídas, mais as aulas de módulos marcados como feitos no curso */
+  completed: Set<string>
 }
 
 const dependents = new Map<string, string[]>()
@@ -44,7 +46,11 @@ export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge' 
   const status = new Map(
     SKILLS.map((skill) => [skill.id, skillStatus(skill, materials.get(skill.id)!, state.records, knowledge, challenges.get(skill.id))]),
   )
-  return { skills: SKILLS, materials, status, knowledge, dependents, skillsByItem: skillsByItem(materials) }
+  const completed = new Set(Object.values(state.records).filter((r) => r.status === 'done').map((r) => r.itemId))
+  for (const moduleId of Object.keys(knowledge.watchedModules)) {
+    for (const item of catalog.itemsByModule.get(moduleId) ?? []) if (item.type === 'lesson') completed.add(item.id)
+  }
+  return { skills: SKILLS, materials, status, knowledge, dependents, skillsByItem: skillsByItem(materials), completed }
 }
 
 /** Habilidades com estágio e evidências, recalculadas a cada mudança de progresso. */
@@ -62,6 +68,7 @@ export function roadmapFor(view: SkillsView): Roadmap {
     status: view.status,
     materials: view.materials,
     sessionsPerWeek: DEFAULT_PREFERENCES.sessionsPerWeek,
+    done: (itemId) => view.completed.has(itemId),
   })
 }
 

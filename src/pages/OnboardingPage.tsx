@@ -1,37 +1,18 @@
 import { ArrowLeft, ChevronDown } from 'lucide-react'
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { LevelPicker, TogglePill } from '../components/SkillMeta'
 import { toast } from '../components/Toast'
 import { Button, Card, Eyebrow, IconButton, Page } from '../components/ui'
 import type { DeclaredLevel } from '../curriculum/knowledge'
-import { AREAS, SKILLS } from '../curriculum/skills'
-import type { Skill } from '../curriculum/types'
+import { ONBOARDING_GROUPS, unansweredGroups, type OnboardingGroup } from '../curriculum/onboarding'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
 import { useCatalog } from '../state/catalog'
 import { useSkills } from '../state/skills'
 import { dispatch } from '../state/store'
 
-interface Group {
-  id: string
-  name: string
-  priority?: boolean
-  skills: Skill[]
-}
-
-/** Áreas do caminho olímpico; o que é só escolar fica junto, no fim. */
-const GROUPS: Group[] = [
-  ...AREAS.map((area) => ({
-    id: area.id,
-    name: area.name,
-    priority: area.priority,
-    skills: SKILLS.filter((s) => s.area === area.id && s.weight >= 2),
-  })),
-  { id: 'complementares', name: 'Complementares (escola)', skills: SKILLS.filter((s) => s.weight === 1) },
-]
-
-function GroupCard({ group }: { group: Group }) {
+function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolean }) {
   const { knowledge } = useSkills()
   const [open, setOpen] = useState(false)
   const ids = group.skills.map((s) => s.id)
@@ -51,6 +32,7 @@ function GroupCard({ group }: { group: Group }) {
         </div>
         {group.priority && <span className="shrink-0 rounded-full border border-violet/40 px-2 py-0.5 text-[11px] text-violet-soft">prioridade</span>}
       </div>
+      {missing && <p className="mt-2 text-[12px] text-violet-soft">{mixed ? 'Falta responder alguma habilidade desta área.' : 'Falta responder esta área.'}</p>}
 
       <div className="mt-4">
         <LevelPicker
@@ -147,8 +129,17 @@ export default function OnboardingPage() {
   const goBack = useGoBack('/trilha')
   const navigate = useNavigate()
   const { knowledge } = useSkills()
+  const [tried, setTried] = useState(false)
+  const cards = useRef(new Map<string, HTMLDivElement | null>())
+  const missing = unansweredGroups(knowledge)
 
   const finish = () => {
+    if (missing.length) {
+      // sem resposta não é "não sei": o Atlas não conclui supondo
+      setTried(true)
+      cards.current.get(missing[0].id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      return
+    }
     dispatch({ type: 'completeOnboarding' })
     toast('Ponto de partida salvo')
     navigate('/trilha')
@@ -168,8 +159,10 @@ export default function OnboardingPage() {
       </p>
 
       <div className="mt-8 space-y-4">
-        {GROUPS.map((group) => (
-          <GroupCard key={group.id} group={group} />
+        {ONBOARDING_GROUPS.map((group) => (
+          <div key={group.id} ref={(el) => void cards.current.set(group.id, el)}>
+            <GroupCard group={group} missing={tried && missing.includes(group)} />
+          </div>
         ))}
         <WatchedModules />
         <Card className="p-4 sm:p-5">
@@ -198,6 +191,11 @@ export default function OnboardingPage() {
       <Button variant="primary" size="lg" className="mt-6 w-full" onClick={finish}>
         {knowledge.onboardedAt ? 'Salvar' : 'Concluir'}
       </Button>
+      {missing.length > 0 && (
+        <p role={tried ? 'alert' : undefined} className={cn('mt-3 px-1 text-[13px] leading-relaxed', tried ? 'text-violet-soft' : 'text-faint')}>
+          {missing.length === 1 ? 'Falta responder 1 área' : `Faltam ${missing.length} áreas`}: {missing.map((g) => g.name).join(', ')}. "Não estudei" também é resposta.
+        </p>
+      )}
     </Page>
   )
 }
