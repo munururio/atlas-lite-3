@@ -5,7 +5,7 @@ import { NewModuleSheet } from '../components/ModuleForms'
 import { ORIGIN_META } from '../components/StudyMeta'
 import { Button, EmptyState, IconButton, Page, PageTitle } from '../components/ui'
 import type { Module, StudyItem } from '../data/types'
-import { IS_DEMO_CATALOG } from '../data/demo'
+import { COURSE_SOURCE } from '../data/courseCatalog'
 import { cn } from '../lib/cn'
 import { normalize } from '../lib/text'
 import { progressOf, useCatalog } from '../state/catalog'
@@ -140,11 +140,9 @@ export default function TrailPage() {
         </div>
       )}
 
-      {IS_DEMO_CATALOG && (
-        <p className="mt-10 text-center text-[12px] text-faint">
-          Demonstração · lista parcial do curso, a conferir
-        </p>
-      )}
+      <p className="mt-10 text-center text-[12px] text-faint">
+        Títulos e ordem do seu curso ({COURSE_SOURCE.pages} páginas) · o guia não é o catálogo inteiro do curso
+      </p>
 
       <NewModuleSheet open={creating} onClose={() => setCreating(false)} />
     </Page>

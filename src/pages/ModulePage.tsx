@@ -6,7 +6,7 @@ import { Sheet } from '../components/Sheet'
 import { ORIGIN_META, ProgressStrip, STATUS_LABEL, StatusIcon, TYPE_META, TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
 import { Button, ButtonLink, EmptyState, IconButton, Page } from '../components/ui'
-import type { ModuleOrigin, StudyItem, StudyItemType } from '../data/types'
+import type { Module, ModuleOrigin, StudyItem, StudyItemType } from '../data/types'
 import { cn } from '../lib/cn'
 import { courseLinkFor } from '../lib/courseLink'
 import { useGoBack } from '../lib/nav'
@@ -16,6 +16,30 @@ import { dispatch, getState, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
 
 type Filter = StudyItemType | 'all'
+
+/** Pré-requisitos com a origem: indicados no curso ou deduzidos pelo Atlas. */
+function Prerequisites({ module, codeOf }: { module: Module; codeOf: (id: string) => string | undefined }) {
+  const info = module.prerequisiteInfo ?? module.prerequisites.map((moduleId) => ({ moduleId, source: 'course' as const, reason: '' }))
+  if (!info.length) return null
+  const list = (source: 'course' | 'inferred') => {
+    const codes = info.filter((p) => p.source === source).map((p) => codeOf(p.moduleId)).filter(Boolean) as string[]
+    // os 4 módulos básicos aparecem como intervalo
+    return codes.length === 4 && codes.join() === 'MOD-1,MOD-8,MOD-9,MOD-10' ? ['MOD-1–MOD-10'] : codes
+  }
+  const fromCourse = list('course')
+  const inferred = list('inferred')
+  const reasons = info.filter((p) => p.source === 'inferred').map((p) => `${codeOf(p.moduleId)}: ${p.reason}`)
+  return (
+    <p className="mt-2 text-[13px] leading-relaxed text-faint" title={reasons.join('\n') || undefined}>
+      Antes:{' '}
+      {fromCourse.length > 0 && <span className="text-mute">{fromCourse.join(', ')}</span>}
+      {fromCourse.length > 0 && ' (no curso)'}
+      {fromCourse.length > 0 && inferred.length > 0 && ' · '}
+      {inferred.length > 0 && <span className="text-mute">{inferred.join(', ')}</span>}
+      {inferred.length > 0 && ' (dedução do Atlas)'}
+    </p>
+  )
+}
 
 export default function ModulePage() {
   const { moduleId = '' } = useParams()
@@ -97,15 +121,7 @@ export default function ModulePage() {
             )}
           </p>
         )}
-        {module.prerequisites.length > 0 && (
-          <p className="mt-2 text-[13px] text-faint">
-            Antes:{' '}
-            {module.prerequisites
-              .map((id) => catalog.moduleById.get(id)?.code)
-              .filter(Boolean)
-              .join(', ')}
-          </p>
-        )}
+        <Prerequisites module={module} codeOf={(id) => catalog.moduleById.get(id)?.code} />
       </header>
 
       {items.length > 0 && (
@@ -177,6 +193,9 @@ export default function ModulePage() {
                       </span>
                       <span className="mt-0.5 flex items-center gap-2">
                         <TypeTag type={item.type} />
+                        {item.questions && item.questions.length > 1 && (
+                          <span className="text-[12px] text-faint">{item.questions.length} questões</span>
+                        )}
                         {isNext && <span className="text-[12px] font-medium text-violet-soft">próxima</span>}
                       </span>
                     </span>
@@ -208,8 +227,10 @@ export default function ModulePage() {
         </Button>
       )}
 
-      {!module.custom && items.some((i) => !i.custom) && (
-        <p className="mt-8 text-center text-[12px] text-faint">Demonstração · amostra do curso, a conferir</p>
+      {!module.custom && module.coursePage && (
+        <p className="mt-8 text-center text-[12px] text-faint">
+          Do curso, a partir da p. {module.coursePage} · tempos são estimativas do cronograma
+        </p>
       )}
 
       {module.custom && (

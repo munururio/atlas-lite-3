@@ -1,12 +1,12 @@
 import { useState } from 'react'
-import { catalogItems, catalogModules } from '../data/demo'
+import { catalogItems, catalogModules } from '../data/courseCatalog'
 import { cn } from '../lib/cn'
 import { dispatch } from '../state/store'
 import { Sheet } from './Sheet'
 import { toast } from './Toast'
 import { Button } from './ui'
 
-/** Selo discreto que deixa claro que os dados são de demonstração. */
+/** Selo discreto que explica de onde vêm os dados e o que ainda é estimativa. */
 export function DemoBadge({ className }: { className?: string }) {
   const [open, setOpen] = useState(false)
   const [confirming, setConfirming] = useState(false)
@@ -27,17 +27,21 @@ export function DemoBadge({ className }: { className?: string }) {
         )}
       >
         <span className="size-1.5 rounded-full bg-blue" aria-hidden />
-        Demo
+        Dados
       </button>
 
-      <Sheet open={open} onClose={close} title="Dados de demonstração">
+      <Sheet open={open} onClose={close} title="Sobre os dados">
         <div className="space-y-3 pb-2 text-[15px] leading-relaxed text-mute">
           <p>
-            A trilha mostra {catalogModules.length} módulos do seu curso — uma lista parcial — e uma amostra de{' '}
-            {catalogItems.length} atividades transcritas do material, ainda não conferidas.
+            A trilha vem do seu curso: {catalogModules.length} módulos e {catalogItems.length} atividades, com os títulos e
+            a ordem do material. O curso não é o catálogo inteiro do curso.
+          </p>
+          <p>
+            Tempos são estimativas: o tempo de cada dia do cronograma original divididas pelas atividades daquele dia.
+            Não são a duração real das aulas.
           </p>
           <p>Nenhum progresso vem pronto. O que você marcar fica só neste navegador.</p>
-          <p>Recomeçar apaga só o progresso de matemática. As provas da agenda continuam.</p>
+          <p>Apagar o progresso de matemática não mexe na agenda de provas.</p>
         </div>
         <div className="mt-5 border-t border-line pt-4">
           {confirming ? (
@@ -59,7 +63,7 @@ export function DemoBadge({ className }: { className?: string }) {
             </div>
           ) : (
             <Button variant="ghost" className="w-full" onClick={() => setConfirming(true)}>
-              Recomeçar demonstração
+              Apagar progresso de matemática
             </Button>
           )}
         </div>

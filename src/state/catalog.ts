@@ -1,5 +1,5 @@
 import { useMemo } from 'react'
-import { areas, catalogItems, catalogModules } from '../data/demo'
+import { areas, catalogItems, catalogModules } from '../data/courseCatalog'
 import type { Area, Module, Review, StudyItem, StudyStatus } from '../data/types'
 import { endOfDay } from '../lib/date'
 import { useAtlasState, type AtlasState } from './store'
