@@ -37,6 +37,7 @@ export function DemoBadge({ className }: { className?: string }) {
             {catalogItems.length} atividades transcritas do material, ainda não conferidas.
           </p>
           <p>Nenhum progresso vem pronto. O que você marcar fica só neste navegador.</p>
+          <p>Recomeçar apaga só o progresso de matemática. As provas da agenda continuam.</p>
         </div>
         <div className="mt-5 border-t border-line pt-4">
           {confirming ? (
@@ -50,10 +51,10 @@ export function DemoBadge({ className }: { className?: string }) {
                 onClick={() => {
                   dispatch({ type: 'reset' })
                   close()
-                  toast('Progresso local apagado')
+                  toast('Progresso de matemática apagado')
                 }}
               >
-                Apagar tudo
+                Apagar progresso
               </Button>
             </div>
           ) : (

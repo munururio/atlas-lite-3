@@ -10,7 +10,7 @@ import { TYPE_META } from './StudyMeta'
 import { toast } from './Toast'
 import { Button } from './ui'
 
-const inputClass =
+export const inputClass =
   'h-12 w-full rounded-2xl border border-line bg-raised px-4 text-[15px] text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none'
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
