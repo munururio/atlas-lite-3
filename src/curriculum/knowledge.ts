@@ -82,13 +82,15 @@ export const emptyKnowledge: KnowledgeState = { declared: {}, flags: {}, watched
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
+/** data-hora que o Date entende (texto qualquer quebraria a formatação na tela) */
+export const isTimestamp = (value: unknown): value is string => typeof value === 'string' && !Number.isNaN(Date.parse(value))
 
 /** Lê o que está salvo, aproveitando só o que é válido (dados quebrados não derrubam a tela). */
 export function knowledgeFrom(raw: unknown): KnowledgeState {
   if (!isRecord(raw)) return emptyKnowledge
   const declared: KnowledgeState['declared'] = {}
   for (const [id, entry] of Object.entries(isRecord(raw.declared) ? raw.declared : {})) {
-    if (isRecord(entry) && DECLARED_LEVELS.includes(entry.level as DeclaredLevel) && typeof entry.at === 'string') {
+    if (isRecord(entry) && DECLARED_LEVELS.includes(entry.level as DeclaredLevel) && isTimestamp(entry.at)) {
       declared[id] = { level: entry.level as DeclaredLevel, at: entry.at }
     }
   }
@@ -100,14 +102,14 @@ export function knowledgeFrom(raw: unknown): KnowledgeState {
   }
   const watchedModules: KnowledgeState['watchedModules'] = {}
   for (const [id, at] of Object.entries(isRecord(raw.watchedModules) ? raw.watchedModules : {})) {
-    if (typeof at === 'string') watchedModules[id] = at
+    if (isTimestamp(at)) watchedModules[id] = at
   }
   return {
     declared,
     flags,
     watchedModules,
     keepUnPractice: raw.keepUnPractice !== false,
-    ...(typeof raw.onboardedAt === 'string' && { onboardedAt: raw.onboardedAt }),
+    ...(isTimestamp(raw.onboardedAt) && { onboardedAt: raw.onboardedAt }),
   }
 }
 

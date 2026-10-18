@@ -15,7 +15,10 @@ import NotFoundPage from './NotFoundPage'
 
 const PRACTICE_PREVIEW = 6
 
-const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
+const day = (iso: string) => {
+  const date = new Date(iso)
+  return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(date)
+}
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -135,7 +138,7 @@ export default function SkillPage() {
         </Eyebrow>
         <Card className="mt-3 divide-y divide-line/70 px-5">
           <Row label="Conhecimento declarado">
-            {status.declared ? `${DECLARED_SHORT[status.declared.level]} · ${day(status.declared.at)}` : <span className="text-faint">Não declarado</span>}
+            {status.declared ? [DECLARED_SHORT[status.declared.level], day(status.declared.at)].filter(Boolean).join(' · ') : <span className="text-faint">Não declarado</span>}
           </Row>
           <Row label="Aulas do curso assistidas">
             {status.watched.total ? `${status.watched.done} de ${status.watched.total}` : <span className="text-faint">sem aula no curso</span>}

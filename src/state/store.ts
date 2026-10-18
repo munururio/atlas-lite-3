@@ -12,6 +12,7 @@ import type {
 } from '../data/types'
 import { catalogItems } from '../data/courseCatalog'
 import { knowledgeFrom, type DeclaredLevel, type KnowledgeState } from '../curriculum/knowledge'
+import { unansweredGroups } from '../curriculum/onboarding'
 import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
@@ -257,6 +258,7 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
     }
     case 'completeOnboarding': {
       const knowledge = knowledgeFrom(state.knowledge)
+      if (unansweredGroups(knowledge).length) return state
       return { ...state, knowledge: { ...knowledge, onboardedAt: now() } }
     }
     case 'reset':

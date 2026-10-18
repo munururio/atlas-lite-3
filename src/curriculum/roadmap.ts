@@ -26,8 +26,10 @@ export interface RoadmapSkill {
   reasons: string[]
   /** habilidades que ela ajuda a liberar */
   unlocks: Skill[]
-  /** minutos nominais de material do curso até os desafios; 0 = sem material */
+  /** minutos nominais do que falta no material do curso até os desafios (o já feito não conta) */
   minutes: number
+  /** tem material no curso (aula, Fixação ou Embasamento); sem ele, o tempo é desconhecido */
+  material: boolean
 }
 
 export interface RoadmapStage {
@@ -36,8 +38,12 @@ export interface RoadmapStage {
   skills: RoadmapSkill[]
   /** habilidades que ficam disponíveis ao fim desta etapa */
   unlocks: Skill[]
-  /** sessões estimadas e semanas acumuladas (estimativa) */
-  sessions: number
+  /**
+   * sessões estimadas e semanas acumuladas (estimativa). Sem material do curso em
+   * nenhuma habilidade da etapa, a duração é desconhecida: `sessions` fica
+   * indefinido e as semanas não andam (o Atlas não inventa tempo).
+   */
+  sessions?: number
   weekFrom: number
   weekTo: number
   /** alguma habilidade da etapa não tem material do curso */
@@ -59,6 +65,8 @@ export interface RoadmapInput {
   status: Map<string, SkillStatus>
   materials: Map<string, SkillMaterials>
   sessionsPerWeek: number
+  /** atividade já concluída (não entra no que falta) */
+  done?: (itemId: string) => boolean
   /** habilidades por etapa */
   perStage?: number
   /** minutos úteis de uma sessão (90 nominais menos revisões) */
@@ -74,9 +82,12 @@ const MAX_PER_AREA = 2
 
 const done = (stage: SkillStage) => stageIndex(stage) >= stageIndex('desafiar')
 
-/** Minutos de material até os desafios, a partir do estágio atual. */
-function minutesToChallenges(stage: SkillStage, materials: SkillMaterials): number {
-  const sum = (items: SkillMaterials['theory']) => items.reduce((total, item) => total + (item.estimatedMinutes ?? 0), 0)
+const hasMaterial = (materials: SkillMaterials) => materials.theory.length + materials.fixacao.length + materials.embasamento.length > 0
+
+/** Minutos do material que falta até os desafios, a partir do estágio atual. */
+function minutesToChallenges(stage: SkillStage, materials: SkillMaterials, done: (itemId: string) => boolean): number {
+  const sum = (items: SkillMaterials['theory']) =>
+    items.filter((item) => !done(item.id)).reduce((total, item) => total + (item.estimatedMinutes ?? 0), 0)
   const theory = stage === 'aprender' ? sum(materials.theory) : 0
   const fixacao = stageIndex(stage) <= stageIndex('fixar') ? sum(materials.fixacao) : 0
   const embasamento = stageIndex(stage) <= stageIndex('consolidar') ? sum(materials.embasamento) : 0
@@ -90,6 +101,7 @@ export function buildRoadmap(input: RoadmapInput): Roadmap {
   const order = new Map(input.skills.map((s, i) => [s.id, i]))
   const priorityAreas = new Set(input.areas.filter((a) => a.priority).map((a) => a.id))
   const statusOf = (id: string) => input.status.get(id)!
+  const itemDone = input.done ?? (() => false)
 
   const onPath = (skill: Skill) => skill.weight >= 2 || statusOf(skill.id).deepen
   const path = input.skills.filter(onPath)
@@ -184,22 +196,24 @@ export function buildRoadmap(input: RoadmapInput): Roadmap {
       assessed: statusOf(skill.id).assessed,
       reasons,
       unlocks: (children.get(skill.id) ?? []).map((id) => byId.get(id)!),
-      minutes: minutesToChallenges(sim.get(skill.id)!, input.materials.get(skill.id)!),
+      minutes: minutesToChallenges(sim.get(skill.id)!, input.materials.get(skill.id)!, itemDone),
+      material: hasMaterial(input.materials.get(skill.id)!),
     }))
     for (const { skill } of picked) sim.set(skill.id, 'desafiar')
     const unlocks = path.filter((s) => !availableBefore.has(s.id) && !done(sim.get(s.id)!) && ready(s))
 
     const minutes = skills.reduce((sum, s) => sum + s.minutes, 0)
-    const sessions = Math.max(1, Math.ceil(minutes / sessionMinutes))
-    const weeks = sessions / Math.max(1, input.sessionsPerWeek)
+    // só o material do curso dá tempo; sem nenhum, a etapa não tem estimativa
+    const sessions = skills.some((s) => s.material) ? Math.ceil(minutes / sessionMinutes) : undefined
+    const weeks = (sessions ?? 0) / Math.max(1, input.sessionsPerWeek)
     stages.push({
       index: stages.length + 1,
       skills,
       unlocks,
-      sessions,
+      ...(sessions !== undefined && { sessions }),
       weekFrom: Math.floor(week) + 1,
       weekTo: Math.max(Math.floor(week) + 1, Math.ceil(week + weeks)),
-      missingMaterial: skills.some((s) => s.minutes === 0),
+      missingMaterial: skills.some((s) => !s.material),
     })
     week += weeks
   }
