@@ -37,20 +37,34 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       }
       if (event.key !== 'Tab' || !node) return
       const focusable = Array.from(node.querySelectorAll<HTMLElement>(FOCUSABLE))
-      if (!focusable.length) return
+      if (!focusable.length) {
+        event.preventDefault()
+        node.focus()
+        return
+      }
       const firstEl = focusable[0]
       const lastEl = focusable[focusable.length - 1]
-      if (event.shiftKey && document.activeElement === firstEl) {
+      const active = document.activeElement
+      // o foco começa no próprio painel quando nada pede autofoco: Tab e Shift+Tab
+      // a partir dele também precisam continuar dentro do diálogo
+      const atEdge = active === node || !node.contains(active)
+      if (event.shiftKey && (atEdge || active === firstEl)) {
         event.preventDefault()
         lastEl.focus()
-      } else if (!event.shiftKey && document.activeElement === lastEl) {
+      } else if (!event.shiftKey && (atEdge || active === lastEl)) {
         event.preventDefault()
         firstEl.focus()
       }
     }
+    // rede de segurança: se o foco for parar fora do diálogo, volta para ele
+    const onFocusIn = (event: FocusEvent) => {
+      if (node && event.target instanceof Node && !node.contains(event.target)) node.focus()
+    }
     document.addEventListener('keydown', onKey)
+    document.addEventListener('focusin', onFocusIn)
     return () => {
       document.removeEventListener('keydown', onKey)
+      document.removeEventListener('focusin', onFocusIn)
       document.body.style.overflow = overflow
       previous?.focus?.()
     }

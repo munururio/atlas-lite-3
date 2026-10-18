@@ -31,7 +31,8 @@ function StudySession({ itemId }: { itemId: string }) {
   const record = state.records[itemId]
   const status = record?.status ?? 'pending'
   const review = state.reviews.find((r) => r.itemId === itemId)
-  const [notes, setNotes] = useState(record?.notes ?? '')
+  const storedNotes = record?.notes ?? ''
+  const [notes, setNotes] = useState(storedNotes)
   const doneHeading = useRef<HTMLParagraphElement>(null)
   const justCompleted = useRef(false)
 
@@ -42,8 +43,18 @@ function StudySession({ itemId }: { itemId: string }) {
   // nota salva automaticamente, sem botão extra
   const latestNotes = useRef(notes)
   latestNotes.current = notes
+  // só grava o que foi digitado nesta aba: sem edição local, nunca sobrescreve a nota salva
+  const editedHere = useRef(false)
+
+  // a nota mudou em outra aba e aqui não há nada pendente: mostra a versão salva
+  useEffect(() => {
+    if (!editedHere.current) setNotes(storedNotes)
+  }, [storedNotes])
+
   const saveNotes = useCallback(() => {
-    if (item && latestNotes.current !== (getState().records[item.id]?.notes ?? '')) {
+    if (!item || !editedHere.current) return
+    editedHere.current = false
+    if (latestNotes.current !== (getState().records[item.id]?.notes ?? '')) {
       dispatch({ type: 'setNotes', itemId: item.id, notes: latestNotes.current })
     }
   }, [item])
@@ -187,7 +198,10 @@ function StudySession({ itemId }: { itemId: string }) {
           </span>
           <textarea
             value={notes}
-            onChange={(e) => setNotes(e.target.value)}
+            onChange={(e) => {
+              editedHere.current = true
+              setNotes(e.target.value)
+            }}
             onBlur={saveNotes}
             rows={3}
             placeholder="Uma ideia, uma dúvida, onde travou…"
