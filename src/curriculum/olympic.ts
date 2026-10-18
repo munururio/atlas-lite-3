@@ -33,6 +33,8 @@ export interface OlympicProblem {
   source: OlympicSource
   /** link https da prova ou da questão */
   url: string
+  /** link https da solução oficial (a tela só mostra depois de uma tentativa) */
+  solutionUrl?: string
   /** habilidades que o problema treina */
   skills: string[]
   /** habilidades que ele exige além dessas */
@@ -94,7 +96,7 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
  */
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
-  const { id, source, url, skills, requires, difficulty, techniques, verifiedAt } = raw
+  const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
   if (!isRecord(source)) return `${id}: falta a fonte`
   const competition = typeof source.competition === 'string' ? source.competition.trim() : ''
@@ -104,6 +106,7 @@ export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills
   if (typeof year !== 'number' || !Number.isInteger(year) || year < 1900 || year > 2100) return `${id}: ano inválido`
   if (!number) return `${id}: falta o número da questão`
   if (!isHttpsUrl(url)) return `${id}: o link precisa ser https`
+  if (solutionUrl !== undefined && !isHttpsUrl(solutionUrl)) return `${id}: o link da solução precisa ser https`
   const trained = strings(skills)
   if (!trained.length) return `${id}: indique ao menos uma habilidade`
   const required = strings(requires)
@@ -118,6 +121,7 @@ export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills
     id,
     source: { competition, year, number, ...(level && { level }), ...(phase && { phase }) },
     url,
+    ...(typeof solutionUrl === 'string' && { solutionUrl }),
     skills: [...new Set(trained)],
     requires: [...new Set(required)].filter((s) => !trained.includes(s)),
     difficulty: difficulty as OlympicProblem['difficulty'],

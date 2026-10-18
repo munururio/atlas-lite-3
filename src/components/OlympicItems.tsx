@@ -43,6 +43,23 @@ export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   )
 }
 
+/** Solução oficial: só depois de tentar (conferir, não substituir a tentativa). */
+export function SolutionLink({ problem }: { problem: OlympicProblem }) {
+  if (!problem.solutionUrl) return null
+  return (
+    <a
+      href={problem.solutionUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] text-mute underline-offset-2 hover:text-ink hover:underline"
+    >
+      Conferir a solução oficial
+      <ExternalLink size={14} aria-hidden />
+      <span className="sr-only"> (abre em nova aba)</span>
+    </a>
+  )
+}
+
 /** Registrar uma tentativa: o resultado vira evidência das habilidades do problema. */
 export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
   const record = (result: AttemptResult) => {

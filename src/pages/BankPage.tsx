@@ -1,10 +1,12 @@
-import { ArrowLeft, Plus, Trophy } from 'lucide-react'
+import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AttemptButtons, DifficultyDots, NewProblemSheet, ProblemLink, skillNames } from '../components/OlympicItems'
+import { AttemptButtons, DifficultyDots, NewProblemSheet, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
 import { ATTEMPT_LABEL, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
+import { SKILLS, skillById } from '../curriculum/skills'
+import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
 import { olympicBank, useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
@@ -12,11 +14,15 @@ import { dispatch } from '../state/store'
 
 const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
 
+/** pré-requisitos reais que ainda não chegaram aos desafios */
+const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =>
+  [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
+
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
   const { attempts } = useOlympic()
   const { status } = useSkills()
   const mine = attempts.filter((a) => a.problemId === problem.id)
-  const missing = [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
+  const missing = missingFor(problem, status)
   return (
     <li>
       <Card className="p-4">
@@ -34,6 +40,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ProblemLink problem={problem} />
+          {mine.length > 0 && <SolutionLink problem={problem} />}
           {problem.origin === 'pessoal' && (
             <button
               type="button"
@@ -65,6 +72,33 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
   )
 }
 
+/** Seleção do Atlas por habilidade: as que têm desafio acessível agora vêm abertas. */
+function SkillGroup({ skillId, problems, open }: { skillId: string; problems: OlympicProblem[]; open: boolean }) {
+  const { status } = useSkills()
+  const ready = problems.filter((p) => !missingFor(p, status).length).length
+  return (
+    <li>
+      <details open={open} className="group rounded-card border border-line/80 bg-surface shadow-card">
+        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
+          <span className="min-w-0 flex-1">
+            <span className="block text-[15px] text-ink">{skillById.get(skillId)?.name ?? skillId}</span>
+            <span className="mt-0.5 block text-[12px] text-faint">
+              {problems.length} {problems.length === 1 ? 'desafio' : 'desafios'}
+              {ready > 0 ? ` · ${ready} ${ready === 1 ? 'acessível' : 'acessíveis'} agora` : ''}
+            </span>
+          </span>
+          <ChevronDown size={18} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
+        </summary>
+        <ul className="space-y-3 border-t border-line/70 p-3">
+          {problems.map((p) => (
+            <ProblemCard key={p.id} problem={p} />
+          ))}
+        </ul>
+      </details>
+    </li>
+  )
+}
+
 /** Banco olímpico: a seleção verificada do Atlas e os problemas que você cadastra. */
 export default function BankPage() {
   const goBack = useGoBack('/trilha')
@@ -72,8 +106,16 @@ export default function BankPage() {
   const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(params.get('nova') === '1')
   const skillId = params.get('habilidade') ?? undefined
+  const { status } = useSkills()
   const atlas = problems.filter((p) => p.origin === 'atlas')
   const personal = problems.filter((p) => p.origin === 'pessoal')
+  // agrupado pela habilidade principal, na ordem das áreas; dentro, do mais acessível ao mais difícil
+  const groups = SKILLS.map((skill) => ({
+    skillId: skill.id,
+    problems: atlas
+      .filter((p) => p.skills[0] === skill.id)
+      .sort((a, b) => a.difficulty - b.difficulty || a.source.year - b.source.year || a.id.localeCompare(b.id)),
+  })).filter((g) => g.problems.length)
 
   return (
     <Page>
@@ -96,8 +138,13 @@ export default function BankPage() {
         </Eyebrow>
         {atlas.length ? (
           <ul className="mt-3 space-y-3">
-            {atlas.map((p) => (
-              <ProblemCard key={p.id} problem={p} />
+            {groups.map((g) => (
+              <SkillGroup
+                key={g.skillId}
+                skillId={g.skillId}
+                problems={g.problems}
+                open={g.skillId === skillId || g.problems.some((p) => !missingFor(p, status).length)}
+              />
             ))}
           </ul>
         ) : (

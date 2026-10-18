@@ -1,7 +1,7 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { AttemptButtons, DifficultyDots, ProblemLink, skillNames } from '../components/OlympicItems'
+import { AttemptButtons, DifficultyDots, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
@@ -171,8 +171,9 @@ export default function SkillPage() {
               <DifficultyDots value={next.problem.difficulty} />
             </div>
             {next.attempts.length > 0 && <p className="mt-1 text-[12px] text-faint">{next.attempts.length} tentativa(s) antes</p>}
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <ProblemLink problem={next.problem} />
+              {next.attempts.length > 0 && <SolutionLink problem={next.problem} />}
             </div>
             <div className="mt-3">
               <AttemptButtons problem={next.problem} />
