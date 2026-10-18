@@ -98,6 +98,36 @@ describe('migração do progresso salvo', () => {
   })
 })
 
+describe('aba antiga (v0.2) aberta durante a atualização', () => {
+  it('registro novo gravado pela aba antiga com id antigo também é migrado', () => {
+    const migrated = migrateCatalogIds(legacy({ records: { 'mod-1-01': record('mod-1-01', 'done') } }), catalogItems)
+    // a aba antiga relê o estado migrado (com catalogVersion 2) e grava um id antigo
+    const mixed: AtlasState = { ...migrated, records: { ...migrated.records, 'mod-1-02': record('mod-1-02', 'done', { notes: 'da aba antiga' }) } }
+    const again = migrateCatalogIds(mixed, catalogItems)
+    expect(again.records['mod-1.aula-4']).toMatchObject({ status: 'done', notes: 'da aba antiga' })
+    expect(again.records['mod-1-02']).toBeUndefined()
+    expect(again.records['mod-1.aula-3']?.status).toBe('done')
+  })
+
+  it('quando os dois existem, vale o registro mais recente', () => {
+    const newer = { ...record('mod-1.aula-3', 'in_progress'), updatedAt: '2026-10-05T10:00:00.000Z' }
+    const stale = { ...record('mod-1-01', 'done'), updatedAt: '2026-10-01T10:00:00.000Z' }
+    const fresh = { ...record('mod-1-01', 'pending', { notes: 'nova nota' }), updatedAt: '2026-10-09T10:00:00.000Z' }
+    const base = { ...initialState, records: { 'mod-1.aula-3': newer } }
+    expect(migrateCatalogIds({ ...base, records: { ...base.records, 'mod-1-01': stale } }, catalogItems).records['mod-1.aula-3']).toEqual(newer)
+    expect(migrateCatalogIds({ ...base, records: { ...base.records, 'mod-1-01': fresh } }, catalogItems).records['mod-1.aula-3']).toMatchObject({
+      itemId: 'mod-1.aula-3',
+      status: 'pending',
+      notes: 'nova nota',
+    })
+  })
+
+  it('revisão gravada com id antigo depois da migração também vai para o id novo', () => {
+    const state: AtlasState = { ...initialState, reviews: [{ id: 'r', itemId: 'mod-2-06', dueAt: at }] }
+    expect(migrateCatalogIds(state, catalogItems).reviews).toEqual([{ id: 'r', itemId: 'mod-2.exemplo-02', dueAt: at }])
+  })
+})
+
 describe('abrir o app com progresso da v0.2', () => {
   afterEach(() => {
     vi.unstubAllGlobals()

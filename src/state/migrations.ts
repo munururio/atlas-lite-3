@@ -27,10 +27,15 @@ function mergeRecords(itemId: string, records: StudyRecord[], expected: number):
   }
 }
 
-/** Leva o progresso salvo com ids antigos para os ids do catálogo atual. Idempotente. */
+/**
+ * Leva o progresso salvo com ids antigos para os ids do catálogo atual. Idempotente.
+ * Roda sempre que sobrar algum id antigo — inclusive gravado por uma aba da v0.2
+ * que continuou aberta depois da atualização.
+ */
 export function migrateCatalogIds(state: AtlasState, items: StudyItem[]): AtlasState {
-  if (state.catalogVersion === CATALOG_VERSION) return state
   const map = legacyItemMap(items)
+  const hasLegacy = Object.keys(state.records).some((id) => map.has(id)) || state.reviews.some((r) => map.has(r.itemId))
+  if (state.catalogVersion === CATALOG_VERSION && !hasLegacy) return state
   const byId = new Map(items.map((item) => [item.id, item]))
 
   const records: Record<string, StudyRecord> = {}
@@ -41,7 +46,10 @@ export function migrateCatalogIds(state: AtlasState, items: StudyItem[]): AtlasS
     else records[id] = record // atividades criadas por você e qualquer id desconhecido ficam como estão
   }
   for (const [target, list] of grouped) {
-    records[target] = mergeRecords(target, list, byId.get(target)?.questions?.length ?? 1)
+    const merged = mergeRecords(target, list, byId.get(target)?.questions?.length ?? 1)
+    const existing = records[target]
+    // os dois existem (aba antiga gravou depois da migração): vale o mais recente
+    records[target] = existing && existing.updatedAt >= merged.updatedAt ? existing : merged
   }
 
   // uma revisão por atividade: se duas antigas viraram a mesma, fica a que vence antes
