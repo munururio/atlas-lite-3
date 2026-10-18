@@ -177,12 +177,13 @@ const AFTER_HARD: Record<SkillStage, string> = {
 
 /** Tentativa de um desafio que treina a habilidade. */
 export interface ChallengeEvidence {
+  problemId: string
   at: string
   result: 'sozinho' | 'com-dica' | 'nao-resolvi'
   label: string
 }
 
-/** Desafios resolvidos sozinho para considerar a habilidade dominada. */
+/** Desafios DIFERENTES resolvidos sozinho para considerar a habilidade dominada. */
 const SOLVED_TO_MASTER = 2
 /** Desafios seguidos sem resolver para voltar a consolidar. */
 const FAILS_TO_CONSOLIDATE = 2
@@ -270,17 +271,18 @@ export function skillStatus(
   }
   // nível 3: desafios olímpicos
   const attempts = challenges.filter((c) => after(c.at))
-  let solo = 0
+  // o mesmo problema resolvido de novo (ou um clique repetido) não conta duas vezes
+  const solved = new Set<string>()
   let failStreak = 0
   for (const c of attempts) {
     events.push({
       at: c.at,
       apply: () => {
         if (c.result === 'sozinho') {
-          solo += 1
+          solved.add(c.problemId)
           failStreak = 0
           raise('desafiar', `${c.label}: resolvido sozinho`, c.at)
-          if (solo >= SOLVED_TO_MASTER) raise('dominada', `${solo} desafios resolvidos sozinho`, c.at)
+          if (solved.size >= SOLVED_TO_MASTER) raise('dominada', `${solved.size} desafios diferentes resolvidos sozinho`, c.at)
         } else if (c.result === 'com-dica') {
           failStreak = 0
         } else {

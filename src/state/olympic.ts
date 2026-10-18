@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { isTimestamp } from '../curriculum/knowledge'
 import { parseOlympicBank, validateProblem, type Attempt, type AttemptResult, type OlympicProblem } from '../curriculum/olympic'
 import { SKILLS } from '../curriculum/skills'
 import bankFile from '../data/olympicBank.json'
@@ -34,7 +35,7 @@ export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
   }
   const attempts: Attempt[] = []
   for (const a of Array.isArray(saved.attempts) ? saved.attempts : []) {
-    if (!isRecord(a) || typeof a.id !== 'string' || typeof a.problemId !== 'string' || typeof a.at !== 'string') continue
+    if (!isRecord(a) || typeof a.id !== 'string' || typeof a.problemId !== 'string' || !isTimestamp(a.at)) continue
     if (!RESULTS.includes(a.result as AttemptResult) || !ids.has(a.problemId)) continue
     attempts.push({
       id: a.id,

@@ -40,7 +40,7 @@ export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge' 
     const problem = problemById.get(attempt.problemId)
     if (!problem) continue
     for (const id of problem.skills) {
-      challenges.set(id, [...(challenges.get(id) ?? []), { at: attempt.at, result: attempt.result, label: problemLabel(problem) }])
+      challenges.set(id, [...(challenges.get(id) ?? []), { problemId: problem.id, at: attempt.at, result: attempt.result, label: problemLabel(problem) }])
     }
   }
   const status = new Map(

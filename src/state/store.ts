@@ -72,7 +72,8 @@ export type Action =
   | { type: 'setModuleWatched'; moduleId: string; watched: boolean }
   | { type: 'setKeepUnPractice'; value: boolean }
   | { type: 'completeOnboarding' }
-  | { type: 'addProblem'; problem: OlympicProblem }
+  /** `attempts`: ao desfazer a remoção, as tentativas voltam junto */
+  | { type: 'addProblem'; problem: OlympicProblem; attempts?: Attempt[] }
   | { type: 'removeProblem'; problemId: string }
   | { type: 'recordAttempt'; attempt: Attempt }
   | { type: 'removeAttempt'; attemptId: string }
@@ -271,7 +272,11 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
     case 'addProblem': {
       const olympic = state.olympic ?? { problems: [], attempts: [] }
       if (olympic.problems.some((p) => p.id === action.problem.id)) return state
-      return { ...state, olympic: { ...olympic, problems: [...olympic.problems, action.problem] } }
+      const restored = (action.attempts ?? []).filter((a) => a.problemId === action.problem.id && !olympic.attempts.some((x) => x.id === a.id))
+      return {
+        ...state,
+        olympic: { problems: [...olympic.problems, action.problem], attempts: [...olympic.attempts, ...restored].sort((a, b) => a.at.localeCompare(b.at)) },
+      }
     }
     case 'removeProblem': {
       const olympic = state.olympic ?? { problems: [], attempts: [] }

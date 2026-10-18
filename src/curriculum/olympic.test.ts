@@ -104,7 +104,13 @@ describe('tentativas viram domínio demonstrado', () => {
   it('dois resolvidos sozinho → dominada, com o motivo', () => {
     const state = run(base(), attempt('1', 'a', 'sozinho', 22), attempt('2', 'b', 'sozinho', 23))
     expect(stage(state)).toMatchObject({ stage: 'dominada', challenges: { sozinho: 2, comDica: 0, naoResolvi: 0 } })
-    expect(stage(state).reasons.at(-1)).toMatch(/2 desafios resolvidos sozinho/)
+    expect(stage(state).reasons.at(-1)).toMatch(/2 desafios diferentes resolvidos sozinho/)
+  })
+
+  it('o mesmo problema resolvido duas vezes (ou clique repetido) conta uma vez só', () => {
+    const state = run(base(), attempt('1', 'a', 'sozinho', 22), attempt('2', 'a', 'sozinho', 23))
+    expect(stage(state)).toMatchObject({ stage: 'desafiar', challenges: { sozinho: 2 } })
+    expect(stage(run(state, attempt('3', 'b', 'sozinho', 24))).stage).toBe('dominada')
   })
 
   it('dois seguidos sem resolver, já nos desafios → volta a consolidar; com dica é neutro', () => {
@@ -123,6 +129,16 @@ describe('tentativas viram domínio demonstrado', () => {
     expect(state.olympic).toEqual({ problems: [problem('b')], attempts: [] })
   })
 
+  it('desfazer a remoção devolve o problema e as tentativas (e a evidência delas)', () => {
+    const before = run(base(), attempt('1', 'a', 'sozinho', 22), attempt('2', 'b', 'sozinho', 23), attempt('3', 'a', 'com-dica', 24))
+    const lost = before.olympic!.attempts.filter((a) => a.problemId === 'a')
+    const removed = run(before, { type: 'removeProblem', problemId: 'a' })
+    expect(stage(removed).stage).toBe('desafiar')
+    const undone = run(removed, { type: 'addProblem', problem: problem('a'), attempts: lost })
+    expect(undone.olympic!.attempts.map((a) => a.id)).toEqual(['1', '2', '3'])
+    expect(stage(undone).stage).toBe('dominada')
+  })
+
   it('dados salvos quebrados: problema inválido e tentativa órfã ficam de fora', () => {
     const view = olympicOf({
       olympic: {
@@ -131,6 +147,7 @@ describe('tentativas viram domínio demonstrado', () => {
           { id: '1', problemId: 'ok', at: at(22), result: 'sozinho' },
           { id: '2', problemId: 'ruim', at: at(22), result: 'sozinho' },
           { id: '3', problemId: 'ok', at: at(22), result: 'talvez' as never },
+          { id: '4', problemId: 'ok', at: 'ontem', result: 'sozinho' },
         ],
       },
     })
