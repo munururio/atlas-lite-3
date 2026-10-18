@@ -135,6 +135,12 @@ export interface PlannerExam {
   done: boolean
 }
 
+export interface UnmappedModule {
+  moduleId: string
+  code: string
+  pending: number
+}
+
 export interface PlannerInput {
   /** hoje, AAAA-MM-DD no fuso local. O motor não lê o relógio. */
   today: string
@@ -144,6 +150,8 @@ export interface PlannerInput {
   activities: PlannerActivity[]
   /** habilidades sem atividade adequada */
   gaps?: PlanGap[]
+  /** módulos criados por você, sem habilidade ligada, com atividades pendentes (não entram no plano) */
+  unmapped?: UnmappedModule[]
   progress: Record<string, PlannerProgress>
   reviews: Array<{ itemId: string; dueOn: string }>
   exams: PlannerExam[]
@@ -236,6 +244,7 @@ export interface PlanNote {
     | 'no-challenges'
     | 'nothing-pending'
     | 'no-material'
+    | 'custom-unplanned'
     | 'session-short'
     | 'eve-unavailable'
     | 'school-tight'

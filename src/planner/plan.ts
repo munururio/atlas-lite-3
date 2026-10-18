@@ -420,6 +420,15 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
       message: `${listPt(noMaterial.map((g) => g.skillName))}: sem material no curso. O treino depende de desafios no Banco olímpico.`,
     })
   }
+  const unmapped = input.unmapped ?? []
+  if (unmapped.length) {
+    notes.push({
+      code: 'custom-unplanned',
+      message: `${unmapped.length === 1 ? 'Seu módulo' : 'Seus módulos'} ${listPt(unmapped.map((m) => m.code))} não ${
+        unmapped.length === 1 ? 'está ligado' : 'estão ligados'
+      } a uma habilidade do Atlas: o plano não ${unmapped.length === 1 ? 'o agenda' : 'os agenda'}. Estude pela Trilha, em Materiais do curso.`,
+    })
+  }
   if (!sessions.length && chosen.length) {
     if (!blocks.some((b) => b.pending.length) && !dueReviews.length) {
       limitations.push({

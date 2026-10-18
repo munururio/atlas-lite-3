@@ -359,7 +359,7 @@ function PlanCard({ plans }: { plans: Plans }) {
 function PlanNotices({ plans }: { plans: Plans }) {
   const notices = [
     ...plans.current.limitations.filter((l) => l.code === 'no-challenges'),
-    ...plans.current.notes.filter((n) => n.code === 'nothing-pending' || n.code === 'no-material'),
+    ...plans.current.notes.filter((n) => n.code === 'nothing-pending' || n.code === 'no-material' || n.code === 'custom-unplanned'),
   ]
   if (!notices.length) return null
   return (
@@ -367,12 +367,20 @@ function PlanNotices({ plans }: { plans: Plans }) {
       {notices.map((n) => (
         <p key={n.code}>{n.message}</p>
       ))}
-      {notices.some((n) => n.code === 'no-challenges' || n.code === 'no-material') && (
-        <Link to="/desafios" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
-          Banco olímpico
-          <ChevronRight size={14} aria-hidden />
-        </Link>
-      )}
+      <div className="flex flex-wrap gap-x-4">
+        {notices.some((n) => n.code === 'no-challenges' || n.code === 'no-material') && (
+          <Link to="/desafios" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
+            Banco olímpico
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        )}
+        {notices.some((n) => n.code === 'custom-unplanned') && (
+          <Link to="/trilha?ver=materiais" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
+            Seus módulos
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        )}
+      </div>
     </div>
   )
 }

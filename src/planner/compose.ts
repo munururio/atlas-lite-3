@@ -6,7 +6,7 @@ import { skillById } from '../curriculum/skills'
 import type { StudyItem, StudyRecord } from '../data/types'
 import type { Catalog } from '../state/catalog'
 import type { SkillsView } from '../state/skills'
-import type { PlanGap, PlannerActivity, SkillBlock } from './types'
+import type { PlanGap, PlannerActivity, SkillBlock, UnmappedModule } from './types'
 
 /*
  * Do roadmap para a fila do planejador.
@@ -156,4 +156,19 @@ export function buildQueue(args: {
   }
 
   return { queue, activities, gaps }
+}
+
+/**
+ * Módulos que você criou não estão no grafo de habilidades: ficam fora do plano,
+ * mas não somem em silêncio (estudam-se pela Trilha). Conta o que está pendente agora.
+ */
+export function unmappedModules(catalog: Catalog, view: SkillsView, records: Record<string, StudyRecord>): UnmappedModule[] {
+  return catalog.modules
+    .filter((m) => m.custom)
+    .map((m) => ({
+      moduleId: m.id,
+      code: m.code,
+      pending: (catalog.itemsByModule.get(m.id) ?? []).filter((i) => records[i.id]?.status !== 'done' && !view.skillsByItem.get(i.id)?.length).length,
+    }))
+    .filter((m) => m.pending > 0)
 }

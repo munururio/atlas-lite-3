@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import type { ExamView } from '../data/exams'
-import { addDaysToKey, toDateKey } from '../lib/dateKey'
+import { addDaysToKey, dateFromKey, toDateKey } from '../lib/dateKey'
 import { useCatalog, type Catalog } from '../state/catalog'
 import type { PrepRecord } from '../state/agenda'
 import { useExams, usePrep } from '../state/examStore'
@@ -40,11 +40,25 @@ export function buildPlans(args: {
   for (const block of current.schoolBlocks) {
     if (block.kind === 'daily' && !block.done) scheduledBlocks[block.examId] = (scheduledBlocks[block.examId] ?? 0) + 1
   }
+  // a semana seguinte parte do que esta deixa feito: estágios, roadmap e fila são
+  // refeitos supondo concluídas as atividades planejadas (no fim do dia de cada
+  // sessão), para a habilidade avançar de passo em vez de repetir um bloco vazio.
+  // Desafio planejado não vira resultado inventado: só deixa de ser repetido.
+  const simulated: AtlasState = { ...args.state, records: { ...args.state.records } }
+  for (const session of current.sessions) {
+    const end = dateFromKey(session.date)
+    end.setHours(23, 59)
+    for (const task of session.tasks) {
+      if (task.source === 'review' || task.done || !args.catalog.itemById.has(task.itemId)) continue
+      simulated.records[task.itemId] = { itemId: task.itemId, status: 'done', completedAt: end.toISOString(), updatedAt: end.toISOString() }
+    }
+  }
+  const nextMonday = addDaysToKey(current.weekStart, 7)
+  const ahead = plannerInputFrom({ ...args, today: nextMonday, state: simulated, unavailable: planner.unavailable, postponed: planner.postponed })
   const next = generateWeeklyPlan({
-    ...base,
-    today: addDaysToKey(current.weekStart, 7),
+    ...ahead,
     scheduledBlocks,
-    progress: { ...base.progress, ...Object.fromEntries(plannedNow.map((id) => [id, { status: 'done' as const }])) },
+    progress: { ...ahead.progress, ...Object.fromEntries(plannedNow.map((id) => [id, { status: 'done' as const }])) },
     reviews: base.reviews.filter((r) => !reviewedNow.has(r.itemId)),
   })
 

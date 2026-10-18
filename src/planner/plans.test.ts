@@ -188,6 +188,21 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(challenge).toMatchObject({ itemId: 'ob:ob-teste', skillId: 'cnt.pfc', practiceLevel: 3, url: 'https://example.org/p.pdf' })
   })
 
+  it('a prévia da semana seguinte parte do que esta deixa feito: a habilidade avança de passo (Fixação → Embasamento)', () => {
+    vi.setSystemTime(new Date('2026-10-20T08:00:00'))
+    const state = run(initialState, declare('teoria', ...all('contagem')), { type: 'setSkillFlag', skillIds: all('contagem'), flag: 'difficulty', value: true })
+    vi.setSystemTime(new Date(`${WED}T10:00:00`))
+    const p = plans(state)
+    const thisWeek = new Set(p.current.sessions.flatMap((s) => s.tasks.map((t) => t.itemId)))
+    const fixacao = buildSkillsView(state, catalog).materials.get('cnt.pfc')!.fixacao.map((i) => i.id)
+    expect(fixacao.every((id) => thisWeek.has(id))).toBe(true)
+    // sem refazer o caminho, a semana seguinte ficaria com um bloco de Fixação já toda planejada
+    const next = p.next.sessions.flatMap((s) => s.tasks).filter((t) => t.skillId === 'cnt.pfc')
+    expect(next.length).toBeGreaterThan(0)
+    expect(next.every((t) => t.step === 'consolidar' && t.kind === 'embasamento')).toBe(true)
+    expect(next.some((t) => thisWeek.has(t.itemId))).toBe(false)
+  })
+
   it('Cenário D: domino → nenhuma tarefa obrigatória daquela habilidade (a prática do curso fica opcional, na habilidade)', () => {
     const state = run(initialState, declare('domino', 'cnt.pfc'))
     expect(tasksOf(state).some((t) => t.skillId === 'cnt.pfc')).toBe(false)
@@ -214,5 +229,25 @@ describe('o plano segue o que você sabe (cenários)', () => {
     const state = run(initialState, declare('teoria', 'cnt.casa-pombos'))
     expect(plans(state).current.notes.find((n) => n.code === 'no-material')?.message).toMatch(/Princípio da casa dos pombos: sem material/)
     expect(tasksOf(state).some((t) => t.skillId === 'cnt.casa-pombos')).toBe(false)
+  })
+
+  it('módulo que você criou, sem habilidade ligada: fora do plano, mas dito (não some em silêncio)', () => {
+    // módulo e atividades FICTÍCIOS de teste
+    const state = run(
+      initialState,
+      { type: 'addModule', module: { id: 'meu-1', code: 'MEU', title: 'Meu material', areaId: 'matematica', origin: 'complement', prerequisites: [], custom: true } },
+      { type: 'addItem', item: { id: 'meu-1.a', moduleId: 'meu-1', title: 'Atividade minha', type: 'lesson', custom: true } },
+      { type: 'addItem', item: { id: 'meu-1.b', moduleId: 'meu-1', title: 'Outra atividade', type: 'exercise', custom: true } },
+    )
+    // o catálogo inclui os seus módulos
+    const withMine = (s: AtlasState) => buildPlans({ today: WED, catalog: buildCatalog(s), state: s, exams: [] })
+    const p = withMine(state)
+    expect(p.current.notes.find((n) => n.code === 'custom-unplanned')?.message).toBe(
+      'Seu módulo MEU não está ligado a uma habilidade do Atlas: o plano não o agenda. Estude pela Trilha, em Materiais do curso.',
+    )
+    expect([...p.current.sessions, ...p.next.sessions].flatMap((x) => x.tasks).some((t) => t.itemId.startsWith('meu-1.'))).toBe(false)
+    // tudo feito: o aviso some
+    const done = run(state, ...['meu-1.a', 'meu-1.b'].map((itemId): Action => ({ type: 'setStatus', itemId, moduleId: 'meu-1', status: 'done' })))
+    expect(withMine(done).current.notes.map((n) => n.code)).not.toContain('custom-unplanned')
   })
 })

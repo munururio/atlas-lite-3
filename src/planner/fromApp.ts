@@ -4,7 +4,7 @@ import type { Catalog } from '../state/catalog'
 import { olympicOf } from '../state/olympic'
 import { buildSkillsView, roadmapFor } from '../state/skills'
 import type { AtlasState } from '../state/store'
-import { buildQueue, challengeActivityId } from './compose'
+import { buildQueue, challengeActivityId, unmappedModules } from './compose'
 import type { PlannerInput, PlannerPreferences, PlannerProgress } from './types'
 
 /**
@@ -54,6 +54,7 @@ export function plannerInputFrom(args: {
     queue,
     activities,
     gaps,
+    unmapped: unmappedModules(catalog, view, state.records),
     progress,
     reviews: state.reviews.map((review) => ({ itemId: review.itemId, dueOn: day(review.dueAt)! })),
     exams: args.exams.map((exam) => ({ id: exam.id, subject: exam.subject, date: exam.date, difficulty: exam.difficulty, done: exam.done })),
