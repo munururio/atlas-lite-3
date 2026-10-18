@@ -10,7 +10,14 @@ const catalog = buildCatalog(initialState)
 const run = (state: AtlasState, ...actions: Action[]) => actions.reduce(reducer, state)
 const roadmapOf = (state: AtlasState): Roadmap => {
   const view = buildSkillsView(state, catalog)
-  return buildRoadmap({ skills: view.skills, areas: AREAS, status: view.status, materials: view.materials, sessionsPerWeek: 2 })
+  return buildRoadmap({
+    skills: view.skills,
+    areas: AREAS,
+    status: view.status,
+    materials: view.materials,
+    sessionsPerWeek: 2,
+    done: (id) => view.completed.has(id),
+  })
 }
 const ids = (r: Roadmap, stage = 0) => r.stages[stage]?.skills.map((s) => s.skill.id) ?? []
 const position = (r: Roadmap) => {
@@ -127,8 +134,39 @@ describe('roadmap', () => {
   it('habilidade sem material do curso é sinalizada, sem inventar tempo', () => {
     const r = roadmapOf(initialState)
     const pombos = r.stages.flatMap((s) => s.skills).find((s) => s.skill.id === 'cnt.casa-pombos')!
-    expect(pombos.minutes).toBe(0)
+    expect(pombos).toMatchObject({ minutes: 0, material: false })
     expect(r.stages.find((s) => s.skills.includes(pombos))!.missingMaterial).toBe(true)
+  })
+
+  it('o que já foi feito sai da estimativa (inclusive módulo marcado como feito no curso)', () => {
+    // uma habilidade do caminho com mais de uma aula: concluir uma não muda o estágio
+    const { materials } = buildSkillsView(initialState, catalog)
+    const lessons = (id: string) => materials.get(id)!.theory.filter((i) => i.type === 'lesson')
+    const all = roadmapOf(initialState).stages.flatMap((s) => s.skills)
+    const id = all.find((s) => lessons(s.skill.id).length >= 2 && lessons(s.skill.id)[0].estimatedMinutes)!.skill.id
+    const skillOf = (r: Roadmap) => r.stages.flatMap((s) => s.skills).find((s) => s.skill.id === id)!
+    const before = skillOf(roadmapOf(initialState))
+    const [first] = lessons(id)
+    const after = skillOf(roadmapOf({ ...initialState, records: doneAt('2026-10-21T09:00:00.000Z', first.id) }))
+    expect(after.stage).toBe('aprender')
+    expect(after.minutes).toBe(before.minutes - Math.round(first.estimatedMinutes!))
+    const watched = skillOf(roadmapOf(run(initialState, { type: 'setModuleWatched', moduleId: first.moduleId, watched: true })))
+    expect(watched.minutes).toBeLessThan(before.minutes)
+  })
+
+  it('etapa sem material do curso: sem estimativa de sessões, e as semanas não andam (nada de tempo inventado)', () => {
+    const view = buildSkillsView(initialState, catalog)
+    const none = { theory: [], fixacao: [], embasamento: [], summaries: [], moduleIds: [] }
+    const r = buildRoadmap({
+      skills: view.skills,
+      areas: AREAS,
+      status: view.status,
+      materials: new Map(view.skills.map((s) => [s.id, none])),
+      sessionsPerWeek: 2,
+    })
+    expect(r.stages.length).toBeGreaterThan(1)
+    for (const stage of r.stages) expect(stage).toMatchObject({ weekFrom: 1, weekTo: 1, missingMaterial: true })
+    expect(r.stages.every((s) => s.sessions === undefined)).toBe(true)
   })
 
   it('determinístico e atualizado pelo que você sabe', () => {
