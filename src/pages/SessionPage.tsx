@@ -7,11 +7,42 @@ import { Button, ButtonLink, EmptyState, IconButton, Page, Toggle } from '../com
 import { COURSE_REFERENCE } from '../data/demo'
 import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
+import { courseLinkFor, type CourseLink } from '../lib/courseLink'
 import { useGoBack } from '../lib/nav'
 import { nextPendingIn, useCatalog } from '../state/catalog'
 import { dispatch, getState, useAtlasState } from '../state/store'
 
 const REVIEW_AFTER_DAYS = 3
+
+/** Onde a aula acontece. Vira link só quando há um endereço confiável (Curso ou configuração). */
+function CourseLinkCard({ link, detail }: { link?: CourseLink; detail: string }) {
+  const content = (
+    <>
+      <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-raised text-violet-soft">
+        <MonitorPlay size={20} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-[15px] text-ink">{link ? link.label : 'Assista no curso'}</span>
+        <span className="mt-0.5 block truncate text-[13px] text-faint">{link ? detail : `${detail} · sem link cadastrado`}</span>
+      </span>
+      {link && <ExternalLink size={18} className="shrink-0 text-mute" aria-hidden />}
+    </>
+  )
+  const className = 'mt-8 flex items-center gap-4 rounded-2xl border border-line bg-surface p-4'
+  return link ? (
+    <a
+      href={link.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className={cn(className, 'transition-colors hover:border-[#3a3a4a] hover:bg-raised')}
+    >
+      {content}
+      <span className="sr-only"> (abre em nova aba)</span>
+    </a>
+  ) : (
+    <div className={className}>{content}</div>
+  )
+}
 
 export default function SessionPage() {
   const { itemId = '' } = useParams()
@@ -169,28 +200,10 @@ function StudySession({ itemId }: { itemId: string }) {
           </section>
         )}
 
-        <div className="mt-8 flex items-center gap-4 rounded-2xl border border-line bg-surface p-4">
-          <span className="flex size-11 shrink-0 items-center justify-center rounded-full bg-raised text-violet-soft">
-            <MonitorPlay size={20} aria-hidden />
-          </span>
-          <span className="min-w-0 flex-1">
-            <span className="block text-[15px] text-ink">Assista no curso</span>
-            <span className="mt-0.5 block truncate text-[13px] text-faint">
-              {(item.reference ?? COURSE_REFERENCE).replace('Curso · ', '')} · {module.code}
-            </span>
-          </span>
-          {item.url && (
-            <a
-              href={item.url}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Abrir aula"
-              className="flex size-11 items-center justify-center rounded-full text-mute hover:text-ink"
-            >
-              <ExternalLink size={18} />
-            </a>
-          )}
-        </div>
+        <CourseLinkCard
+          link={courseLinkFor(item, module)}
+          detail={`${(item.reference ?? COURSE_REFERENCE).replace('Curso · ', '')} · ${module.code}`}
+        />
 
         <label className="mt-6 block">
           <span className="mb-2 block text-[13px] text-mute">

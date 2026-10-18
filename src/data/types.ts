@@ -21,6 +21,8 @@ export interface Module {
   originalCourseOrder?: number
   origin: ModuleOrigin
   prerequisites: string[]
+  /** link da página de materiais do módulo, só quando veio de fonte confiável (ex.: o material do curso) */
+  url?: string
   /** criado pelo usuário neste navegador */
   custom?: boolean
 }

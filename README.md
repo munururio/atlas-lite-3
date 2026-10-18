@@ -29,11 +29,11 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 
 ## O que está pronto
 
-- **Hoje**: mostra a próxima atividade com `Começar`/`Continuar` e um anel segmentado com o progresso real do módulo em foco (cada bloco é uma atividade). Abaixo, as duas próximas provas com quantos dias faltam e um link para a Agenda. Tem também um atalho discreto para as revisões e um estado vazio que leva à escolha de um módulo.
+- **Hoje**: a ação principal vem primeiro — a próxima atividade da trilha com `Começar`/`Continuar` e, logo abaixo, a seguinte ("Depois"). Não é um plano do dia: é a sequência da trilha, a partir do módulo em foco. Em seguida, as duas próximas provas com quantos dias faltam, as revisões e, como apoio visual, o anel 3D com o progresso do módulo. No desktop, a coluna da direita reúne provas, revisões e módulo.
 - **Agenda** (v0.2, aberta a partir de Hoje): calendário mensal com pontos nos dias de prova, lista do dia selecionado e lista cronológica das próximas provas. Permite criar, editar, excluir (com "Desfazer") e marcar como realizada. Cada prova tem matéria, data, tipo (trimestral, semestral, simulado, formativa ou outro), dificuldade estimada (leve, normal ou difícil) e observação opcional. Várias provas no mesmo dia ficam separadas.
 - **Trilha**: módulos agrupados por área, com busca por código, título ou nome de aula, sem diferenciar acentos. A conclusão só aparece quando há registro real. O botão `+` cria um módulo complementar.
 - **Detalhe do módulo**: código e título, origem editável (Curso, complemento proposto ou catálogo do curso), barra de progresso por atividade, filtro por tipo e lista com estado individual. Dá para marcar direto na lista, com opção de desfazer. `Continuar` abre a próxima atividade pendente. Também permite adicionar atividades e excluir módulos criados por você.
-- **Sessão de estudo**: indica que a atividade é no curso, sem links inventados. Tem os botões `Concluí`, `Ainda não` e `Voltar`, além de uma nota opcional salva automaticamente. Depois de concluir, aparecem `Comparei minha solução com a do professor` e `Revisar daqui a alguns dias`, e o botão `Próxima`.
+- **Sessão de estudo**: abre o curso pelo link mais específico disponível (veja "Links do curso"). Tem os botões `Concluí`, `Ainda não` e `Voltar`, além de uma nota opcional salva automaticamente. Depois de concluir, aparecem `Comparei minha solução com a do professor` e `Revisar daqui a alguns dias`, e o botão `Próxima`.
 - **Revisão**: fila enxuta, um card por vez, com `Refiz sozinho`, `Precisei de ajuda` e `Ver solução`. Mostra também as revisões que estão na fila e as próximas. Revisões atrasadas aparecem como "hoje", sem acumular pendências.
 - Layout mobile-first a partir de 360 px, com barra inferior no celular e barra lateral estreita a partir de 768 px. Inclui foco visível, alvos de toque de 44 px ou mais, `prefers-reduced-motion`, avisos curtos com "Desfazer" (sem `alert()`) e sincronização entre abas.
 
@@ -44,6 +44,7 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - Nenhum progresso vem pronto. O botão `Demo` (em Hoje) explica isso e permite apagar o progresso de matemática. As provas da agenda não são apagadas.
 - A agenda **não tem dados de demonstração**: o `schoolCalendar2026.json` vem vazio até ser preenchido com o calendário oficial da escola.
 - `Carregar exemplos`, na Revisão, cria 3 revisões marcadas como `demo`. Os intervalos são fixos (2 e 7 dias).
+
 
 ## Calendário escolar (JSON)
 

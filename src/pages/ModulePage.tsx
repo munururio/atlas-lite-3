@@ -1,4 +1,4 @@
-import { ArrowLeft, ArrowRight, Check, ChevronRight, Inbox, Plus } from 'lucide-react'
+import { ArrowLeft, ArrowRight, Check, ChevronRight, ExternalLink, Inbox, Plus } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AddItemSheet } from '../components/ModuleForms'
@@ -8,6 +8,7 @@ import { toast } from '../components/Toast'
 import { Button, ButtonLink, EmptyState, IconButton, Page } from '../components/ui'
 import type { ModuleOrigin, StudyItem, StudyItemType } from '../data/types'
 import { cn } from '../lib/cn'
+import { courseLinkFor } from '../lib/courseLink'
 import { useGoBack } from '../lib/nav'
 import { plural } from '../lib/text'
 import { nextPendingIn, progressOf, statusOf, useCatalog } from '../state/catalog'
@@ -30,6 +31,7 @@ export default function ModulePage() {
   if (!module) return <NotFoundPage />
 
   const items = catalog.itemsByModule.get(module.id) ?? []
+  const link = courseLinkFor(undefined, module)
   const progress = progressOf(state, items)
   const next = nextPendingIn(state, items)
   const area = catalog.areas.find((a) => a.id === module.areaId)
@@ -52,17 +54,31 @@ export default function ModulePage() {
         <IconButton label="Voltar" onClick={goBack} className="-ml-3">
           <ArrowLeft size={22} />
         </IconButton>
-        <button
-          type="button"
-          onClick={() => setOriginOpen(true)}
-          className={cn(
-            'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[12px] font-medium transition-colors',
-            module.origin === 'course' ? 'border-line text-mute hover:text-ink' : 'border-blue/40 text-blue-soft',
+        <div className="flex items-center gap-2">
+          {link && (
+            <a
+              href={link.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[12px] font-medium text-mute transition-colors hover:text-ink"
+              aria-label={`${link.label} (abre em nova aba)`}
+            >
+              {link.scope === 'module' ? 'Materiais' : 'Curso'}
+              <ExternalLink size={13} aria-hidden />
+            </a>
           )}
-          aria-label={`Origem: ${ORIGIN_META[module.origin].label}. Alterar`}
-        >
-          {ORIGIN_META[module.origin].short}
-        </button>
+          <button
+            type="button"
+            onClick={() => setOriginOpen(true)}
+            className={cn(
+              'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[12px] font-medium transition-colors',
+              module.origin === 'course' ? 'border-line text-mute hover:text-ink' : 'border-blue/40 text-blue-soft',
+            )}
+            aria-label={`Origem: ${ORIGIN_META[module.origin].label}. Alterar`}
+          >
+            {ORIGIN_META[module.origin].short}
+          </button>
+        </div>
       </div>
 
       <header className="pt-5">
