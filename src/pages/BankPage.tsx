@@ -5,7 +5,7 @@ import { AttemptButtons, DifficultyDots, NewProblemSheet, ProblemLink, skillName
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
 import { ATTEMPT_LABEL, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
-import { SKILLS, skillById } from '../curriculum/skills'
+import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
 import { olympicBank, useOlympic } from '../state/olympic'
@@ -109,8 +109,11 @@ export default function BankPage() {
   const { status } = useSkills()
   const atlas = problems.filter((p) => p.origin === 'atlas')
   const personal = problems.filter((p) => p.origin === 'pessoal')
-  // agrupado pela habilidade principal, na ordem das áreas; dentro, do mais acessível ao mais difícil
-  const groups = SKILLS.map((skill) => ({
+  // agrupado pela habilidade principal: a área prioritária (combinatória) primeiro, depois as outras na ordem
+  // das áreas; dentro, do mais acessível ao mais difícil
+  const areaOrder = [...AREAS].sort((a, b) => Number(!!b.priority) - Number(!!a.priority)).map((a) => a.id)
+  const ordered = [...SKILLS].sort((a, b) => areaOrder.indexOf(a.area) - areaOrder.indexOf(b.area))
+  const groups = ordered.map((skill) => ({
     skillId: skill.id,
     problems: atlas
       .filter((p) => p.skills[0] === skill.id)

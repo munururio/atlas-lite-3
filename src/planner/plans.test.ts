@@ -209,20 +209,36 @@ describe('o plano segue o que você sabe (cenários)', () => {
   })
 
   it('Cenário F: pronta para desafios e nenhum cadastrado → limitação; sem aulas no lugar', () => {
+    // Ângulos e paralelas: nenhum problema do banco treina essa habilidade
+    vi.setSystemTime(new Date('2026-10-20T08:00:00'))
+    const ready = run(initialState, declare('uso', 'geo.angulos'))
+    vi.setSystemTime(new Date(`${WED}T10:00:00`))
+    const lists = buildSkillsView(ready, catalog).materials.get('geo.angulos')!.embasamento.map((i) => i.id)
+    expect(lists.length).toBeGreaterThan(0)
+    const state = doneBefore(ready, lists, 'bem')
+    const p = plans(state)
+    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toMatch(/Ângulos e paralelas/)
+    const angulos = tasksOf(state).filter((t) => t.skillId === 'geo.angulos')
+    // você pediu para continuar com o curso (padrão): só prática do curso, marcada — nunca aulas
+    expect(angulos.length).toBeGreaterThan(0)
+    expect(angulos.every((t) => t.substitute && (t.kind === 'fixacao' || t.kind === 'embasamento'))).toBe(true)
+    // sem essa preferência: nada no lugar
+    const off = run(state, { type: 'setKeepUnPractice', value: false })
+    expect(tasksOf(off).some((t) => t.skillId === 'geo.angulos')).toBe(false)
+  })
+
+  it('com o banco da Olimpíada Exemplo: PFC pronta para desafios recebe o desafio acessível mais fácil, com link oficial', () => {
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
     const ready = run(initialState, declare('uso', 'cnt.pfc'))
     vi.setSystemTime(new Date(`${WED}T10:00:00`))
     const lists = buildSkillsView(ready, catalog).materials.get('cnt.pfc')!.embasamento.map((i) => i.id)
     const state = doneBefore(ready, lists, 'bem')
-    const p = plans(state)
-    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toMatch(/Princípio fundamental da contagem/)
-    const pfc = tasksOf(state).filter((t) => t.skillId === 'cnt.pfc')
-    // você pediu para continuar com o curso (padrão): só prática do curso, marcada — nunca aulas
-    expect(pfc.length).toBeGreaterThan(0)
-    expect(pfc.every((t) => t.substitute && (t.kind === 'fixacao' || t.kind === 'embasamento'))).toBe(true)
-    // sem essa preferência: nada no lugar
-    const off = run(state, { type: 'setKeepUnPractice', value: false })
-    expect(tasksOf(off).some((t) => t.skillId === 'cnt.pfc')).toBe(false)
+    const challenges = tasksOf(state).filter((t) => t.kind === 'desafio' && t.skillId === 'cnt.pfc')
+    expect(challenges.length).toBeGreaterThan(0)
+    // só os que pedem nada além de PFC (os outros esperam as habilidades que exigem)
+    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-1', practiceLevel: 3 })
+    expect(challenges[0].url).toMatch(/^https:\/\/example\.org\/file\/d\//)
+    expect(plans(state).current.limitations.map((l) => l.code)).not.toContain('no-challenges')
   })
 
   it('habilidade sem material do curso no caminho: aviso de que o treino depende do banco olímpico', () => {
