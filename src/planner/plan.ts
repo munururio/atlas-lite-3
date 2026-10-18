@@ -118,8 +118,9 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const hardEveDays = new Set(exams.filter((e) => e.difficulty === 'dificil').map((e) => addDaysToKey(e.date, -1)))
   const penalty = (day: string) => (examDays.has(day) ? 2 : 0) + (hardEveDays.has(day) ? 1 : 0)
   const preferred = (day: string) => prefs.preferredWeekdays.includes(weekdayOfKey(day))
+  // evitar dia de prova (e véspera de prova difícil) vem antes da preferência de dia da semana
   const rank = (a: string, b: string) =>
-    Number(!preferred(a)) - Number(!preferred(b)) || penalty(a) - penalty(b) || a.localeCompare(b)
+    penalty(a) - penalty(b) || Number(!preferred(a)) - Number(!preferred(b)) || a.localeCompare(b)
 
   const candidates = week.filter((day) => day >= today && !unavailable.has(day))
   const required = Math.max(0, prefs.sessionsPerWeek - doneDays.length)
@@ -133,13 +134,13 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
 
   const weekExams = exams.filter((e) => e.date <= addDaysToKey(weekEnd, 1))
   const heavyWeek = weekExams.some((e) => e.difficulty === 'dificil') || weekExams.length >= 2
-  const optionalPool = pool.filter(preferred)
-  if (prefs.optionalSessions > 0 && optionalPool.length) {
+  // a opcional também pode cair fora de quarta a sábado; a ordem já prefere esses dias
+  if (prefs.optionalSessions > 0 && pool.length) {
     if (heavyWeek) {
       notes.push({ code: 'optional-suspended', message: 'Sessão opcional suspensa: semana com prova difícil ou várias provas.' })
     } else {
       const already = chosen.filter((c) => c.kind === 'optional').length
-      for (const day of optionalPool.slice(0, Math.max(0, prefs.optionalSessions - already))) chosen.push({ date: day, kind: 'optional' })
+      for (const day of pool.slice(0, Math.max(0, prefs.optionalSessions - already))) chosen.push({ date: day, kind: 'optional' })
     }
   }
 
@@ -212,11 +213,13 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     const reviews: PlannedTask[] = []
     let reviewUsed = 0
     for (const review of dueReviews) {
-      if (review.dueOn > date || reviewed.has(review.itemId)) continue
+      // revisão de algo ainda não concluído não faz sentido: a atividade entra pela trilha
+      if (review.dueOn > date || reviewed.has(review.itemId) || statusOf(review.itemId) !== 'done') continue
       if (reviewUsed + prefs.reviewMinutes > prefs.maxReviewMinutes || !fits(prefs.reviewMinutes)) break
       const { item, module } = itemIndex.get(review.itemId)!
       reviews.push(task(item, module, 'review'))
       reviewed.add(review.itemId)
+      assigned.add(review.itemId)
       reviewUsed += prefs.reviewMinutes
       used += prefs.reviewMinutes
     }

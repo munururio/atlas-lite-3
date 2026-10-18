@@ -48,7 +48,11 @@ describe('motor com o catálogo real do curso', () => {
   })
 
   it('revisões salvas entram pela data de vencimento', () => {
-    const state: AtlasState = { ...initialState, reviews: [{ id: 'r', itemId: 'mod-1.resumo', dueAt: '2026-10-19T12:00:00' }] }
+    const state: AtlasState = {
+      ...initialState,
+      records: { 'mod-1.resumo': { itemId: 'mod-1.resumo', status: 'done', completedAt: '2026-10-10T12:00:00', updatedAt: '2026-10-10T12:00:00' } },
+      reviews: [{ id: 'r', itemId: 'mod-1.resumo', dueAt: '2026-10-19T12:00:00' }],
+    }
     expect(planFor(state).sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.resumo', source: 'review' })
   })
 })
