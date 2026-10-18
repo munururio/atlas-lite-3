@@ -4,7 +4,7 @@ import { Link, useParams } from 'react-router'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
-import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP } from '../curriculum/knowledge'
+import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
@@ -58,9 +58,14 @@ export default function SkillPage() {
   // prática do curso que ainda não foi feita: Embasamento primeiro quando a teoria já é conhecida
   const pendingPractice = (list: typeof materials.fixacao) => list.filter((i) => state.records[i.id]?.status !== 'done')
   const knowsTheory = isAvailable(status.stage)
-  const practice = knowsTheory
-    ? [...pendingPractice(materials.embasamento), ...pendingPractice(materials.fixacao)]
-    : [...pendingPractice(materials.fixacao), ...pendingPractice(materials.embasamento)]
+  // nos desafios (ou dominada) a prática do curso é opcional: só aparece se você quis continuar com ela
+  const optionalPractice = stageIndex(status.stage) >= stageIndex('desafiar')
+  const practiceOff = optionalPractice && !view.knowledge.keepUnPractice
+  const practice = practiceOff
+    ? []
+    : knowsTheory
+      ? [...pendingPractice(materials.embasamento), ...pendingPractice(materials.fixacao)]
+      : [...pendingPractice(materials.fixacao), ...pendingPractice(materials.embasamento)]
 
   const byModule = materials.moduleIds.map((moduleId) => ({
     module: catalog.moduleById.get(moduleId)!,
@@ -103,7 +108,7 @@ export default function SkillPage() {
       {practice.length > 0 && (
         <section className="mt-8" aria-labelledby="practice-heading">
           <Eyebrow className="px-1">
-            <span id="practice-heading">{status.stage === 'dominada' ? 'Prática opcional no curso' : 'Praticar no curso'}</span>
+            <span id="practice-heading">{optionalPractice ? 'Prática opcional no curso' : 'Praticar no curso'}</span>
           </Eyebrow>
           <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
             {knowsTheory
@@ -130,6 +135,15 @@ export default function SkillPage() {
             <p className="mt-2 px-1 text-[12px] text-faint">E mais {practice.length - PRACTICE_PREVIEW} no material abaixo.</p>
           )}
         </section>
+      )}
+
+      {practiceOff && materials.fixacao.length + materials.embasamento.length > 0 && (
+        <p className="mt-8 px-1 text-[13px] leading-relaxed text-faint">
+          Exercícios do curso desligados para o que você já sabe.{' '}
+          <Link to="/ponto-de-partida" className="text-mute underline underline-offset-2 hover:text-ink">
+            Mudar no ponto de partida
+          </Link>
+        </p>
       )}
 
       <section className="mt-8" aria-labelledby="evidence-heading">

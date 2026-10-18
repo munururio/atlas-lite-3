@@ -198,7 +198,18 @@ describe('"como foi" ajusta o estágio (evidência depois da declaração)', () 
     const domino = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'domino' })
     expect(statusOf(withResult(domino, list()[0], 'bem', 22), 'cnt.pfc').stage).toBe('dominada')
     // a autoavaliação é provisória: um Embasamento difícil ajusta para os desafios, não para a aula
-    expect(statusOf(withResult(domino, list()[0], 'dificil', 22), 'cnt.pfc').stage).toBe('desafiar')
+    const hardList = statusOf(withResult(domino, list()[0], 'dificil', 22), 'cnt.pfc')
+    expect(hardList.stage).toBe('desafiar')
+    expect(hardList.reasons.at(-1)).toMatch(/difícil: seguir nos desafios, sem considerar dominada/)
+  })
+
+  it('Fixação difícil volta à teoria de qualquer estágio, e o motivo diz isso', () => {
+    for (const level of ['uso', 'domino'] as const) {
+      const declared = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level })
+      const s = statusOf(withResult(declared, fix()[0], 'dificil', 22), 'cnt.pfc')
+      expect(s.stage, level).toBe('aprender')
+      expect(s.reasons.at(-1)).toMatch(/difícil: rever a teoria/)
+    }
   })
 
   it('resultado anterior à declaração não conta', () => {

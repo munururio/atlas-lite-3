@@ -158,8 +158,20 @@ function completion(items: StudyItem[], doneAt: (item: StudyItem) => string | un
 /** Fixação indo bem em pelo menos tantas atividades (ou todas, se houver menos) libera o Embasamento. */
 const GOOD_FIXACAO = 2
 
-/** Até onde um resultado difícil faz recuar: Fixação volta à teoria, Embasamento volta à Fixação. */
-const LEVEL_FLOOR = { 1: 'aprender', 2: 'fixar' } as const
+/**
+ * Resultado difícil:
+ *  • Fixação (nível 1, fácil) → volta à teoria, de qualquer estágio: errar o
+ *    básico mostra que falta teoria, mesmo para quem disse que domina.
+ *  • Embasamento (nível 2) → recua um passo, nunca abaixo da Fixação: quem
+ *    domina e faz o Embasamento (Cenário D) não volta para a aula por uma lista.
+ */
+const AFTER_HARD: Record<SkillStage, string> = {
+  aprender: 'rever a teoria',
+  fixar: 'voltar à Fixação',
+  consolidar: 'mais Embasamento antes dos desafios',
+  desafiar: 'seguir nos desafios, sem considerar dominada',
+  dominada: '',
+}
 
 export function skillStatus(
   skill: Skill,
@@ -202,11 +214,11 @@ export function skillStatus(
       reasons.push(`${why} (${fmt(at)}).`)
     }
   }
-  const lower = (floor: SkillStage, why: string, at: string) => {
-    const to = STAGES[Math.max(stageIndex(floor), stageIndex(stage) - 1)]
+  const hard = (item: StudyItem, level: 1 | 2, at: string) => {
+    const to = level === 1 ? 'aprender' : STAGES[Math.max(stageIndex('fixar'), stageIndex(stage) - 1)]
     if (stageIndex(to) < stageIndex(stage)) {
       stage = to
-      reasons.push(`${why} (${fmt(at)}).`)
+      reasons.push(`${item.title} foi difícil: ${AFTER_HARD[to]} (${fmt(at)}).`)
     }
   }
 
@@ -231,7 +243,7 @@ export function skillStatus(
       at: r.at,
       apply: () => {
         if (r.result === 'dificil') {
-          lower(LEVEL_FLOOR[r.level], `${r.item.title} foi difícil: ${r.level === 1 ? 'rever a teoria' : 'voltar à Fixação'}`, r.at)
+          hard(r.item, r.level, r.at)
         } else if (r.result === 'bem' && r.level === 1) {
           goodFix += 1
           if (goodFix >= Math.min(GOOD_FIXACAO, materials.fixacao.length)) raise('consolidar', `Fixação indo bem (${goodFix})`, r.at)
