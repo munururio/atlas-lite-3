@@ -2,6 +2,7 @@ import { ChevronRight, Plus, Search, SearchX, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { NewModuleSheet } from '../components/ModuleForms'
+import { RoadmapView } from '../components/RoadmapView'
 import { SkillsOverview } from '../components/SkillsOverview'
 import { ORIGIN_META } from '../components/StudyMeta'
 import { Button, EmptyState, IconButton, Page, PageTitle } from '../components/ui'
@@ -24,7 +25,8 @@ export default function TrailPage() {
   const [query, setQuery] = useState('')
   const [creating, setCreating] = useState(false)
   const [params, setParams] = useSearchParams()
-  const view = params.get('ver') === 'materiais' ? 'materiais' : 'habilidades'
+  const requested = params.get('ver')
+  const view = requested === 'materiais' || requested === 'habilidades' ? requested : 'caminho'
 
   const groups = useMemo(() => {
     const q = normalize(query)
@@ -56,9 +58,10 @@ export default function TrailPage() {
         Trilha
       </PageTitle>
 
-      <div role="group" aria-label="Ver a Trilha por" className="inline-flex w-full max-w-[320px] rounded-full border border-line bg-surface p-1">
+      <div role="group" aria-label="Ver a Trilha por" className="inline-flex w-full max-w-[400px] rounded-full border border-line bg-surface p-1">
         {(
           [
+            ['caminho', 'Caminho'],
             ['habilidades', 'Habilidades'],
             ['materiais', 'Materiais do curso'],
           ] as const
@@ -67,9 +70,9 @@ export default function TrailPage() {
             key={value}
             type="button"
             aria-pressed={view === value}
-            onClick={() => setParams(value === 'materiais' ? { ver: 'materiais' } : {}, { replace: true })}
+            onClick={() => setParams(value === 'caminho' ? {} : { ver: value }, { replace: true })}
             className={cn(
-              'flex h-9 flex-1 items-center justify-center rounded-full px-3 text-[13px] font-medium transition-colors',
+              'flex h-9 flex-1 items-center justify-center whitespace-nowrap rounded-full px-2 text-[13px] font-medium transition-colors',
               view === value ? 'bg-raised text-ink shadow-card' : 'text-faint hover:text-mute',
             )}
           >
@@ -78,7 +81,9 @@ export default function TrailPage() {
         ))}
       </div>
 
-      {view === 'habilidades' ? (
+      {view === 'caminho' ? (
+        <RoadmapView />
+      ) : view === 'habilidades' ? (
         <SkillsOverview />
       ) : (
         <div className="mt-6">

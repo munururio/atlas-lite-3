@@ -1,8 +1,10 @@
 import { useMemo } from 'react'
 import { knowledgeFrom, skillStatus, type KnowledgeState, type SkillStatus } from '../curriculum/knowledge'
 import { materialsBySkill, type SkillMaterials } from '../curriculum/materials'
-import { SKILLS } from '../curriculum/skills'
+import { buildRoadmap, type Roadmap } from '../curriculum/roadmap'
+import { AREAS, SKILLS } from '../curriculum/skills'
 import type { Skill } from '../curriculum/types'
+import { DEFAULT_PREFERENCES } from '../planner/types'
 import { useCatalog, type Catalog } from './catalog'
 import { useAtlasState, type AtlasState } from './store'
 
@@ -32,4 +34,20 @@ export function useSkills(): SkillsView {
   const { records, knowledge } = useAtlasState()
   const catalog = useCatalog()
   return useMemo(() => buildSkillsView({ records, knowledge }, catalog), [records, knowledge, catalog])
+}
+
+/** Caminho de habilidades proposto pelo Atlas (ver curriculum/roadmap.ts). */
+export function roadmapFor(view: SkillsView): Roadmap {
+  return buildRoadmap({
+    skills: view.skills,
+    areas: AREAS,
+    status: view.status,
+    materials: view.materials,
+    sessionsPerWeek: DEFAULT_PREFERENCES.sessionsPerWeek,
+  })
+}
+
+export function useRoadmap(): Roadmap {
+  const view = useSkills()
+  return useMemo(() => roadmapFor(view), [view])
 }
