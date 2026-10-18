@@ -1,0 +1,5 @@
+{
+  "version": 1,
+  "description": "Calendário de avaliações escolares de 2026. Preencha a partir do calendário oficial da escola, sem inventar datas. Cada prova precisa de um id fixo: não troque o id de uma prova já existente.",
+  "exams": []
+}

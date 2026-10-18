@@ -1,4 +1,4 @@
-import { ArrowRight, Compass, Layers, RotateCcw } from 'lucide-react'
+import { ArrowRight, ChevronRight, Compass, Layers, RotateCcw } from 'lucide-react'
 import { useMemo } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
@@ -6,9 +6,61 @@ import { DemoBadge } from '../components/DemoNotice'
 import { OrbitRing } from '../components/OrbitRing'
 import { TYPE_META, TypeTag } from '../components/StudyMeta'
 import { ButtonLink, Card, Eyebrow, Page, chipClass } from '../components/ui'
+import { EXAM_TYPE_LABEL } from '../data/exams'
+import { cn } from '../lib/cn'
 import { formatToday, relativeDay } from '../lib/date'
+import { daysBetween, toDateKey, untilLabel } from '../lib/dateKey'
 import { findNextUp, progressOf, splitReviews, statusOf, useCatalog } from '../state/catalog'
+import { useExams } from '../state/examStore'
 import { useAtlasState } from '../state/store'
+
+const EXAMS_ON_TODAY = 2
+
+/** Próximas provas da escola, discretas: matéria, tipo e quantos dias faltam. */
+function UpcomingExams() {
+  const exams = useExams()
+  const today = toDateKey()
+  const next = exams.filter((e) => !e.done && e.date >= today).slice(0, EXAMS_ON_TODAY)
+
+  return (
+    <section className="mt-5" aria-labelledby="exams-heading">
+      <div className="flex items-center justify-between px-1">
+        <Eyebrow>
+          <span id="exams-heading">Provas</span>
+        </Eyebrow>
+        <Link
+          to="/agenda"
+          className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-[13px] text-mute transition-colors hover:text-ink"
+        >
+          Agenda
+          <ChevronRight size={15} aria-hidden />
+        </Link>
+      </div>
+      {next.length > 0 ? (
+        <ul>
+          {next.map((exam, i) => {
+            const days = daysBetween(today, exam.date)
+            return (
+              <li key={exam.id} className={cn(i > 0 && 'border-t border-line/60')}>
+                <Link to={`/agenda?dia=${exam.date}`} className="flex min-h-11 items-center gap-3 px-1 py-1.5">
+                  <span className="min-w-0 flex-1 truncate text-[15px] text-ink">
+                    {exam.subject}
+                    <span className="text-faint"> · {EXAM_TYPE_LABEL[exam.type]}</span>
+                  </span>
+                  <span className={cn('shrink-0 font-mono text-[12px] tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
+                    {untilLabel(days)}
+                  </span>
+                </Link>
+              </li>
+            )
+          })}
+        </ul>
+      ) : (
+        <p className="px-1 py-1.5 text-[14px] text-faint">Nenhuma prova marcada.</p>
+      )}
+    </section>
+  )
+}
 
 export default function TodayPage() {
   const state = useAtlasState()
@@ -105,7 +157,9 @@ export default function TodayPage() {
         )}
       </Card>
 
-      <div className="mt-4 flex flex-wrap gap-2">
+      <UpcomingExams />
+
+      <div className="mt-5 flex flex-wrap gap-2">
         <Link to="/revisao" className={chipClass}>
           <RotateCcw size={15} aria-hidden />
           {reviewLabel}

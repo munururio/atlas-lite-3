@@ -13,13 +13,21 @@ interface Destination {
   label: string
   icon: LucideIcon
   end?: boolean
+  /** telas abertas a partir deste destino, que mantêm a aba acesa */
+  also?: string[]
 }
 
 const destinations: Destination[] = [
-  { to: '/', label: 'Hoje', icon: Sun, end: true },
+  { to: '/', label: 'Hoje', icon: Sun, end: true, also: ['/agenda'] },
   { to: '/trilha', label: 'Trilha', icon: Route },
   { to: '/revisao', label: 'Revisão', icon: RotateCcw },
 ]
+
+function useIsActive() {
+  const { pathname } = useLocation()
+  return (to: string, isActive: boolean) =>
+    isActive || !!destinations.find((d) => d.to === to)?.also?.some((path) => pathname.startsWith(path))
+}
 
 function useDueCount() {
   const state = useAtlasState()
@@ -29,6 +37,7 @@ function useDueCount() {
 
 function BottomNav() {
   const due = useDueCount()
+  const active = useIsActive()
   return (
     <nav
       aria-label="Principal"
@@ -43,14 +52,14 @@ function BottomNav() {
             className={({ isActive }) =>
               cn(
                 'relative flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium transition-colors',
-                isActive ? 'bg-raised text-ink' : 'text-faint hover:text-mute',
+                active(to, isActive) ? 'bg-raised text-ink' : 'text-faint hover:text-mute',
               )
             }
           >
             {({ isActive }) => (
               <>
                 <span className="relative">
-                  <Icon size={20} strokeWidth={isActive ? 2 : 1.7} className={isActive ? 'text-violet-soft' : ''} aria-hidden />
+                  <Icon size={20} strokeWidth={active(to, isActive) ? 2 : 1.7} className={active(to, isActive) ? 'text-violet-soft' : ''} aria-hidden />
                   {to === '/revisao' && due > 0 && (
                     <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-violet ring-2 ring-[#13131a]" aria-hidden />
                   )}
@@ -68,6 +77,7 @@ function BottomNav() {
 
 function Sidebar() {
   const due = useDueCount()
+  const active = useIsActive()
   return (
     <nav
       aria-label="Principal"
@@ -85,13 +95,13 @@ function Sidebar() {
             className={({ isActive }) =>
               cn(
                 'relative flex size-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium transition-colors',
-                isActive ? 'bg-raised text-ink' : 'text-faint hover:bg-white/[0.03] hover:text-mute',
+                active(to, isActive) ? 'bg-raised text-ink' : 'text-faint hover:bg-white/[0.03] hover:text-mute',
               )
             }
           >
             {({ isActive }) => (
               <>
-                <Icon size={20} strokeWidth={isActive ? 2 : 1.7} className={isActive ? 'text-violet-soft' : ''} aria-hidden />
+                <Icon size={20} strokeWidth={active(to, isActive) ? 2 : 1.7} className={active(to, isActive) ? 'text-violet-soft' : ''} aria-hidden />
                 {label}
                 {to === '/revisao' && due > 0 && (
                   <span className="absolute right-3 top-3 size-2 rounded-full bg-violet" aria-label={`${due} pendentes`} />
