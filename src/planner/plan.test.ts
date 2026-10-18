@@ -73,9 +73,9 @@ describe('sessões da semana', () => {
     expect(ids(p, 1)).toEqual(['g.l2'])
   })
 
-  it('preferência não é obrigação: sem quarta a sábado, usa outros dias livres', () => {
+  it('preferência não é obrigação: sem quarta a sábado, usa outros dias livres (inclusive para a opcional)', () => {
     const p = plan({ unavailable: [WED, THU, FRI, SAT] })
-    expect(dates(p)).toEqual([`${MON}:required`, `${TUE}:required`])
+    expect(dates(p)).toEqual([`${MON}:required`, `${TUE}:required`, `${SUN}:optional`])
   })
 
   it('determinístico: mesmo input, mesmo plano', () => {
@@ -138,6 +138,14 @@ describe('revisões', () => {
     const p = plan({ progress: done('b1.l1', 'b1.l2', 'b1.x1', 'b2.l1', 'b2.l2'), reviews })
     expect(p.sessions[0].tasks.filter((t) => t.source === 'review')).toHaveLength(3)
     expect(p.sessions[1].tasks.filter((t) => t.source === 'review')).toHaveLength(2)
+  })
+
+  it('revisão de atividade ainda pendente não duplica: a atividade entra uma vez, pela trilha', () => {
+    const p = plan({ reviews: [{ itemId: 'b1.l1', dueOn: MON }] })
+    const all = p.sessions.flatMap((s) => s.tasks)
+    expect(all.filter((t) => t.itemId === 'b1.l1').map((t) => t.source)).toEqual(['sequence'])
+    const ids = all.map((t) => t.itemId)
+    expect(new Set(ids).size).toBe(ids.length)
   })
 
   it('revisão marcada para depois não entra antes da data', () => {
@@ -244,6 +252,12 @@ describe('provas escolares', () => {
     expect(p.schoolBlocks.map((b) => b.date)).toEqual([TUE, WED, THU])
     expect(dates(p)).toEqual([`${WED}:required`, `${SAT}:required`])
     expect(codes(p)).toContain('optional-suspended')
+  })
+
+  it('evitar o dia da prova vale mais que a preferência de dia da semana', () => {
+    const p = plan({ unavailable: [THU, FRI, SAT], exams: [exam('Química', WED, 'normal')] })
+    expect(p.sessions.map((s) => s.date)).not.toContain(WED)
+    expect(dates(p)).toEqual([`${MON}:required`, `${TUE}:required`, `${SUN}:optional`])
   })
 
   it('conflito: prova amanhã e hoje indisponível → limitação explícita', () => {
