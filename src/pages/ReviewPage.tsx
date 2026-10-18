@@ -167,7 +167,7 @@ function ReviewCard({
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2">
           <span className="font-mono text-[12px] text-violet-soft">{module.code}</span>
-          <TypeTag type={item.type} />
+          <TypeTag type={item.type} custom={item.custom} />
         </span>
         {review.demo && <span className="rounded-full border border-blue/30 px-2 py-0.5 text-[11px] text-blue-soft">demo</span>}
         {early && !review.demo && <span className="text-[12px] text-faint">adiantada · vence {relativeDay(review.dueAt)}</span>}

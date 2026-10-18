@@ -3,7 +3,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AddItemSheet } from '../components/ModuleForms'
 import { Sheet } from '../components/Sheet'
-import { ORIGIN_META, ProgressStrip, STATUS_LABEL, StatusIcon, TYPE_META, TypeTag } from '../components/StudyMeta'
+import { ORIGIN_META, ProgressStrip, STATUS_LABEL, StatusIcon, TYPE_META, TypeTag, typeMeta } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
 import { Button, ButtonLink, EmptyState, IconButton, Page } from '../components/ui'
 import type { Module, ModuleOrigin, StudyItem, StudyItemType } from '../data/types'
@@ -160,7 +160,7 @@ export default function ModulePage() {
                       filter === t ? 'border-transparent bg-raised text-ink' : 'border-line text-faint hover:text-mute',
                     )}
                   >
-                    {t === 'all' ? 'Tudo' : TYPE_META[t].plural}
+                    {t === 'all' ? 'Tudo' : typeMeta(t, module.custom).plural}
                     <span className="font-mono text-[11px] text-faint tabular">{count}</span>
                   </button>
                 )
@@ -192,7 +192,7 @@ export default function ModulePage() {
                         {item.title}
                       </span>
                       <span className="mt-0.5 flex items-center gap-2">
-                        <TypeTag type={item.type} />
+                        <TypeTag type={item.type} custom={item.custom} />
                         {item.questions && item.questions.length > 1 && (
                           <span className="text-[12px] text-faint">{item.questions.length} questões</span>
                         )}

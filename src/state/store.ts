@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type {
   Module,
   ModuleOrigin,
+  PracticeResult,
   Review,
   ReviewResult,
   Settings,
@@ -44,6 +45,7 @@ export interface AtlasState {
 export type Action =
   | { type: 'setStatus'; itemId: string; moduleId: string; status: StudyStatus }
   | { type: 'setNotes'; itemId: string; notes: string }
+  | { type: 'setResult'; itemId: string; result: PracticeResult | null }
   | { type: 'setCompared'; itemId: string; value: boolean }
   | { type: 'focusModule'; moduleId: string }
   | { type: 'scheduleReview'; itemId: string; inDays: number }
@@ -111,6 +113,8 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
       const next = patchRecord(state, action.itemId, {
         status: action.status,
         completedAt: action.status === 'done' ? now() : undefined,
+        // desmarcada, o "como foi" deixa de valer
+        ...(action.status !== 'done' && { result: undefined, resultAt: undefined }),
       })
       // concluída, a atividade não está mais adiada
       const planner = next.planner?.postponed[action.itemId] && action.status === 'done'
@@ -120,6 +124,8 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
     }
     case 'setNotes':
       return patchRecord(state, action.itemId, { notes: action.notes })
+    case 'setResult':
+      return patchRecord(state, action.itemId, action.result ? { result: action.result, resultAt: now() } : { result: undefined, resultAt: undefined })
     case 'setCompared':
       return patchRecord(state, action.itemId, { comparedWithTeacher: action.value })
     case 'focusModule':
@@ -189,6 +195,8 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
       return patchRecord(state, action.itemId, {
         status: action.previous?.status ?? 'pending',
         completedAt: action.previous?.completedAt,
+        result: action.previous?.result,
+        resultAt: action.previous?.resultAt,
       })
     case 'revertReview': {
       const { id, dueAt, result, reviewedAt, solutionViewed } = action.previous

@@ -140,6 +140,26 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Sem declaração nem evidência, a habilidade fica "Não avaliada": o Atlas não supõe.
 - A tela de cada habilidade mostra separados o conhecimento declarado, as aulas assistidas, a prática feita e o domínio demonstrado.
 
+## Classificação pedagógica (v0.8)
+
+Cada atividade tem campos separados (`src/curriculum/activities.ts`):
+- **tipo:** aula, exemplo, fixação, embasamento, resumo ou desafio;
+- **origem:** Curso, banco do Atlas ou criada por você;
+- **nível de prática:** 1 Fixação (fácil), 2 Embasamento (médio), 3 desafio olímpico;
+- **dificuldade:** dentro do nível, quando conhecida;
+- **habilidades treinadas.**
+
+Os níveis são a classificação padrão, não uma afirmação de que todas as questões têm a mesma dificuldade. O que você cria não recebe nível padrão.
+
+**"Como foi?"** Ao concluir uma Fixação ou um Embasamento, você conta como foi (Fui bem / Em parte / Difícil). O resultado entra como evidência, em ordem cronológica e só depois da última declaração:
+- duas Fixações indo bem levam ao Embasamento;
+- Fixação difícil volta à teoria;
+- Embasamento bem leva aos desafios;
+- Embasamento difícil volta à Fixação;
+- "em parte" não muda nada.
+
+**Praticar no curso:** cada habilidade lista os exercícios do curso ainda não feitos, mesmo quando você já domina o assunto. Quem já sabe a teoria vê o Embasamento primeiro. As listas continuam sendo feitas na plataforma: o Atlas guarda só a referência e o seu resultado.
+
 ## Caminho (roadmap, v0.7)
 
 `src/curriculum/roadmap.ts` monta o caminho de habilidades, puro e determinístico. A aba Trilha → **Caminho** mostra:
