@@ -272,6 +272,14 @@ describe('provas escolares', () => {
     expect(codes(p)).toContain('exam-partial')
   })
 
+  it('blocos já marcados antes da semana contam: não pede de novo nem acusa falta', () => {
+    const hard = exam('Física', TUE, 'dificil')
+    const p = plan({ exams: [hard], scheduledBlocks: { [hard.id]: 2 } })
+    expect(p.schoolBlocks.map((b) => b.date)).toEqual([MON])
+    expect(codes(p)).not.toContain('exam-partial')
+    expect(plan({ exams: [hard], scheduledBlocks: { [hard.id]: 3 } }).schoolBlocks).toEqual([])
+  })
+
   it('no máximo 2 blocos escolares por dia', () => {
     const p = plan({ exams: [exam('A', WED, 'leve'), exam('B', WED, 'leve'), exam('C', WED, 'leve')] })
     expect(p.schoolBlocks.filter((b) => b.date === TUE)).toHaveLength(2)

@@ -83,6 +83,15 @@ describe('plano a partir do estado do app', () => {
     expect(p.next.weekStart).toBe('2026-10-26')
   })
 
+  it('a prévia da semana seguinte conta os blocos já marcados nesta (sem falsa falta)', () => {
+    // prova FICTÍCIA difícil na terça da semana seguinte: sábado e domingo nesta semana, segunda na outra
+    const exam: ExamView = { id: 'local-y', subject: 'Física', date: '2026-10-27', type: 'trimestral', difficulty: 'dificil', done: false, source: 'created', orphan: false }
+    const p = plans(initialState, [exam])
+    expect(p.current.schoolBlocks.map((b) => b.date)).toEqual(['2026-10-24', '2026-10-25'])
+    expect(p.next.schoolBlocks.map((b) => b.date)).toEqual(['2026-10-26'])
+    expect(p.next.notes.map((n) => n.code)).not.toContain('exam-partial')
+  })
+
   it('provas da agenda entram como blocos escolares separados', () => {
     // prova FICTÍCIA, só para o teste
     const exam: ExamView = { id: 'local-x', subject: 'Química', date: '2026-10-23', type: 'simulado', difficulty: 'leve', done: false, source: 'created', orphan: false }

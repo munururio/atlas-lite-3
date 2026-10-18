@@ -27,7 +27,8 @@ function TaskKind({ task }: { task: PlannedTask }) {
  */
 export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionDate: string }) {
   const isReview = task.source === 'review'
-  const href = isReview ? '/revisao' : `/estudar/${task.itemId}`
+  // a revisão abre direto na tela de Revisão, mesmo se for de uma sessão futura
+  const href = isReview ? `/revisao?item=${encodeURIComponent(task.itemId)}` : `/estudar/${task.itemId}`
 
   const toggle = () => {
     const previous = getState().records[task.itemId]

@@ -97,6 +97,8 @@ export interface PlannerInput {
   unavailable: string[]
   /** atividade → primeiro dia em que pode voltar ao plano */
   postponed: Record<string, string>
+  /** prova → blocos de estudo já marcados antes desta semana (ex.: na semana anterior) */
+  scheduledBlocks?: Record<string, number>
   preferences?: Partial<PlannerPreferences>
 }
 

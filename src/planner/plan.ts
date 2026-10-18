@@ -71,7 +71,8 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
       notes.push({ code: 'exam-today', message: `Prova de ${exam.subject} hoje.` })
       continue
     }
-    const wanted = prefs.blocksByDifficulty[exam.difficulty]
+    const wanted = Math.max(0, prefs.blocksByDifficulty[exam.difficulty] - (input.scheduledBlocks?.[exam.id] ?? 0))
+    if (!wanted) continue
     let placed = 0
     for (let day = addDaysToKey(exam.date, -1); day >= today && placed < wanted; day = addDaysToKey(day, -1)) {
       if (unavailable.has(day) || (blocksPerDay.get(day) ?? 0) >= prefs.maxSchoolBlocksPerDay) continue

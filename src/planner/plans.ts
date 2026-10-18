@@ -26,9 +26,12 @@ export function buildPlans(args: { today: string; catalog: Catalog; state: Atlas
 
   const plannedNow = current.sessions.flatMap((s) => s.tasks.filter((t) => t.source !== 'review' && !t.done).map((t) => t.itemId))
   const reviewedNow = new Set(current.sessions.flatMap((s) => s.tasks.filter((t) => t.source === 'review').map((t) => t.itemId)))
+  const scheduledBlocks: Record<string, number> = {}
+  for (const block of current.schoolBlocks) scheduledBlocks[block.examId] = (scheduledBlocks[block.examId] ?? 0) + 1
   const next = generateWeeklyPlan({
     ...base,
     today: addDaysToKey(current.weekStart, 7),
+    scheduledBlocks,
     progress: { ...base.progress, ...Object.fromEntries(plannedNow.map((id) => [id, { status: 'done' as const }])) },
     reviews: base.reviews.filter((r) => !reviewedNow.has(r.itemId)),
   })

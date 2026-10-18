@@ -209,7 +209,7 @@ function PlanCard({ plans }: { plans: Plans }) {
           )}
           <div className="px-5 pb-5 pt-3">
             <ButtonLink
-              to={first.source === 'review' ? '/revisao' : `/estudar/${first.itemId}`}
+              to={first.source === 'review' ? `/revisao?item=${encodeURIComponent(first.itemId)}` : `/estudar/${first.itemId}`}
               variant="primary"
               size="lg"
               className="w-full"

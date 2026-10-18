@@ -1,6 +1,6 @@
 import { Check, Eye, LifeBuoy, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, Page, PageTitle } from '../components/ui'
@@ -18,14 +18,21 @@ export default function ReviewPage() {
   const catalog = useCatalog()
   const { due, upcoming } = splitReviews(state, catalog)
   const [selectedId, setSelectedId] = useState<string>()
+  // vindo do plano (?item=…): abre aquela revisão, mesmo antes do vencimento
+  const [params, setParams] = useSearchParams()
+  const requestedItem = params.get('item')
+  const all = [...due, ...upcoming]
 
-  const current = due.find((r) => r.id === selectedId) ?? due[0]
+  const current =
+    all.find((r) => r.id === selectedId) ?? (requestedItem ? all.find((r) => r.itemId === requestedItem) : undefined) ?? due[0]
   const queue = due.filter((r) => r !== current)
+  const later = upcoming.filter((r) => r !== current)
   const hasDemo = state.reviews.some((r) => r.demo)
 
   const answer = (review: Review, result: ReviewResult) => {
     dispatch({ type: 'answerReview', reviewId: review.id, result })
     setSelectedId(undefined)
+    if (requestedItem) setParams({}, { replace: true })
     const days = REVIEW_INTERVAL_DAYS[result]
     toast(`Volta em ${days} dias`, { label: 'Desfazer', onAction: () => dispatch({ type: 'revertReview', previous: review }) })
   }
@@ -56,7 +63,7 @@ export default function ReviewPage() {
       </PageTitle>
 
       {current ? (
-        <ReviewCard key={current.id} review={current} onAnswer={answer} />
+        <ReviewCard key={current.id} review={current} onAnswer={answer} early={!due.includes(current)} />
       ) : (
         <EmptyState
           icon={upcoming.length ? <Check size={22} /> : <RotateCcw size={22} />}
@@ -105,20 +112,27 @@ export default function ReviewPage() {
         </section>
       )}
 
-      {upcoming.length > 0 && (
+      {later.length > 0 && (
         <section className="mt-10" aria-labelledby="upcoming-heading">
           <Eyebrow className="mb-3 px-1">
             <span id="upcoming-heading">Próximas</span>
           </Eyebrow>
           <ul className="space-y-1">
-            {upcoming.slice(0, QUEUE_PREVIEW).map((review) => {
+            {later.slice(0, QUEUE_PREVIEW).map((review) => {
               const { item, module } = titleOf(review)
               if (!item || !module) return null
               return (
-                <li key={review.id} className="flex min-h-11 items-center gap-4 px-1 text-[14px]">
-                  <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
-                  <span className="min-w-0 flex-1 truncate text-mute">{item.title}</span>
-                  <span className="shrink-0 text-[13px] text-faint">{relativeDay(review.dueAt)}</span>
+                <li key={review.id}>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedId(review.id)}
+                    aria-label={`Revisar antes: ${item.title}, vence ${relativeDay(review.dueAt)}`}
+                    className="flex min-h-11 w-full items-center gap-4 rounded-xl px-1 text-left text-[14px] transition-colors hover:bg-white/[0.025]"
+                  >
+                    <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
+                    <span className="min-w-0 flex-1 truncate text-mute">{item.title}</span>
+                    <span className="shrink-0 text-[13px] text-faint">{relativeDay(review.dueAt)}</span>
+                  </button>
                 </li>
               )
             })}
@@ -131,7 +145,16 @@ export default function ReviewPage() {
   )
 }
 
-function ReviewCard({ review, onAnswer }: { review: Review; onAnswer: (review: Review, result: ReviewResult) => void }) {
+function ReviewCard({
+  review,
+  onAnswer,
+  early,
+}: {
+  review: Review
+  onAnswer: (review: Review, result: ReviewResult) => void
+  /** aberta antes do vencimento (pelo plano ou pela lista) */
+  early: boolean
+}) {
   const state = useAtlasState()
   const catalog = useCatalog()
   const item = catalog.itemById.get(review.itemId)
@@ -147,6 +170,7 @@ function ReviewCard({ review, onAnswer }: { review: Review; onAnswer: (review: R
           <TypeTag type={item.type} />
         </span>
         {review.demo && <span className="rounded-full border border-blue/30 px-2 py-0.5 text-[11px] text-blue-soft">demo</span>}
+        {early && !review.demo && <span className="text-[12px] text-faint">adiantada · vence {relativeDay(review.dueAt)}</span>}
       </div>
 
       <Link to={`/estudar/${item.id}`} className="mt-4 block">
