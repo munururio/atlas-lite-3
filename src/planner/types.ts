@@ -1,5 +1,7 @@
+import type { ActivityKind, PracticeLevel } from '../curriculum/activities'
+import type { SkillStage } from '../curriculum/knowledge'
 import type { ExamDifficulty } from '../data/exams'
-import type { StudyItemType, StudyStatus } from '../data/types'
+import type { StudyStatus } from '../data/types'
 
 /** Preferências do planejamento (ATLAS_PLANEJADOR_V02.md, "Preferências iniciais confirmadas"). */
 export interface PlannerPreferences {
@@ -17,9 +19,17 @@ export interface PlannerPreferences {
   maxReviewMinutes: number
   /** carga nominal de uma revisão (nova tentativa de um problema ou ideia) */
   reviewMinutes: number
-  /** frentes prioritárias (combinatória) e o espaço reservado a elas por sessão */
-  priorityFamilies: string[]
-  priorityMinutes: number
+  /** habilidades trabalhadas numa mesma sessão */
+  maxSkillsPerSession: number
+  /** teoria nova (aulas e exemplos) por sessão, sempre seguida de prática */
+  theoryMinutes: number
+  /** Fixação logo depois da teoria do mesmo trecho */
+  followUpMinutes: number
+  /** prática (Fixação ou Embasamento) de uma habilidade por sessão */
+  practiceMinutes: number
+  /** desafios olímpicos por sessão e o tempo nominal de cada um */
+  challengesPerSession: number
+  challengeMinutes: number
   /** atividade sem tempo conhecido conta como esta estimativa */
   fallbackItemMinutes: number
   /** disponibilidade geral de estudo por dia: matemática e escola cabem aqui dentro */
@@ -44,8 +54,12 @@ export const DEFAULT_PREFERENCES: PlannerPreferences = {
   preferredWeekdays: [3, 4, 5, 6],
   maxReviewMinutes: 30,
   reviewMinutes: 10,
-  priorityFamilies: ['CB', 'PB'],
-  priorityMinutes: 30,
+  maxSkillsPerSession: 2,
+  theoryMinutes: 45,
+  followUpMinutes: 20,
+  practiceMinutes: 40,
+  challengesPerSession: 2,
+  challengeMinutes: 25,
   fallbackItemMinutes: 15,
   dailyMinutes: 150,
   minSessionMinutes: 45,
@@ -57,24 +71,54 @@ export const DEFAULT_PREFERENCES: PlannerPreferences = {
 
 // ── Entrada ──────────────────────────────────────────────────────────────
 
-export interface PlannerItem {
+/** Uma atividade que pode entrar numa sessão (do curso ou um desafio do banco). */
+export interface PlannerActivity {
+  /** id do item do curso, ou "ob:<id do problema>" para desafios */
   id: string
   title: string
-  type: StudyItemType
+  kind: ActivityKind
+  practiceLevel?: PracticeLevel
   /** estimativa nominal (ex.: derivada do curso) */
   estimatedMinutes?: number
   /** duração conferida; tem precedência e não é marcada como estimativa */
   confirmedMinutes?: number
+  moduleId?: string
+  moduleCode?: string
+  /** desafio: link da prova */
+  url?: string
+  /** aprender: trecho (aula) a que a atividade pertence, para a prática seguir a teoria */
+  unit?: number
+  /** habilidade principal (para o que já foi feito hoje e para revisões) */
+  skillId?: string
 }
 
-export interface PlannerModule {
-  id: string
-  code: string
-  family?: string
-  /** ids de módulos cujas AULAS precisam estar concluídas */
-  prerequisites: string[]
-  /** atividades na ordem de estudo */
-  items: PlannerItem[]
+/**
+ * Fila pedagógica: uma habilidade no passo em que você está, com as
+ * atividades desse passo. A ordem é a do roadmap (o Atlas já decidiu o quê e
+ * por quê); o motor decide quando, sem passar do tempo disponível.
+ */
+export interface SkillBlock {
+  skillId: string
+  skillName: string
+  step: SkillStage
+  activities: PlannerActivity[]
+  /** por que esta habilidade agora */
+  reason: string
+  /** rumo ao olímpico: por que a habilidade importa em problemas */
+  olympic: string
+  unlocks: string[]
+  /** pré-requisitos que só ficam prontos quando os blocos deles forem planejados antes */
+  requires: string[]
+  /** prática do curso no lugar de desafios que faltam (você pediu para continuar com o curso) */
+  substitute?: boolean
+}
+
+/** Habilidade sem atividade adequada: vira aviso, nunca outra atividade no lugar. */
+export interface PlanGap {
+  skillId: string
+  skillName: string
+  /** no-material: o curso não tem material desta habilidade (o treino depende do banco olímpico) */
+  kind: 'no-challenges' | 'nothing-pending' | 'no-material'
 }
 
 export interface PlannerProgress {
@@ -94,10 +138,12 @@ export interface PlannerExam {
 export interface PlannerInput {
   /** hoje, AAAA-MM-DD no fuso local. O motor não lê o relógio. */
   today: string
-  /** módulos na ordem do currículo (Curso) */
-  modules: PlannerModule[]
-  /** módulo em andamento: vem antes dos demais na sequência */
-  focusModuleId?: string
+  /** fila pedagógica, na ordem do roadmap */
+  queue: SkillBlock[]
+  /** todas as atividades conhecidas (para o que já foi feito hoje e para revisões) */
+  activities: PlannerActivity[]
+  /** habilidades sem atividade adequada */
+  gaps?: PlanGap[]
   progress: Record<string, PlannerProgress>
   reviews: Array<{ itemId: string; dueOn: string }>
   exams: PlannerExam[]
@@ -114,19 +160,28 @@ export interface PlannerInput {
 
 // ── Saída ────────────────────────────────────────────────────────────────
 
-/** review = revisão espaçada; priority = frente prioritária; sequence = próxima da trilha */
-export type TaskSource = 'review' | 'priority' | 'sequence'
+/** review = revisão espaçada; skill = passo de uma habilidade do roadmap */
+export type TaskSource = 'review' | 'skill'
 
 export interface PlannedTask {
   itemId: string
-  moduleId: string
-  moduleCode: string
   title: string
-  type: StudyItemType
+  kind: ActivityKind
+  practiceLevel?: PracticeLevel
+  moduleId?: string
+  moduleCode?: string
+  url?: string
   minutes: number
   /** true quando o tempo não foi conferido */
   estimated: boolean
   source: TaskSource
+  /** habilidade que a tarefa desenvolve, o passo e o porquê */
+  skillId?: string
+  skillName?: string
+  step?: SkillStage
+  reason?: string
+  olympic?: string
+  substitute?: boolean
   /** concluída hoje (aparece na sessão de hoje e consome o orçamento dela) */
   done: boolean
 }
@@ -177,6 +232,10 @@ export interface PlanNote {
     | 'session-reduced'
     | 'nothing-eligible'
     | 'blocked-by-prerequisites'
+    | 'no-challenges'
+    | 'nothing-pending'
+    | 'no-material'
+    | 'session-short'
     | 'eve-unavailable'
     | 'school-tight'
     | 'prep-short'

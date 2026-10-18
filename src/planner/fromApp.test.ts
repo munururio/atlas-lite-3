@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
 import { initialState, type AtlasState } from '../state/store'
@@ -14,11 +14,17 @@ const exam: ExamView = { id: 'local-teste', subject: 'Biologia', date: '2026-10-
 const planFor = (state: AtlasState, exams: ExamView[] = [], today = MON) =>
   generateWeeklyPlan(plannerInputFrom({ today, catalog, state, exams }))
 
-describe('motor com o catálogo real do curso', () => {
-  it('sem progresso: 2 sessões + opcional, começando pelo início do curso, só com atividades que existem', () => {
+beforeEach(() => {
+  vi.useFakeTimers()
+  vi.setSystemTime(new Date('2026-10-19T10:00:00'))
+})
+afterEach(() => vi.useRealTimers())
+
+describe('motor com o caminho do Atlas e o material real do curso', () => {
+  it('sem progresso: 2 sessões + opcional, pela etapa atual do caminho (combinatória primeiro), só com atividades que existem', () => {
     const plan = planFor(initialState)
     expect(plan.sessions.map((s) => s.kind)).toEqual(['required', 'required', 'optional'])
-    expect(plan.sessions[0].tasks[0].itemId).toBe('mod-1.aula-3')
+    expect(plan.sessions[0].tasks[0]).toMatchObject({ skillId: 'cnt.pfc', step: 'aprender', kind: 'aula', moduleCode: 'MOD-4' })
     for (const session of plan.sessions) {
       expect(session.plannedMinutes).toBeLessThanOrEqual(session.budgetMinutes + 5)
       for (const task of session.tasks) expect(catalog.itemById.has(task.itemId), task.itemId).toBe(true)
@@ -27,16 +33,20 @@ describe('motor com o catálogo real do curso', () => {
     expect(new Set(all).size).toBe(all.length)
   })
 
+  it('não segue a ordem do curso: nada de "Aula C" no começo', () => {
+    const first = planFor(initialState).sessions[0].tasks.map((t) => t.itemId)
+    expect(first).not.toContain('mod-1.aula-3')
+  })
+
   it('o progresso salvo entra pelo dia local de conclusão', () => {
+    const id = catalog.itemsByModule.get('mod-4')![0].id
     const state: AtlasState = {
       ...initialState,
-      records: {
-        'mod-1.aula-3': { itemId: 'mod-1.aula-3', status: 'done', completedAt: '2026-10-19T15:00:00', updatedAt: '2026-10-19T15:00:00' },
-      },
+      records: { [id]: { itemId: id, status: 'done', completedAt: '2026-10-19T15:00:00', updatedAt: '2026-10-19T15:00:00' } },
     }
     const plan = planFor(state)
     expect(plan.sessions[0]).toMatchObject({ date: MON })
-    expect(plan.sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.aula-3', done: true })
+    expect(plan.sessions[0].tasks[0]).toMatchObject({ itemId: id, done: true })
   })
 
   it('provas da agenda viram preparação diária e véspera, com o nome da matéria', () => {

@@ -1,11 +1,11 @@
-import { CalendarClock, ChevronRight, GraduationCap, RotateCcw } from 'lucide-react'
+import { CalendarClock, ChevronRight, GraduationCap, RotateCcw, Trophy } from 'lucide-react'
 import { Link } from 'react-router'
 import { cn } from '../lib/cn'
 import { addDaysToKey, daysBetween, untilLabel, weekdayOfKey } from '../lib/dateKey'
 import type { PlannedTask, SchoolBlock } from '../planner/types'
 import { dispatchExam } from '../state/examStore'
 import { dispatch, getState } from '../state/store'
-import { StatusIcon, TYPE_META } from './StudyMeta'
+import { KIND_META, StatusIcon } from './StudyMeta'
 import { toast } from './Toast'
 import { IconButton } from './ui'
 
@@ -13,9 +13,9 @@ const WEEKDAY_SHORT = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 
 export const minutesLabel = (minutes: number) => `${Math.max(1, Math.round(minutes))} min`
 
-/** "Revisão" para revisões espaçadas; senão o tipo da atividade. */
+/** "Revisão" para revisões espaçadas; senão o tipo pedagógico da atividade. */
 function TaskKind({ task }: { task: PlannedTask }) {
-  const { label, icon: Icon } = task.source === 'review' ? { label: 'Revisão', icon: RotateCcw } : TYPE_META[task.type]
+  const { label, icon: Icon } = task.source === 'review' ? { label: 'Revisão', icon: RotateCcw } : KIND_META[task.kind]
   return (
     <span className="inline-flex items-center gap-1.5">
       <Icon size={13} strokeWidth={1.8} aria-hidden />
@@ -26,14 +26,21 @@ function TaskKind({ task }: { task: PlannedTask }) {
 
 /**
  * Uma tarefa do plano: concluir (círculo), abrir (linha) e adiar para depois
- * desta sessão. Revisões abrem a fila de Revisão, onde são respondidas.
+ * desta sessão. Revisões abrem a fila de Revisão; desafios olímpicos abrem a
+ * habilidade, onde a tentativa é registrada.
  */
 export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionDate: string }) {
   const isReview = task.source === 'review'
+  const isChallenge = task.kind === 'desafio'
   // a revisão abre direto na tela de Revisão, mesmo se for de uma sessão futura
-  const href = isReview ? `/revisao?item=${encodeURIComponent(task.itemId)}` : `/estudar/${task.itemId}`
+  const href = isReview
+    ? `/revisao?item=${encodeURIComponent(task.itemId)}`
+    : isChallenge
+      ? `/habilidade/${task.skillId}`
+      : `/estudar/${task.itemId}`
 
   const toggle = () => {
+    if (!task.moduleId) return
     const previous = getState().records[task.itemId]
     dispatch({ type: 'setStatus', itemId: task.itemId, moduleId: task.moduleId, status: task.done ? 'pending' : 'done' })
     toast(task.done ? 'Desmarcada' : 'Concluída', {
@@ -55,9 +62,9 @@ export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionD
 
   return (
     <li className="flex items-center">
-      {isReview ? (
+      {isReview || isChallenge ? (
         <span className="flex size-12 shrink-0 items-center justify-center text-violet-soft" aria-hidden>
-          <RotateCcw size={18} />
+          {isReview ? <RotateCcw size={18} /> : task.done ? <StatusIcon status="done" size={20} /> : <Trophy size={18} />}
         </span>
       ) : (
         <button
@@ -77,14 +84,14 @@ export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionD
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
             <TaskKind task={task} />
+            {task.practiceLevel && <span>nível {task.practiceLevel}</span>}
             <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
-            {task.source === 'priority' && <span className="text-violet-soft">prioridade</span>}
-            <span className="font-mono">{task.moduleCode}</span>
+            {task.moduleCode && <span className="font-mono">{task.moduleCode}</span>}
           </span>
         </span>
         <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
       </Link>
-      {!isReview && !task.done && (
+      {!isReview && !isChallenge && !task.done && (
         <IconButton label={`Adiar ${task.title} para a próxima sessão`} onClick={postpone} className="size-10 text-faint">
           <CalendarClock size={17} />
         </IconButton>
