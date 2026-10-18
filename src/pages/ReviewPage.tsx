@@ -9,7 +9,7 @@ import type { Review, ReviewResult } from '../data/types'
 import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
 import { splitReviews, useCatalog } from '../state/catalog'
-import { REVIEW_INTERVAL_DAYS, dispatch, getState, useAtlasState } from '../state/store'
+import { REVIEW_INTERVAL_DAYS, dispatch, useAtlasState } from '../state/store'
 
 const QUEUE_PREVIEW = 5
 
@@ -24,11 +24,10 @@ export default function ReviewPage() {
   const hasDemo = state.reviews.some((r) => r.demo)
 
   const answer = (review: Review, result: ReviewResult) => {
-    const previous = getState()
     dispatch({ type: 'answerReview', reviewId: review.id, result })
     setSelectedId(undefined)
     const days = REVIEW_INTERVAL_DAYS[result]
-    toast(`Volta em ${days} dias`, { label: 'Desfazer', onAction: () => dispatch({ type: 'restore', state: previous }) })
+    toast(`Volta em ${days} dias`, { label: 'Desfazer', onAction: () => dispatch({ type: 'revertReview', previous: review }) })
   }
 
   const loadDemo = () => {

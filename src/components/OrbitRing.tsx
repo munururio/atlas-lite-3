@@ -1,4 +1,5 @@
 import { useId } from 'react'
+import type { StudyStatus } from '../data/types'
 
 /*
  * Anel segmentado em perspectiva — cada bloco é uma atividade do módulo.
@@ -64,8 +65,8 @@ const BACK: Array<[number, number]> = [
 ]
 
 interface OrbitRingProps {
-  total: number
-  done: number
+  /** estado de cada atividade, na ordem do módulo */
+  statuses: StudyStatus[]
   /** índice (no módulo) da próxima atividade */
   activeIndex?: number
   label?: string
@@ -73,12 +74,20 @@ interface OrbitRingProps {
   className?: string
 }
 
-export function OrbitRing({ total, done, activeIndex, label, title, className }: OrbitRingProps) {
+export function OrbitRing({ statuses, activeIndex, label, title, className }: OrbitRingProps) {
   const id = useId().replace(/[^a-zA-Z0-9_-]/g, '')
+  const total = statuses.length
+  const done = statuses.filter((s) => s === 'done').length
   const count = Math.max(1, Math.min(total, MAX_SEGMENTS))
-  const lit = total > 0 ? Math.round((done / total) * count) : 0
-  const active =
-    activeIndex !== undefined && total > 0 ? Math.min(count - 1, Math.floor((activeIndex / total) * count)) : -1
+  // acima de MAX_SEGMENTS, cada bloco agrupa atividades vizinhas e só acende com todas concluídas
+  const starts = Array.from({ length: count + 1 }, (_, i) => Math.floor((i * total) / count))
+  const stateOf = (index: number): SegmentState => {
+    const from = starts[index]
+    const to = starts[index + 1]
+    if (to > from && statuses.slice(from, to).every((s) => s === 'done')) return 'lit'
+    if (activeIndex !== undefined && activeIndex >= from && activeIndex < to) return 'active'
+    return 'idle'
+  }
 
   const span = TAU / count
   const gap = Math.min(0.045, span * 0.14)
@@ -86,8 +95,7 @@ export function OrbitRing({ total, done, activeIndex, label, title, className }:
   const segments: Segment[] = Array.from({ length: count }, (_, index) => {
     const hi = START - index * span - gap / 2
     const lo = START - (index + 1) * span + gap / 2
-    const state: SegmentState = index < lit ? 'lit' : index === active ? 'active' : 'idle'
-    return { index, lo, hi, depth: Math.sin((lo + hi) / 2), state }
+    return { index, lo, hi, depth: Math.sin((lo + hi) / 2), state: stateOf(index) }
   }).sort((a, b) => a.depth - b.depth)
 
   const g = (name: string) => `url(#${id}-${name})`

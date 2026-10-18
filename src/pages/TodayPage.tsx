@@ -58,8 +58,7 @@ export default function TodayPage() {
             {module.title}
           </p>
           <OrbitRing
-            total={progress.total}
-            done={progress.done}
+            statuses={items.map((item) => statusOf(state, item.id))}
             activeIndex={activeIndex}
             label={`${progress.done}/${progress.total}`}
             className="relative mx-auto mt-2 w-full max-w-[360px] md:max-w-[440px] transition-transform duration-500 group-hover:scale-[1.015]"

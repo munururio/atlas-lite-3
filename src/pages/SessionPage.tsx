@@ -15,6 +15,11 @@ const REVIEW_AFTER_DAYS = 3
 
 export default function SessionPage() {
   const { itemId = '' } = useParams()
+  // a nota é estado local de uma atividade: trocar de atividade monta uma sessão nova
+  return <StudySession key={itemId} itemId={itemId} />
+}
+
+function StudySession({ itemId }: { itemId: string }) {
   const state = useAtlasState()
   const catalog = useCatalog()
   const navigate = useNavigate()
@@ -84,9 +89,12 @@ export default function SessionPage() {
   }
 
   const notYet = () => {
-    const previous = getState()
+    const previous = getState().records[item.id]
     dispatch({ type: 'setStatus', itemId: item.id, moduleId: module.id, status: 'in_progress' })
-    toast('Fica para depois', { label: 'Desfazer', onAction: () => dispatch({ type: 'restore', state: previous }) })
+    toast('Fica para depois', {
+      label: 'Desfazer',
+      onAction: () => dispatch({ type: 'revertStatus', itemId: item.id, previous }),
+    })
     goBack()
   }
 

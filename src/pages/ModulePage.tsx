@@ -37,12 +37,12 @@ export default function ModulePage() {
   const visible = filter === 'all' ? items : items.filter((i) => i.type === filter)
 
   const toggle = (item: StudyItem) => {
-    const previous = getState()
+    const previous = getState().records[item.id]
     const done = statusOf(state, item.id) === 'done'
     dispatch({ type: 'setStatus', itemId: item.id, moduleId: module.id, status: done ? 'pending' : 'done' })
     toast(done ? 'Desmarcada' : 'Concluída', {
       label: 'Desfazer',
-      onAction: () => dispatch({ type: 'restore', state: previous }),
+      onAction: () => dispatch({ type: 'revertStatus', itemId: item.id, previous }),
     })
   }
 

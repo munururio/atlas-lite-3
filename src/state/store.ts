@@ -38,7 +38,8 @@ export type Action =
   | { type: 'removeModule'; moduleId: string }
   | { type: 'addItem'; item: StudyItem }
   | { type: 'removeItem'; itemId: string }
-  | { type: 'restore'; state: AtlasState }
+  | { type: 'revertStatus'; itemId: string; previous?: StudyRecord }
+  | { type: 'revertReview'; previous: Review }
   | { type: 'reset' }
 
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
@@ -146,8 +147,19 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
       const next = withoutItems(state, new Set([action.itemId]))
       return { ...next, customItems: next.customItems.filter((i) => i.id !== action.itemId) }
     }
-    case 'restore':
-      return action.state
+    // Desfazer: inverte só o que a ação mudou, sem apagar o que outra aba gravou nesse meio-tempo
+    case 'revertStatus':
+      return patchRecord(state, action.itemId, {
+        status: action.previous?.status ?? 'pending',
+        completedAt: action.previous?.completedAt,
+      })
+    case 'revertReview': {
+      const { id, dueAt, result, reviewedAt, solutionViewed } = action.previous
+      return {
+        ...state,
+        reviews: state.reviews.map((r) => (r.id === id ? { ...r, dueAt, result, reviewedAt, solutionViewed } : r)),
+      }
+    }
     case 'reset':
       return initialState
   }
