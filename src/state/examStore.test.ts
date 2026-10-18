@@ -77,6 +77,39 @@ describe('persistência local', () => {
     expect(mergeExams(memoryOnly.getState(), [fisica])[0].done).toBe(true)
   })
 
+  it('dados salvos com formato quebrado não derrubam Hoje nem a Agenda', () => {
+    const cases = [
+      { version: 1, created: [], imported: { x: null } },
+      { version: 1, created: [null, { id: 'local-1' }], imported: [] },
+      { version: 1, created: [], imported: { 't3-fisica': { edits: null, done: 'sim', snapshot: 3 } } },
+    ]
+    for (const value of cases) {
+      const storage = new MemoryStorage()
+      storage.setItem(EXAMS_STORAGE_KEY, JSON.stringify(value))
+      expect(() => viewsOf(storage, [fisica])).not.toThrow()
+      expect(viewsOf(storage, [fisica]).map((e) => e.id)).toEqual(['t3-fisica'])
+    }
+  })
+
+  it('aproveita o que é válido e descarta só o que está quebrado', () => {
+    const storage = new MemoryStorage()
+    storage.setItem(
+      EXAMS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        created: [
+          { id: 'local-ok', subject: 'Inglês', date: '2026-11-12', type: 'formativa', difficulty: 'leve', done: true },
+          { id: 'local-ruim', subject: 'Arte', date: '2026-13-40', type: 'outro', difficulty: 'leve', done: false },
+        ],
+        imported: { 't3-fisica': { edits: { notes: 'óptica', difficulty: 'impossível' }, done: true } },
+      }),
+    )
+    expect(viewsOf(storage, [fisica]).map((e) => [e.id, e.difficulty, e.notes, e.done])).toEqual([
+      ['t3-fisica', 'normal', 'óptica', true],
+      ['local-ok', 'leve', undefined, true],
+    ])
+  })
+
   it('abrir o app sem alterações não grava nada', () => {
     const storage = new MemoryStorage()
     createExamStore(storage, [fisica])

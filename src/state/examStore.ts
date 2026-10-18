@@ -1,7 +1,16 @@
 import { useMemo, useSyncExternalStore } from 'react'
 import calendarFile from '../data/schoolCalendar2026.json'
 import type { ExamView, SchoolExam } from '../data/exams'
-import { examReducer, initialExamState, mergeExams, parseSchoolCalendar, reconcile, type ExamAction, type ExamState } from './agenda'
+import {
+  examReducer,
+  initialExamState,
+  mergeExams,
+  parseSchoolCalendar,
+  reconcile,
+  sanitizeExamState,
+  type ExamAction,
+  type ExamState,
+} from './agenda'
 
 /**
  * Chave própria da agenda. O progresso de matemática (`atlas.state.v1`) fica
@@ -18,11 +27,7 @@ function load(storage: KeyValueStorage | undefined): ExamState {
   try {
     const raw = storage?.getItem(EXAMS_STORAGE_KEY)
     if (!raw) return initialExamState
-    const parsed = JSON.parse(raw) as Partial<ExamState>
-    if (parsed?.version !== 1 || !Array.isArray(parsed.created) || typeof parsed.imported !== 'object' || !parsed.imported) {
-      return initialExamState
-    }
-    return { version: 1, created: parsed.created, imported: parsed.imported }
+    return sanitizeExamState(JSON.parse(raw))
   } catch {
     return initialExamState
   }

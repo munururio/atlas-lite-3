@@ -80,6 +80,55 @@ function byDateThenSubject(a: ExamView, b: ExamView): number {
   return a.date.localeCompare(b.date) || a.subject.localeCompare(b.subject, 'pt-BR') || a.id.localeCompare(b.id)
 }
 
+// ── Validação ────────────────────────────────────────────────────────────
+
+const isRecord = (value: unknown): value is Record<string, unknown> =>
+  typeof value === 'object' && value !== null && !Array.isArray(value)
+
+/** Só os campos válidos de `value`; ausentes ou inválidos ficam de fora. */
+function validFields(value: Record<string, unknown>): Partial<ExamFields> {
+  const fields: Partial<ExamFields> = {}
+  if (typeof value.subject === 'string' && value.subject.trim()) fields.subject = value.subject
+  if (isDateKey(value.date)) fields.date = value.date
+  if (EXAM_TYPES.includes(value.type as ExamType)) fields.type = value.type as ExamType
+  if (EXAM_DIFFICULTIES.includes(value.difficulty as ExamDifficulty)) fields.difficulty = value.difficulty as ExamDifficulty
+  if (typeof value.notes === 'string') fields.notes = value.notes
+  return fields
+}
+
+const isComplete = (fields: Partial<ExamFields>): fields is ExamFields =>
+  !!(fields.subject && fields.date && fields.type && fields.difficulty)
+
+/**
+ * Lê o que está salvo no navegador. Dados de outra versão ou corrompidos não
+ * podem derrubar Hoje: aproveita cada registro válido e descarta só o resto.
+ */
+export function sanitizeExamState(raw: unknown): ExamState {
+  if (!isRecord(raw) || raw.version !== 1) return initialExamState
+
+  const created: CreatedExam[] = []
+  for (const entry of Array.isArray(raw.created) ? raw.created : []) {
+    if (!isRecord(entry) || typeof entry.id !== 'string') continue
+    const fields = validFields(entry)
+    if (isComplete(fields)) created.push({ id: entry.id, ...fields, done: entry.done === true })
+  }
+
+  const imported: Record<string, ImportedChange> = {}
+  for (const [id, entry] of Object.entries(isRecord(raw.imported) ? raw.imported : {})) {
+    if (!isRecord(entry)) continue
+    const change: ImportedChange = {}
+    const edits = isRecord(entry.edits) ? validFields(entry.edits) : {}
+    if (Object.keys(edits).length) change.edits = edits
+    if (typeof entry.done === 'boolean') change.done = entry.done
+    if (entry.deleted === true) change.deleted = true
+    const snapshot = isRecord(entry.snapshot) ? validFields(entry.snapshot) : {}
+    if (isComplete(snapshot)) change.snapshot = snapshot
+    imported[id] = change
+  }
+
+  return { version: 1, created, imported }
+}
+
 // ── Leitura do JSON ──────────────────────────────────────────────────────
 
 export interface ParsedCalendar {
