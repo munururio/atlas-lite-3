@@ -1,0 +1,217 @@
+import { ArrowLeft, ChevronRight } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Link, useParams } from 'react-router'
+import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
+import { Card, Eyebrow, IconButton, Page } from '../components/ui'
+import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP } from '../curriculum/knowledge'
+import { areaById, skillById } from '../curriculum/skills'
+import { cn } from '../lib/cn'
+import { useGoBack } from '../lib/nav'
+import { useCatalog } from '../state/catalog'
+import { useSkills } from '../state/skills'
+import { dispatch } from '../state/store'
+import NotFoundPage from './NotFoundPage'
+
+const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
+
+function Row({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="flex items-baseline justify-between gap-4 py-2.5">
+      <span className="shrink-0 text-[13px] text-faint">{label}</span>
+      <span className="min-w-0 text-right text-[14px] text-ink">{children}</span>
+    </div>
+  )
+}
+
+export default function SkillPage() {
+  const { skillId = '' } = useParams()
+  const goBack = useGoBack('/trilha')
+  const catalog = useCatalog()
+  const view = useSkills()
+  const skill = skillById.get(skillId)
+  if (!skill) return <NotFoundPage />
+
+  const status = view.status.get(skill.id)!
+  const materials = view.materials.get(skill.id)!
+  const statusOf = (id: string) => view.status.get(id)
+  const missing = missingPrerequisites(skill, statusOf)
+  const unlocks = (view.dependents.get(skill.id) ?? []).map((id) => skillById.get(id)!)
+  const byModule = materials.moduleIds.map((moduleId) => ({
+    module: catalog.moduleById.get(moduleId)!,
+    lessons: materials.theory.filter((i) => i.moduleId === moduleId && i.type === 'lesson').length,
+    fixacao: materials.fixacao.filter((i) => i.moduleId === moduleId).length,
+    embasamento: materials.embasamento.filter((i) => i.moduleId === moduleId).length,
+  }))
+
+  return (
+    <Page>
+      <div className="flex h-12 items-center">
+        <IconButton label="Voltar" onClick={goBack} className="-ml-3">
+          <ArrowLeft size={22} />
+        </IconButton>
+      </div>
+
+      <p className="pt-4 text-[13px] text-faint">{areaById.get(skill.area)?.name}</p>
+      <h1 className="mt-1 font-display text-[26px] font-medium leading-tight tracking-[-0.02em] text-ink">{skill.name}</h1>
+      <p className="mt-2 text-[15px] leading-relaxed text-mute">{skill.summary}</p>
+
+      <Card className="mt-6 p-5">
+        <div className="flex items-center justify-between gap-3">
+          <Eyebrow>Agora</Eyebrow>
+          <StageBadge status={status} />
+        </div>
+        <p className="mt-2 text-[17px] leading-snug text-ink">
+          {missing.length && !isAvailable(status.stage)
+            ? `Antes: ${missing.map((id) => skillById.get(id)!.name).join(', ')}`
+            : STAGE_STEP[status.stage]}
+        </p>
+        {status.reasons.length > 0 && (
+          <ul className="mt-3 space-y-1 text-[13px] leading-relaxed text-faint">
+            {status.reasons.map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+        )}
+      </Card>
+
+      <section className="mt-8" aria-labelledby="evidence-heading">
+        <Eyebrow className="px-1">
+          <span id="evidence-heading">Como o Atlas sabe</span>
+        </Eyebrow>
+        <Card className="mt-3 divide-y divide-line/70 px-5">
+          <Row label="Conhecimento declarado">
+            {status.declared ? `${DECLARED_SHORT[status.declared.level]} · ${day(status.declared.at)}` : <span className="text-faint">Não declarado</span>}
+          </Row>
+          <Row label="Aulas do curso assistidas">
+            {status.watched.total ? `${status.watched.done} de ${status.watched.total}` : <span className="text-faint">sem aula no curso</span>}
+          </Row>
+          <Row label="Prática feita">
+            {status.fixacao.total || status.embasamento.total ? (
+              `Fixação ${status.fixacao.done}/${status.fixacao.total} · Embasamento ${status.embasamento.done}/${status.embasamento.total}`
+            ) : (
+              <span className="text-faint">sem exercícios no curso</span>
+            )}
+          </Row>
+          <Row label="Domínio demonstrado">
+            <span className="text-faint">nenhum problema olímpico registrado</span>
+          </Row>
+          <div className="py-4">
+            <p id="declare-heading" className="mb-2 text-[13px] text-faint">
+              Como você se avalia hoje
+            </p>
+            <LevelPicker
+              value={status.declared?.level}
+              labelledBy="declare-heading"
+              onChange={(level) => dispatch({ type: 'declareSkills', skillIds: [skill.id], level })}
+            />
+            <div className="mt-3 flex flex-wrap gap-2">
+              <TogglePill
+                pressed={status.difficulty}
+                onClick={() => dispatch({ type: 'setSkillFlag', skillIds: [skill.id], flag: 'difficulty', value: !status.difficulty })}
+              >
+                Tenho dificuldade
+              </TogglePill>
+              <TogglePill
+                pressed={status.deepen}
+                onClick={() => dispatch({ type: 'setSkillFlag', skillIds: [skill.id], flag: 'deepen', value: !status.deepen })}
+              >
+                Quero aprofundar
+              </TogglePill>
+            </div>
+          </div>
+        </Card>
+      </section>
+
+      <section className="mt-8" aria-labelledby="goals-heading">
+        <Eyebrow className="px-1">
+          <span id="goals-heading">Objetivos</span>
+        </Eyebrow>
+        <ul className="mt-3 space-y-2 px-1">
+          {skill.objectives.map((goal) => (
+            <li key={goal} className="flex gap-3 text-[15px] leading-snug text-ink">
+              <span className="mt-2 size-1.5 shrink-0 rounded-full bg-violet" aria-hidden />
+              {goal}
+            </li>
+          ))}
+        </ul>
+        <p className="mt-4 px-1 text-[14px] leading-relaxed text-mute">
+          <span className="text-faint">Por que importa: </span>
+          {skill.olympic}
+        </p>
+      </section>
+
+      {(skill.prerequisites.length > 0 || unlocks.length > 0) && (
+        <section className="mt-8 grid grid-cols-1 gap-6 sm:grid-cols-2" aria-label="Pré-requisitos e desbloqueios">
+          {skill.prerequisites.length > 0 && (
+            <div>
+              <Eyebrow className="px-1">Antes</Eyebrow>
+              <ul className="mt-2">
+                {skill.prerequisites.map((p) => {
+                  const pre = skillById.get(p.skillId)!
+                  const ok = isAvailable(view.status.get(p.skillId)!.stage)
+                  return (
+                    <li key={p.skillId}>
+                      <Link to={`/habilidade/${pre.id}`} className="flex min-h-12 items-center gap-3 px-1 py-1.5">
+                        <span className={cn('size-2 shrink-0 rounded-full', ok ? 'bg-violet' : 'border border-line')} aria-hidden />
+                        <span className="min-w-0 flex-1">
+                          <span className="block text-[14px] text-ink">{pre.name}</span>
+                          <span className="block text-[12px] text-faint">{p.reason}</span>
+                        </span>
+                        <span className="sr-only">{ok ? 'disponível' : 'ainda não'}</span>
+                        <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
+                      </Link>
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+          {unlocks.length > 0 && (
+            <div>
+              <Eyebrow className="px-1">Libera</Eyebrow>
+              <ul className="mt-2">
+                {unlocks.map((next) => (
+                  <li key={next.id}>
+                    <Link to={`/habilidade/${next.id}`} className="flex min-h-11 items-center gap-3 px-1 py-1.5 text-[14px] text-mute hover:text-ink">
+                      <span className="min-w-0 flex-1">{next.name}</span>
+                      <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </section>
+      )}
+
+      <section className="mt-8" aria-labelledby="material-heading">
+        <Eyebrow className="px-1">
+          <span id="material-heading">Material do curso</span>
+        </Eyebrow>
+        {byModule.length > 0 ? (
+          <ul className="mt-3 overflow-hidden rounded-card border border-line/80 bg-surface shadow-card">
+            {byModule.map(({ module, lessons, fixacao, embasamento }, i) => (
+              <li key={module.id} className={cn(i > 0 && 'border-t border-line/70')}>
+                <Link to={`/trilha/${module.id}`} className="flex min-h-16 items-center gap-4 px-4 py-3 transition-colors hover:bg-white/[0.025]">
+                  <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[15px] text-ink">{module.title}</span>
+                    <span className="mt-0.5 block text-[12px] text-faint">
+                      {[lessons && `${lessons} aulas`, fixacao && `Fixação ${fixacao}`, embasamento && `Embasamento ${embasamento}`].filter(Boolean).join(' · ')}
+                    </span>
+                  </span>
+                  <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] text-faint">Sem material do curso no curso.</p>
+        )}
+        <p className="mt-3 px-1 text-[12px] leading-relaxed text-faint">
+          {skill.note ? `${skill.note} ` : ''}Vínculo com as aulas inferido pelo Atlas a partir dos títulos do curso.
+        </p>
+      </section>
+    </Page>
+  )
+}

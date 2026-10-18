@@ -10,6 +10,7 @@ import type {
   StudyStatus,
 } from '../data/types'
 import { catalogItems } from '../data/courseCatalog'
+import { knowledgeFrom, type DeclaredLevel, type KnowledgeState } from '../curriculum/knowledge'
 import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
@@ -36,6 +37,8 @@ export interface AtlasState {
   customItems: StudyItem[]
   settings: Settings
   planner?: PlannerState
+  /** ponto de partida e autoavaliação por habilidade (ver curriculum/knowledge.ts) */
+  knowledge?: KnowledgeState
 }
 
 export type Action =
@@ -58,6 +61,11 @@ export type Action =
   | { type: 'setUnavailable'; date: string; unavailable: boolean }
   | { type: 'postpone'; itemId: string; until: string }
   | { type: 'cancelPostpone'; itemId: string }
+  | { type: 'declareSkills'; skillIds: string[]; level: DeclaredLevel | null }
+  | { type: 'setSkillFlag'; skillIds: string[]; flag: 'difficulty' | 'deepen'; value: boolean }
+  | { type: 'setModuleWatched'; moduleId: string; watched: boolean }
+  | { type: 'setKeepUnPractice'; value: boolean }
+  | { type: 'completeOnboarding' }
   | { type: 'reset' }
 
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
@@ -203,6 +211,45 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
       const planner = state.planner ?? emptyPlanner
       if (!(action.itemId in planner.postponed)) return state
       return { ...state, planner: { ...planner, postponed: withoutKey(planner.postponed, action.itemId) } }
+    }
+    case 'declareSkills': {
+      const knowledge = knowledgeFrom(state.knowledge)
+      const declared = { ...knowledge.declared }
+      const at = now()
+      for (const id of action.skillIds) {
+        if (action.level === null) delete declared[id]
+        // repetir a mesma resposta não apaga a evidência que veio depois dela
+        else if (declared[id]?.level !== action.level) declared[id] = { level: action.level, at }
+      }
+      return { ...state, knowledge: { ...knowledge, declared } }
+    }
+    case 'setSkillFlag': {
+      const knowledge = knowledgeFrom(state.knowledge)
+      const flags = { ...knowledge.flags }
+      for (const id of action.skillIds) {
+        const next = { ...flags[id], [action.flag]: action.value || undefined }
+        if (!next.difficulty) delete next.difficulty
+        if (!next.deepen) delete next.deepen
+        if (Object.keys(next).length) flags[id] = next
+        else delete flags[id]
+      }
+      return { ...state, knowledge: { ...knowledge, flags } }
+    }
+    case 'setModuleWatched': {
+      const knowledge = knowledgeFrom(state.knowledge)
+      if (!!knowledge.watchedModules[action.moduleId] === action.watched) return state
+      const watchedModules = action.watched
+        ? { ...knowledge.watchedModules, [action.moduleId]: now() }
+        : withoutKey(knowledge.watchedModules, action.moduleId)
+      return { ...state, knowledge: { ...knowledge, watchedModules } }
+    }
+    case 'setKeepUnPractice': {
+      const knowledge = knowledgeFrom(state.knowledge)
+      return knowledge.keepUnPractice === action.value ? state : { ...state, knowledge: { ...knowledge, keepUnPractice: action.value } }
+    }
+    case 'completeOnboarding': {
+      const knowledge = knowledgeFrom(state.knowledge)
+      return { ...state, knowledge: { ...knowledge, onboardedAt: now() } }
     }
     case 'reset':
       return initialState

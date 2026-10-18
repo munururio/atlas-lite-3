@@ -122,6 +122,24 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Uma prova criada à mão que depois aparece no JSON com a mesma data, matéria e tipo vira uma só, levando "realizada", dificuldade e observação.
 - O progresso de matemática (`atlas.state.v1`) não é tocado pela agenda.
 
+## Habilidades e ponto de partida (v0.6)
+
+`src/curriculum/` tem o currículo do Atlas: 44 habilidades em 6 áreas. Cada uma tem objetivos, por que importa para problemas olímpicos, pré-requisitos com o motivo e peso olímpico (1 = complementar/escolar). O vínculo com as aulas do curso usa os títulos exatos do curso. Os testes garantem que:
+- todo pré-requisito existe e não há ciclo;
+- todo título de aula citado existe;
+- nenhuma aula do curso fica sem habilidade.
+
+**Ponto de partida** (aba Trilha → Habilidades, ou o atalho em Hoje):
+- uma resposta por área ("Não estudei", "Sei a teoria", "Sei usar", "Domino") e refinamento opcional por habilidade;
+- "tenho dificuldade" e "quero aprofundar" por área ou habilidade;
+- módulos do curso já feitos, marcados de uma vez;
+- a preferência de continuar com os exercícios do curso mesmo sabendo a teoria.
+
+**Estágio** de cada habilidade: Aprender → Fixação (nível 1) → Embasamento (nível 2) → Desafios (nível 3) → Dominada.
+- Ele parte da sua declaração e só sobe com evidência posterior a ela: aulas assistidas, Fixação ou Embasamento concluídos.
+- Sem declaração nem evidência, a habilidade fica "Não avaliada": o Atlas não supõe.
+- A tela de cada habilidade mostra separados o conhecimento declarado, as aulas assistidas, a prática feita e o domínio demonstrado.
+
 ## Direção pedagógica
 
 O Atlas é um treinador de matemática olímpica, e o curso é uma fonte de aulas e exercícios. A arquitetura que organiza o estudo por habilidades, e não pela ordem do curso, está em arquitetura pedagógica. Lá também estão a análise dos PRs, o plano de entregas e os cenários de aceitação.
@@ -142,7 +160,8 @@ scripts/       extração do material do curso
 src/
   data/        tipos, catálogo do curso (catalogo.json + courseCatalog.ts) e calendário escolar (JSON)
   state/       stores (useSyncExternalStore + localStorage), seletores, migrações e lógica da agenda (+ testes)
+  curriculum/  habilidades do Atlas, material do curso por habilidade e estágio de cada uma (+ testes)
   planner/     motor de planejamento semanal, puro (+ testes)
   components/  shell de navegação, anel, folhas, toasts, primitivas
-  pages/       Hoje, Semana, Trilha, Módulo, Sessão, Revisão, Agenda
+  pages/       Hoje, Semana, Trilha, Habilidade, Ponto de partida, Módulo, Sessão, Revisão, Agenda
 ```

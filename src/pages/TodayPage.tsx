@@ -16,6 +16,7 @@ import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
 import { usePlans, type Plans } from '../planner/plans'
 import { progressOf, splitReviews, statusOf, upcomingItems, useCatalog } from '../state/catalog'
 import { useExams } from '../state/examStore'
+import { useSkills } from '../state/skills'
 import { useAtlasState } from '../state/store'
 
 const EXAMS_ON_TODAY = 2
@@ -96,6 +97,19 @@ function Reviews() {
           <span className="text-[14px] text-faint">Nenhuma revisão marcada.</span>
         )}
       </Link>
+    </Section>
+  )
+}
+
+/** Enquanto o Atlas não sabe o que você conhece, ele pergunta (sem supor). */
+function StartingPoint() {
+  const { knowledge } = useSkills()
+  if (knowledge.onboardedAt) return null
+  return (
+    <Section id="start-heading" title="Ponto de partida" link={{ to: '/ponto-de-partida', label: 'Definir' }}>
+      <p className="px-1 py-1.5 text-[14px] leading-relaxed text-mute">
+        O Atlas ainda não sabe o que você já conhece. Responda por área para ele organizar o seu caminho.
+      </p>
     </Section>
   )
 }
@@ -345,6 +359,7 @@ export default function TodayPage() {
           </div>
 
           <aside className="mt-8 space-y-7 lg:mt-[92px]">
+            <StartingPoint />
             <UpcomingExams />
             <Reviews />
             {module && items.length > 0 && <ModuleProgress module={module} items={items} activeId={next?.item.id} />}

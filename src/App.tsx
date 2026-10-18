@@ -11,6 +11,8 @@ const SessionPage = lazy(() => import('./pages/SessionPage'))
 const ReviewPage = lazy(() => import('./pages/ReviewPage'))
 const AgendaPage = lazy(() => import('./pages/AgendaPage'))
 const WeekPage = lazy(() => import('./pages/WeekPage'))
+const SkillPage = lazy(() => import('./pages/SkillPage'))
+const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 
 
 // Hash router: funciona em hospedagem estática sem configuração de servidor
@@ -25,6 +27,8 @@ const router = createHashRouter([
       { path: 'revisao', element: <ReviewPage /> },
       { path: 'agenda', element: <AgendaPage /> },
       { path: 'semana', element: <WeekPage /> },
+      { path: 'habilidade/:skillId', element: <SkillPage /> },
+      { path: 'ponto-de-partida', element: <OnboardingPage /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },
