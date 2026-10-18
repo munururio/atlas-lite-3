@@ -62,3 +62,22 @@ export function formatMonth(year: number, month: number): string {
 export function formatShortMonth(key: string): string {
   return shortMonthFormat.format(dateFromKey(key)).replace('.', '')
 }
+
+/** Soma dias a uma chave AAAA-MM-DD (em UTC, sem efeito de horário de verão). */
+export function addDaysToKey(key: string, days: number): string {
+  const [y, m, d] = parts(key)
+  const date = new Date(Date.UTC(y, m - 1, d + days))
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${date.getUTCFullYear()}-${pad(date.getUTCMonth() + 1)}-${pad(date.getUTCDate())}`
+}
+
+/** Dia da semana da chave (0 = domingo … 6 = sábado). */
+export function weekdayOfKey(key: string): number {
+  const [y, m, d] = parts(key)
+  return new Date(Date.UTC(y, m - 1, d)).getUTCDay()
+}
+
+/** Segunda-feira da semana da chave (semanas de segunda a domingo). */
+export function weekStartOf(key: string): string {
+  return addDaysToKey(key, -((weekdayOfKey(key) + 6) % 7))
+}
