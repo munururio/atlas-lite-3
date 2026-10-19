@@ -149,22 +149,23 @@ export function planSchool(args: {
       )
       const wanted = eve.map((e) => prefs.eveMinutesByDifficulty[e.difficulty])
       const total = sum(wanted)
-      const minutes = fitEve(wanted, prefs.dailyMinutes)
-      if (total > prefs.dailyMinutes) {
+      // preparação de outra prova já feita hoje fica como feita e ocupa o seu tempo no dia
+      const doneOther = doneToday.map((id) => byId.get(id)).filter((e): e is PlannerExam => !!e && !examsTomorrow.includes(e))
+      const usedToday = doneOther.length * prefs.schoolDailyMinutes
+      const available = Math.max(0, prefs.dailyMinutes - usedToday)
+      const minutes = fitEve(wanted, available)
+      if (total > available) {
         const left = eve.slice(minutes.length).map((e) => e.subject)
+        const what = eve.length === 1 ? `Véspera de ${eve[0].subject}` : `Véspera de ${eve.length} provas`
         limitations.push({
           code: 'school-tight',
-          message: `Véspera de ${eve.length} provas (${fmtDay(tomorrow)}): ${total} min de preparação pedidos, ${prefs.dailyMinutes} min disponíveis. ${
-            left.length ? `Sem tempo para ${listPt(left)} nesse dia.` : 'Cada matéria ficou com menos tempo.'
-          }`,
+          message: `${what} (${fmtDay(tomorrow)}): ${total} min de preparação pedidos, ${available} min disponíveis${
+            usedToday ? ` (${usedToday} min do dia já foram para outra matéria)` : ''
+          }. ${left.length ? `Sem tempo para ${listPt(left)} nesse dia.` : 'Cada matéria ficou com menos tempo.'}`,
         })
       }
       minutes.forEach((m, i) => place(block(eve[i], day, 'eve', m, doneToday.includes(eve[i].id))))
-      // preparação de outra prova já feita hoje continua aparecendo como feita
-      for (const examId of doneToday) {
-        const exam = byId.get(examId)
-        if (exam && !examsTomorrow.includes(exam)) place(block(exam, day, 'daily', prefs.schoolDailyMinutes, true))
-      }
+      for (const exam of doneOther) place(block(exam, day, 'daily', prefs.schoolDailyMinutes, true))
       continue
     }
 
