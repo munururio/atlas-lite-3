@@ -182,10 +182,16 @@ export function RoadmapView() {
         Caminho calculado pelo Atlas com o que você sabe, os pré-requisitos e as suas prioridades. Muda conforme você avança.
         Semanas estimadas pelos tempos nominais do material do curso, sem as datas do curso.
       </p>
-      <Link to="/trilha?ver=habilidades" className="mx-auto mt-2 flex h-10 w-fit items-center gap-1 text-[13px] text-mute hover:text-ink">
-        Todas as habilidades
-        <ChevronRight size={15} aria-hidden />
-      </Link>
+      <div className="mt-2 flex justify-center gap-4">
+        <Link to="/trilha?ver=habilidades" className="flex h-10 items-center gap-1 text-[13px] text-mute hover:text-ink">
+          Todas as habilidades
+          <ChevronRight size={15} aria-hidden />
+        </Link>
+        <Link to="/desafios" className="flex h-10 items-center gap-1 text-[13px] text-mute hover:text-ink">
+          Banco olímpico
+          <ChevronRight size={15} aria-hidden />
+        </Link>
+      </div>
     </div>
   )
 }

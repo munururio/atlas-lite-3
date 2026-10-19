@@ -1,14 +1,17 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { AttemptButtons, DifficultyDots, ProblemLink, skillNames } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
 import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
+import { challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges } from '../curriculum/olympic'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
 import { useCatalog } from '../state/catalog'
+import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
@@ -35,6 +38,7 @@ export default function SkillPage() {
   const catalog = useCatalog()
   const state = useAtlasState()
   const view = useSkills()
+  const olympicView = useOlympic()
   const skill = skillById.get(skillId)
   if (!skill) return <NotFoundPage />
 
@@ -66,6 +70,10 @@ export default function SkillPage() {
     : knowsTheory
       ? [...pendingPractice(materials.embasamento), ...pendingPractice(materials.fixacao)]
       : [...pendingPractice(materials.fixacao), ...pendingPractice(materials.embasamento)]
+
+  const challenges = challengesFor(skill.id, olympicView.problems, olympicView.attempts, (id) => view.status.get(id)?.stage)
+  const next = readyForChallenges(status.stage) ? nextChallenge(challenges) : undefined
+  const gap = challengeGap(challenges)
 
   const byModule = materials.moduleIds.map((moduleId) => ({
     module: catalog.moduleById.get(moduleId)!,
@@ -146,6 +154,48 @@ export default function SkillPage() {
         </p>
       )}
 
+      <section className="mt-8" aria-labelledby="challenge-heading">
+        <div className="flex items-center justify-between gap-3 px-1">
+          <Eyebrow>
+            <span id="challenge-heading">Desafios olímpicos · nível 3</span>
+          </Eyebrow>
+          <Link to="/desafios" className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-[13px] text-mute hover:text-ink">
+            Banco
+            <ChevronRight size={15} aria-hidden />
+          </Link>
+        </div>
+        {next ? (
+          <Card className="mt-3 p-4">
+            <p className="text-[15px] font-medium text-ink">{problemLabel(next.problem)}</p>
+            <div className="mt-1.5">
+              <DifficultyDots value={next.problem.difficulty} />
+            </div>
+            {next.attempts.length > 0 && <p className="mt-1 text-[12px] text-faint">{next.attempts.length} tentativa(s) antes</p>}
+            <div className="mt-3">
+              <ProblemLink problem={next.problem} />
+            </div>
+            <div className="mt-3">
+              <AttemptButtons problem={next.problem} />
+            </div>
+          </Card>
+        ) : (
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
+            {!readyForChallenges(status.stage)
+              ? `Os desafios entram no nível 3: depois do Embasamento indo bem${challenges.length ? ` (${challenges.length} cadastrados para esta habilidade)` : ''}.`
+              : gap === 'blocked'
+                ? `Há ${challenges.length} desafio(s), mas eles pedem também: ${skillNames([...new Set(challenges.flatMap((c) => c.missing))].filter((id) => id !== skill.id))}.`
+                : gap === 'all-solved'
+                  ? 'Você resolveu sozinho todos os desafios cadastrados desta habilidade.'
+                  : 'Nenhum desafio cadastrado para esta habilidade. O Atlas não inventa problemas: cadastre um com fonte e link.'}
+            {readyForChallenges(status.stage) && gap !== undefined && (
+              <Link to={`/desafios?nova=1&habilidade=${skill.id}`} className="mt-2 block text-[13px] text-mute underline underline-offset-2 hover:text-ink">
+                Cadastrar um desafio
+              </Link>
+            )}
+          </p>
+        )}
+      </section>
+
       <section className="mt-8" aria-labelledby="evidence-heading">
         <Eyebrow className="px-1">
           <span id="evidence-heading">Como o Atlas sabe</span>
@@ -168,7 +218,17 @@ export default function SkillPage() {
             )}
           </Row>
           <Row label="Domínio demonstrado">
-            <span className="text-faint">nenhum problema olímpico registrado</span>
+            {status.challenges.sozinho + status.challenges.comDica + status.challenges.naoResolvi ? (
+              [
+                status.challenges.sozinho && `${status.challenges.sozinho} sozinho`,
+                status.challenges.comDica && `${status.challenges.comDica} com dica`,
+                status.challenges.naoResolvi && `${status.challenges.naoResolvi} sem resolver`,
+              ]
+                .filter(Boolean)
+                .join(' · ')
+            ) : (
+              <span className="text-faint">nenhum problema olímpico registrado</span>
+            )}
           </Row>
           <div className="py-4">
             <p id="declare-heading" className="mb-2 text-[13px] text-faint">

@@ -140,6 +140,29 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Sem declaração nem evidência, a habilidade fica "Não avaliada": o Atlas não supõe.
 - A tela de cada habilidade mostra separados o conhecimento declarado, as aulas assistidas, a prática feita e o domínio demonstrado.
 
+## Banco olímpico (v0.8)
+
+Desafios de olimpíada (nível 3), independentes do curso (`src/curriculum/olympic.ts`, aba Trilha → Banco olímpico, ou a página de cada habilidade).
+
+**Cada problema é uma referência:** prova, ano, nível, fase, questão e o link https da prova oficial. O enunciado não é copiado. Cada problema tem também:
+- as habilidades que treina e as que exige além delas (os pré-requisitos reais);
+- a dificuldade de 1 a 5 dentro do nível olímpico, que dá a progressão;
+- técnicas, quando conhecidas.
+
+**Duas origens:**
+- **seleção do Atlas** (`src/data/olympicBank.json`): só entra problema com o link conferido (`verifiedAt`). Item inválido é recusado com o motivo. **Por enquanto está vazia:** este ambiente não acessa site oficial, e nenhum problema ou link foi inventado;
+- **os seus:** você cadastra fonte, link e habilidades; a validação é a mesma.
+
+**Recomendação:**
+- um desafio só aparece quando todas as habilidades que ele usa estão em Desafios ou Dominada;
+- o mais fácil não resolvido vem primeiro, e o que você resolveu sozinho sai da frente;
+- sem desafio adequado, a habilidade diz por quê: nenhum cadastrado, pré-requisito faltando ou todos resolvidos (Cenário F). Ela não completa com aulas.
+
+**Tentativas:** "Resolvi sozinho", "com dica" ou "Não resolvi" ficam no histórico e viram domínio demonstrado:
+- 2 resolvidos sozinho → Dominada;
+- 2 seguidos sem resolver, já nos desafios → volta a consolidar com o Embasamento;
+- "com dica" não muda o estágio.
+
 ## Classificação pedagógica (v0.8)
 
 Cada atividade tem campos separados (`src/curriculum/activities.ts`):
