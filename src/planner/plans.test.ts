@@ -50,6 +50,20 @@ describe('plano a partir do estado do app', () => {
     expect(p.upcoming?.date).toBe('2026-10-22')
   })
 
+  it('concluir a aula não tira a Fixação do mesmo trecho da sessão de hoje', () => {
+    const before = plans(initialState).todaySession!.tasks
+    const lesson = before.find((t) => t.step === 'aprender' && t.kind === 'aula')!
+    const follow = before.filter((t) => t.skillId === lesson.skillId && t.kind === 'fixacao').map((t) => t.itemId)
+    expect(follow.length).toBeGreaterThan(0)
+    // a aula do trecho (e o que mais for teoria dele) concluída agora de manhã
+    const theory = before.filter((t) => t.skillId === lesson.skillId && t.kind !== 'fixacao').map((t) => t.itemId)
+    const at = `${WED}T09:00:00`
+    const state = { ...initialState, records: Object.fromEntries(theory.map((id) => [id, { itemId: id, status: 'done' as const, completedAt: at, updatedAt: at }])) }
+    const after = plans(state).todaySession!.tasks
+    expect(after.filter((t) => theory.includes(t.itemId)).every((t) => t.done)).toBe(true)
+    expect(after.filter((t) => !t.done).map((t) => t.itemId)).toEqual(expect.arrayContaining(follow))
+  })
+
   it('concluir uma tarefa: ela fica feita na sessão de hoje e nenhuma nova entra', () => {
     const before = pendingIds(initialState)
     const moduleId = catalog.itemById.get(before[0])!.moduleId
