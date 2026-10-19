@@ -140,6 +140,21 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Sem declaração nem evidência, a habilidade fica "Não avaliada": o Atlas não supõe.
 - A tela de cada habilidade mostra separados o conhecimento declarado, as aulas assistidas, a prática feita e o domínio demonstrado.
 
+## Caminho (roadmap, v0.7)
+
+`src/curriculum/roadmap.ts` monta o caminho de habilidades, puro e determinístico. A aba Trilha → **Caminho** mostra:
+- **Agora**: até 3 habilidades, cada uma com o passo, o porquê e os objetivos, e o que ela libera;
+- **No próximo mês** e **Depois**: as etapas seguintes, com semanas estimadas;
+- **Prontas para desafios**.
+
+Como o caminho é montado:
+- **Caminho olímpico:** habilidades de peso 2 e 3, mais as complementares em que você marcou "quero aprofundar".
+- **Quando uma habilidade entra:** quando os pré-requisitos dela já são conhecidos, de verdade ou nas etapas anteriores.
+- **Ordem, com o motivo visível:** o que você já começou, dificuldade marcada, vontade de aprofundar, prioridade em combinatória, quantas habilidades ela libera, relevância olímpica e quão perto está dos desafios.
+- **Variedade:** no máximo 2 habilidades da mesma área por etapa, quando há alternativa.
+- **Semanas:** estimadas pelos tempos nominais do material do curso, a partir do estágio atual. Nunca são as datas antigas do curso.
+- O caminho é recalculado a cada declaração ou evidência nova.
+
 ## Direção pedagógica
 
 O Atlas é um treinador de matemática olímpica, e o curso é uma fonte de aulas e exercícios. A arquitetura que organiza o estudo por habilidades, e não pela ordem do curso, está em arquitetura pedagógica. Lá também estão a análise dos PRs, o plano de entregas e os cenários de aceitação.

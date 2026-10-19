@@ -50,35 +50,43 @@ function Group({ id, title, skills, priority }: { id: string; title: string; ski
   )
 }
 
+/** Convite para o ponto de partida; depois dele, só um atalho para revisar. */
+export function StartingPoint({ onboarded }: { onboarded: boolean }) {
+  if (onboarded) {
+    return (
+      <Link to="/ponto-de-partida" className="mt-4 inline-flex h-10 items-center gap-1 px-1 text-[13px] text-mute hover:text-ink">
+        Ponto de partida
+        <ChevronRight size={15} aria-hidden />
+      </Link>
+    )
+  }
+  return (
+    <Card className="mt-6 p-5">
+      <div className="flex items-start gap-3">
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet/15 text-violet-soft" aria-hidden>
+          <Compass size={20} />
+        </span>
+        <div>
+          <p className="text-[16px] font-medium text-ink">Defina seu ponto de partida</p>
+          <p className="mt-1 text-[14px] leading-relaxed text-mute">
+            O Atlas ainda não sabe o que você conhece. Leva poucos minutos, por área, sem classificar aula por aula.
+          </p>
+        </div>
+      </div>
+      <ButtonLink to="/ponto-de-partida" variant="primary" size="lg" className="mt-5 w-full">
+        Começar
+      </ButtonLink>
+    </Card>
+  )
+}
+
 /** Habilidades por área, com o estágio de cada uma. As complementares (escolares) ficam no fim. */
 export function SkillsOverview() {
   const { skills, knowledge } = useSkills()
   const complementary = skills.filter((s) => s.weight === 1)
   return (
     <div>
-      {!knowledge.onboardedAt ? (
-        <Card className="mt-6 p-5">
-          <div className="flex items-start gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-violet/15 text-violet-soft" aria-hidden>
-              <Compass size={20} />
-            </span>
-            <div>
-              <p className="text-[16px] font-medium text-ink">Defina seu ponto de partida</p>
-              <p className="mt-1 text-[14px] leading-relaxed text-mute">
-                O Atlas ainda não sabe o que você conhece. Leva poucos minutos, por área, sem classificar aula por aula.
-              </p>
-            </div>
-          </div>
-          <ButtonLink to="/ponto-de-partida" variant="primary" size="lg" className="mt-5 w-full">
-            Começar
-          </ButtonLink>
-        </Card>
-      ) : (
-        <Link to="/ponto-de-partida" className="mt-4 inline-flex h-10 items-center gap-1 px-1 text-[13px] text-mute hover:text-ink">
-          Ponto de partida
-          <ChevronRight size={15} aria-hidden />
-        </Link>
-      )}
+      <StartingPoint onboarded={!!knowledge.onboardedAt} />
 
       <div className={cn('grid grid-cols-1 items-start gap-x-6 gap-y-8 lg:grid-cols-2', knowledge.onboardedAt ? 'mt-4' : 'mt-8')}>
         {AREAS.map((area) => (
