@@ -19,7 +19,8 @@ const exam = (subject: string, date: string, difficulty: ExamView['difficulty'] 
   source: 'created',
   orphan: false,
 })
-const plansOn = (today: string, exams: ExamView[] = []) => buildPlans({ today, catalog, state: initialState, exams })
+const plansOn = (today: string, exams: ExamView[] = [], extra: Partial<Parameters<typeof buildPlans>[0]> = {}) =>
+  buildPlans({ today, catalog, state: initialState, exams, ...extra })
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -68,6 +69,20 @@ describe('a situação sai do plano', () => {
   it('Cenário A: três provas amanhã → véspera com as três matérias', () => {
     const p = plansOn('2026-10-21', [exam('Biologia', '2026-10-22'), exam('História', '2026-10-22'), exam('Física', '2026-10-22')])
     expect(situationFrom(p)).toEqual({ kind: 'eve', subjects: ['Biologia', 'Física', 'História'], prepDone: false })
+  })
+
+  it('véspera: "preparação feita" só quando todas as provas de amanhã tiveram a sua', () => {
+    const exams = [exam('Biologia', '2026-10-22', 'dificil'), exam('História', '2026-10-22'), exam('Física', '2026-10-22'), exam('Arte', '2026-10-22')]
+    const done = (ids: string[]) => ids.map((id) => ({ date: '2026-10-21', examId: id }))
+    // 40 min no dia: só cabem duas preparações; as outras duas ficam sem tempo
+    const tight = { preferences: { dailyMinutes: 40 } }
+    const blocks = plansOn('2026-10-21', exams, tight).current.schoolBlocks.filter((b) => b.date === '2026-10-21')
+    expect(blocks).toHaveLength(2)
+    const someDone = plansOn('2026-10-21', exams, { ...tight, schoolDone: done(blocks.map((b) => b.examId)) })
+    expect(situationFrom(someDone)).toMatchObject({ kind: 'eve', prepDone: false })
+    // com tempo para todas e todas feitas: aí sim
+    const allDone = plansOn('2026-10-21', exams, { schoolDone: done(exams.map((e) => e.id)) })
+    expect(situationFrom(allDone)).toMatchObject({ kind: 'eve', prepDone: true })
   })
 
   it('dia de prova, dia de sessão, só escola e dia livre', () => {
