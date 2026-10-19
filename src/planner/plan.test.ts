@@ -344,6 +344,16 @@ describe('escola em primeiro lugar: bloqueio, não preferência', () => {
     expect(early.blockedDays.map((d) => d.date)).toEqual([THU])
   })
 
+  it('véspera: preparação de outra matéria já feita hoje conta no tempo do dia', () => {
+    const c = exam('C', SAT, 'normal')
+    // hoje você estudou C (30 min); as preparações da véspera dividem o que sobra dos 90 min
+    const p = plan({ exams: [exam('A', TUE, 'dificil'), exam('B', TUE, 'normal'), c], schoolDone: [prep(MON, c.id)], preferences: { dailyMinutes: 90 } })
+    const mon = p.schoolBlocks.filter((b) => b.date === MON)
+    expect(mon.find((b) => b.subject === 'C')).toMatchObject({ kind: 'daily', done: true, minutes: 30 })
+    expect(mon.reduce((sum, b) => sum + b.minutes, 0)).toBeLessThanOrEqual(90)
+    expect(p.limitations.find((l) => l.code === 'school-tight')?.message).toMatch(/60 min disponíveis/)
+  })
+
   it('véspera com muitas provas e pouco tempo: a soma nunca passa do dia; o que não cabe é dito', () => {
     const exams = [exam('A', TUE, 'dificil'), exam('B', TUE, 'leve'), exam('C', TUE, 'leve'), exam('D', TUE, 'leve')]
     const p = plan({ exams, preferences: { dailyMinutes: 60 } })
