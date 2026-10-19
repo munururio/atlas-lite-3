@@ -153,7 +153,8 @@ export interface PlannerInput {
   /** módulos criados por você, sem habilidade ligada, com atividades pendentes (não entram no plano) */
   unmapped?: UnmappedModule[]
   progress: Record<string, PlannerProgress>
-  reviews: Array<{ itemId: string; dueOn: string }>
+  /** revisões marcadas; `reviewedOn` = dia em que foi respondida pela última vez */
+  reviews: Array<{ itemId: string; dueOn: string; reviewedOn?: string }>
   exams: PlannerExam[]
   /** dias que você marcou como indisponíveis */
   unavailable: string[]

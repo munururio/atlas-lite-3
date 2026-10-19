@@ -56,7 +56,11 @@ export function plannerInputFrom(args: {
     gaps,
     unmapped: unmappedModules(catalog, view, state.records),
     progress,
-    reviews: state.reviews.map((review) => ({ itemId: review.itemId, dueOn: day(review.dueAt)! })),
+    reviews: state.reviews.map((review) => ({
+      itemId: review.itemId,
+      dueOn: day(review.dueAt)!,
+      ...(review.reviewedAt && { reviewedOn: day(review.reviewedAt) }),
+    })),
     exams: args.exams.map((exam) => ({ id: exam.id, subject: exam.subject, date: exam.date, difficulty: exam.difficulty, done: exam.done })),
     unavailable: args.unavailable ?? [],
     postponed: args.postponed ?? {},
