@@ -35,6 +35,8 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
   - terminar a sessão não traz tarefa nova.
 
   Os blocos escolares do dia aparecem à parte ("Escola hoje"). Sem sessão possível, o card diz o motivo e oferece "Ajustar a semana". Ao lado: provas, revisões e o anel 3D do módulo.
+
+  **A frase do topo (v0.11)** muda com a situação do dia: véspera de prova (cada matéria tem a sua reclamação de estimação: "Véspera de Português. Crase, por que você existe?"), várias provas amanhã, dia de prova, sessão de matemática, sessão feita, dia só de escola ou dia livre. Ela fica a mesma enquanto o app está aberto e troca na próxima visita. As frases ficam em `src/planner/greeting.ts`, e matéria sem frase própria usa uma genérica com o nome dela.
 - **Semana** (alternância "Hoje | Semana"): os 7 dias com a sessão de matemática (obrigatória ou opcional), os blocos "Estudar <matéria>", as provas, o que já foi feito e um interruptor **Livre/Indisponível** por dia, que refaz o plano. Inclui uma prévia da semana seguinte, que supõe feito o que está planejado nesta.
 - **Agenda** (v0.2, aberta a partir de Hoje): calendário mensal com pontos nos dias de prova, lista do dia selecionado e lista cronológica das próximas provas. Permite criar, editar, excluir (com "Desfazer") e marcar como realizada. Cada prova tem matéria, data, tipo (trimestral, semestral, simulado, formativa ou outro), dificuldade estimada (leve, normal ou difícil) e observação opcional. Várias provas no mesmo dia ficam separadas.
 - **Trilha**: módulos agrupados por área, com busca por código, título ou nome de aula, sem diferenciar acentos. A conclusão só aparece quando há registro real. O botão `+` cria um módulo complementar.
