@@ -154,7 +154,7 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Sem declaração nem evidência, a habilidade fica "Não avaliada": o Atlas não supõe.
 - A tela de cada habilidade mostra separados o conhecimento declarado, as aulas assistidas, a prática feita e o domínio demonstrado.
 
-## Banco olímpico (v0.8)
+## Banco olímpico (v0.8 → v0.10)
 
 Desafios de olimpíada (nível 3), independentes do curso (`src/curriculum/olympic.ts`, aba Trilha → Banco olímpico, ou a página de cada habilidade).
 
@@ -164,7 +164,7 @@ Desafios de olimpíada (nível 3), independentes do curso (`src/curriculum/olymp
 - técnicas, quando conhecidas.
 
 **Duas origens:**
-- **seleção do Atlas** (`src/data/olympicBank.json`): só entra problema com o link conferido (`verifiedAt`). Item inválido é recusado com o motivo. **Por enquanto está vazia:** este ambiente não acessa site oficial, e nenhum problema ou link foi inventado;
+- **seleção do Atlas** (`src/data/olympicBank.json`): só entra problema com o link conferido (`verifiedAt`). Item inválido é recusado com o motivo. **Desde a v0.10: 45 questões de olimpíadas** (2019, 2022 e 2023; Nível 3, e alguns do Nível 2 como porta de entrada). Os links são os que o site oficial publica em [site oficial](https://example.org/prova), conferidos em 18/10/2026, e cada questão foi classificada pela solução oficial. O arquivo guarda só a referência e os links; na tela, a seleção vem agrupada por habilidade, com a combinatória primeiro;
 - **os seus:** você cadastra fonte, link e habilidades; a validação é a mesma.
 
 **Recomendação:**
@@ -173,9 +173,10 @@ Desafios de olimpíada (nível 3), independentes do curso (`src/curriculum/olymp
 - sem desafio adequado, a habilidade diz por quê: nenhum cadastrado, pré-requisito faltando ou todos resolvidos (Cenário F). Ela não completa com aulas.
 
 **Tentativas:** "Resolvi sozinho", "com dica" ou "Não resolvi" ficam no histórico e viram domínio demonstrado:
-- 2 resolvidos sozinho → Dominada;
+- 2 problemas **diferentes** resolvidos sozinho → Dominada;
 - 2 seguidos sem resolver, já nos desafios → volta a consolidar com o Embasamento;
-- "com dica" não muda o estágio.
+- "com dica" não muda o estágio;
+- depois de uma tentativa, aparece o link da **solução oficial**, para conferir (antes, não).
 
 ## Classificação pedagógica (v0.8)
 

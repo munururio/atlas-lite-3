@@ -52,8 +52,32 @@ describe('validação: nada entra sem fonte, link https e habilidade', () => {
     expect(validateProblem({ ...raw, verifiedAt: '2026-10-21' }, 'atlas', known)).toMatchObject({ origin: 'atlas' })
   })
 
-  it('o arquivo do banco é válido e, por enquanto, vazio (nenhum problema inventado)', () => {
-    expect(parseOlympicBank(bankFile, known)).toEqual({ problems: [], issues: [] })
+  it('o arquivo do banco: só referências oficiais da Olimpíada Exemplo, conferidas, sem enunciado e sem item recusado', () => {
+    const { problems, issues } = parseOlympicBank(bankFile, known)
+    expect(issues).toEqual([])
+    expect(problems.length).toBe(bankFile.problems.length)
+    const drive = /^https:\/\/example\.org\/file\/d\/[\w-]+\/view$/
+    for (const p of problems) {
+      expect(p, p.id).toMatchObject({ origin: 'atlas', verifiedAt: '2026-10-18', source: { competition: 'Olimpíada Exemplo' } })
+      expect(p.source.level).toMatch(/^Nível [23]$/)
+      expect(p.source.phase).toMatch(/^[12]ª fase$/)
+      expect(p.url, p.id).toMatch(drive)
+      expect(p.solutionUrl, p.id).toMatch(drive)
+      expect(p.id).toBe(`exemplo-${p.source.year}-n${p.source.level!.slice(-1)}-f${p.source.phase![0]}-q${p.source.number.padStart(2, '0')}`)
+    }
+    // só os campos do formato: nenhum enunciado ou solução copiados para o arquivo
+    const fields = new Set(['id', 'source', 'url', 'solutionUrl', 'skills', 'requires', 'difficulty', 'techniques', 'verifiedAt'])
+    for (const raw of bankFile.problems) expect(Object.keys(raw).filter((k) => !fields.has(k))).toEqual([])
+    // a mesma questão não entra duas vezes
+    expect(new Set(problems.map((p) => `${p.url}#${p.source.number}`)).size).toBe(problems.length)
+    // prioridade (combinatória e lógica): cada habilidade tem desafio, e as principais têm progressão
+    const of = (id: string) => problems.filter((p) => p.skills.includes(id))
+    for (const id of ['cnt.pfc', 'cnt.permutacoes', 'cnt.combinacoes', 'cnt.inclusao-exclusao', 'cnt.casa-pombos', 'cnt.probabilidade', 'cnt.prob-condicional', 'log.raciocinio']) {
+      expect(of(id).length, id).toBeGreaterThan(0)
+    }
+    for (const id of ['cnt.pfc', 'cnt.combinacoes', 'cnt.probabilidade', 'log.raciocinio']) {
+      expect(new Set(of(id).map((p) => p.difficulty)).size, id).toBeGreaterThanOrEqual(3)
+    }
     const dup = { ...raw, verifiedAt: '2026-10-21' }
     expect(parseOlympicBank({ problems: [dup, dup] }, known).issues).toEqual(['p1: id repetido'])
   })
@@ -151,7 +175,7 @@ describe('tentativas viram domínio demonstrado', () => {
         ],
       },
     })
-    expect(view.problems.map((p) => p.id)).toEqual(['ok'])
+    expect(view.problems.filter((p) => p.origin === 'pessoal').map((p) => p.id)).toEqual(['ok'])
     expect(view.attempts.map((a) => a.id)).toEqual(['1'])
   })
 })

@@ -1,12 +1,12 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { AttemptButtons, DifficultyDots, ProblemLink, skillNames } from '../components/OlympicItems'
+import { AttemptButtons, DifficultyDots, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
 import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
-import { challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges } from '../curriculum/olympic'
+import { ATTEMPT_LABEL, challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges } from '../curriculum/olympic'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
@@ -74,6 +74,13 @@ export default function SkillPage() {
   const challenges = challengesFor(skill.id, olympicView.problems, olympicView.attempts, (id) => view.status.get(id)?.stage)
   const next = readyForChallenges(status.stage) ? nextChallenge(challenges) : undefined
   const gap = challengeGap(challenges)
+  // os já tentados ficam à vista (o último primeiro), com a solução oficial para conferir —
+  // inclusive o que você acabou de resolver, que sai da frente como próximo desafio
+  const lastAt = (c: (typeof challenges)[number]) => c.attempts.at(-1)?.at ?? ''
+  const attempted = challenges
+    .filter((c) => c.attempts.length && c.problem.id !== next?.problem.id)
+    .sort((a, b) => lastAt(b).localeCompare(lastAt(a)))
+    .slice(0, 3)
 
   const byModule = materials.moduleIds.map((moduleId) => ({
     module: catalog.moduleById.get(moduleId)!,
@@ -171,8 +178,9 @@ export default function SkillPage() {
               <DifficultyDots value={next.problem.difficulty} />
             </div>
             {next.attempts.length > 0 && <p className="mt-1 text-[12px] text-faint">{next.attempts.length} tentativa(s) antes</p>}
-            <div className="mt-3">
+            <div className="mt-3 flex flex-wrap items-center gap-2">
               <ProblemLink problem={next.problem} />
+              {next.attempts.length > 0 && <SolutionLink problem={next.problem} />}
             </div>
             <div className="mt-3">
               <AttemptButtons problem={next.problem} />
@@ -193,6 +201,18 @@ export default function SkillPage() {
               </Link>
             )}
           </p>
+        )}
+        {attempted.length > 0 && (
+          <ul className="mt-3 space-y-1 px-1" aria-label="Desafios já tentados">
+            {attempted.map((c) => (
+              <li key={c.problem.id} className="flex flex-wrap items-center justify-between gap-x-3">
+                <span className="min-w-0 text-[13px] text-mute">
+                  {problemLabel(c.problem)} <span className="text-faint">· {ATTEMPT_LABEL[c.attempts.at(-1)!.result]}</span>
+                </span>
+                <SolutionLink problem={c.problem} />
+              </li>
+            ))}
+          </ul>
         )}
       </section>
 
