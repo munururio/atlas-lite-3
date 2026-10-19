@@ -26,7 +26,11 @@ export interface RoadmapSkill {
   reasons: string[]
   /** habilidades que ela ajuda a liberar */
   unlocks: Skill[]
-  /** minutos nominais do que falta no material do curso até os desafios (o já feito não conta) */
+  /**
+   * minutos nominais do que falta no material do curso até os desafios. O já feito não
+   * conta, e uma lista do módulo inteiro (compartilhada por várias habilidades) conta
+   * uma vez só: na primeira habilidade do caminho que a usa.
+   */
   minutes: number
   /** tem material no curso (aula, Fixação ou Embasamento); sem ele, o tempo é desconhecido */
   material: boolean
@@ -84,14 +88,13 @@ const done = (stage: SkillStage) => stageIndex(stage) >= stageIndex('desafiar')
 
 const hasMaterial = (materials: SkillMaterials) => materials.theory.length + materials.fixacao.length + materials.embasamento.length > 0
 
-/** Minutos do material que falta até os desafios, a partir do estágio atual. */
-function minutesToChallenges(stage: SkillStage, materials: SkillMaterials, done: (itemId: string) => boolean): number {
-  const sum = (items: SkillMaterials['theory']) =>
-    items.filter((item) => !done(item.id)).reduce((total, item) => total + (item.estimatedMinutes ?? 0), 0)
-  const theory = stage === 'aprender' ? sum(materials.theory) : 0
-  const fixacao = stageIndex(stage) <= stageIndex('fixar') ? sum(materials.fixacao) : 0
-  const embasamento = stageIndex(stage) <= stageIndex('consolidar') ? sum(materials.embasamento) : 0
-  return Math.round(theory + fixacao + embasamento)
+/** Material do curso que falta até os desafios, a partir do estágio atual. */
+function pendingToChallenges(stage: SkillStage, materials: SkillMaterials, done: (itemId: string) => boolean) {
+  return [
+    ...(stage === 'aprender' ? materials.theory : []),
+    ...(stageIndex(stage) <= stageIndex('fixar') ? materials.fixacao : []),
+    ...(stageIndex(stage) <= stageIndex('consolidar') ? materials.embasamento : []),
+  ].filter((item) => !done(item.id))
 }
 
 export function buildRoadmap(input: RoadmapInput): Roadmap {
@@ -167,6 +170,13 @@ export function buildRoadmap(input: RoadmapInput): Roadmap {
 
   const stages: RoadmapStage[] = []
   let week = 0
+  /** atividades do curso já contadas numa habilidade anterior do caminho */
+  const counted = new Set<string>()
+  const minutesFor = (skill: Skill) => {
+    const items = pendingToChallenges(sim.get(skill.id)!, input.materials.get(skill.id)!, itemDone).filter((item) => !counted.has(item.id))
+    for (const item of items) counted.add(item.id)
+    return Math.round(items.reduce((total, item) => total + (item.estimatedMinutes ?? 0), 0))
+  }
   const maxStages = input.maxStages ?? MAX_STAGES
   while (stages.length < maxStages) {
     const frontier = path.filter((s) => !done(sim.get(s.id)!) && ready(s))
@@ -196,7 +206,7 @@ export function buildRoadmap(input: RoadmapInput): Roadmap {
       assessed: statusOf(skill.id).assessed,
       reasons,
       unlocks: (children.get(skill.id) ?? []).map((id) => byId.get(id)!),
-      minutes: minutesToChallenges(sim.get(skill.id)!, input.materials.get(skill.id)!, itemDone),
+      minutes: minutesFor(skill),
       material: hasMaterial(input.materials.get(skill.id)!),
     }))
     for (const { skill } of picked) sim.set(skill.id, 'desafiar')
