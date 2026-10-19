@@ -154,6 +154,28 @@ describe('roadmap', () => {
     expect(watched.minutes).toBeLessThan(before.minutes)
   })
 
+  it('lista do curso compartilhada por várias habilidades conta uma vez só na estimativa', () => {
+    // a lista de Embasamento do MOD-3 é do módulo inteiro: serve a divisibilidade, primos, MDC e restos
+    const state = run(initialState, declare('domino', 'num.divisibilidade'), declare('uso', 'num.primos', 'num.restos'))
+    const view = buildSkillsView(state, catalog)
+    const ids = ['num.divisibilidade', 'num.primos', 'num.restos']
+    const r = buildRoadmap({
+      skills: view.skills.filter((sk) => ids.includes(sk.id)),
+      areas: AREAS,
+      status: view.status,
+      materials: view.materials,
+      sessionsPerWeek: 2,
+      done: (id) => view.completed.has(id),
+    })
+    const [stage] = r.stages
+    expect(stage.skills.map((sk) => sk.skill.id).sort()).toEqual(['num.primos', 'num.restos'])
+    const lists = new Map([...view.materials.get('num.primos')!.embasamento, ...view.materials.get('num.restos')!.embasamento].map((i) => [i.id, i]))
+    expect(lists.has('mod-3.lista-1')).toBe(true)
+    const unique = [...lists.values()].reduce((sum, i) => sum + (i.estimatedMinutes ?? 0), 0)
+    const total = stage.skills.reduce((sum, sk) => sum + sk.minutes, 0)
+    expect(Math.abs(total - unique)).toBeLessThanOrEqual(1)
+  })
+
   it('etapa sem material do curso: sem estimativa de sessões, e as semanas não andam (nada de tempo inventado)', () => {
     const view = buildSkillsView(initialState, catalog)
     const none = { theory: [], fixacao: [], embasamento: [], summaries: [], moduleIds: [] }
