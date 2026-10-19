@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest'
 import { httpsUrl } from '../config'
-import { catalogModules } from '../data/demo'
 import { courseLinkFor } from './courseLink'
 
 describe('courseLinkFor', () => {

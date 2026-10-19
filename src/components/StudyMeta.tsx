@@ -1,4 +1,4 @@
-import { BookOpen, CirclePlay, Lightbulb, PenLine, type LucideIcon } from 'lucide-react'
+import { BookOpen, CirclePlay, Lightbulb, ListChecks, PenLine, type LucideIcon } from 'lucide-react'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
 import { cn } from '../lib/cn'
 
@@ -6,6 +6,7 @@ export const TYPE_META: Record<StudyItemType, { label: string; plural: string; i
   lesson: { label: 'Aula', plural: 'Aulas', icon: CirclePlay },
   example: { label: 'Exemplo', plural: 'Exemplos', icon: Lightbulb },
   exercise: { label: 'Exercício', plural: 'Exercícios', icon: PenLine },
+  list: { label: 'Lista', plural: 'Listas', icon: ListChecks },
   review: { label: 'Revisão', plural: 'Revisões', icon: BookOpen },
 }
 

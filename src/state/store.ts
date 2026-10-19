@@ -9,11 +9,15 @@ import type {
   StudyRecord,
   StudyStatus,
 } from '../data/types'
+import { catalogItems } from '../data/courseCatalog'
 import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
+import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
 
 export interface AtlasState {
   version: 1
+  /** versão dos ids do catálogo (ver migrations.ts) */
+  catalogVersion?: number
   records: Record<string, StudyRecord>
   reviews: Review[]
   focusModuleId?: string
@@ -49,6 +53,7 @@ const STORAGE_KEY = 'atlas.state.v1'
 
 export const initialState: AtlasState = {
   version: 1,
+  catalogVersion: CATALOG_VERSION,
   records: {},
   reviews: [],
   moduleOrigins: {},
@@ -173,7 +178,11 @@ function load(): AtlasState {
     if (!raw) return initialState
     const parsed = JSON.parse(raw) as Partial<AtlasState>
     if (parsed?.version !== 1) return initialState
-    return { ...initialState, ...parsed }
+    const loaded: AtlasState = { ...initialState, ...parsed, catalogVersion: parsed.catalogVersion }
+    const migrated = migrateCatalogIds(loaded, catalogItems)
+    // grava já migrado, para a migração não rodar de novo sobre dados mais novos
+    if (migrated !== loaded) persist(migrated)
+    return migrated
   } catch {
     return initialState
   }

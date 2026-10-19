@@ -39,11 +39,11 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 
 ## O que é demonstração
 
-- O catálogo tem só os 18 módulos que a especificação lista como visíveis no curso. É uma **lista parcial**.
-- As atividades são uma **amostra de exemplo, sem conferência**, de alguns módulos. Os outros módulos aparecem sem atividades.
-- Nenhum progresso vem pronto. O botão `Demo` (em Hoje) explica isso e permite apagar o progresso de matemática. As provas da agenda não são apagadas.
+- O catálogo de matemática **não é mais demonstração** (v0.3): vem do material do curso. Veja "Catálogo de matemática".
+- Nenhum progresso vem pronto. O selo `Dados` (em Hoje) explica a origem dos dados e permite apagar o progresso de matemática. As provas da agenda não são apagadas.
 - A agenda **não tem dados de demonstração**: o `schoolCalendar2026.json` vem vazio até ser preenchido com o calendário oficial da escola.
 - `Carregar exemplos`, na Revisão, cria 3 revisões marcadas como `demo`. Os intervalos são fixos (2 e 7 dias).
+
 
 
 ## Calendário escolar (JSON)
@@ -84,7 +84,7 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 
 ## O que falta
 
-- Extrair e conferir todas as páginas do curso para montar o catálogo completo. Basta substituir os dados em `src/data/demo.ts`, mantendo os tipos de `src/data/types.ts`.
+- Conferir durações reais e listas além do Embasamento, quando disponíveis (o curso não traz).
 - Ordem de estudo própria, pré-requisitos e metas semanais (o modelo de dados já tem os campos).
 - Agendamento adaptável de revisões.
 - PWA instalável (manifest e service worker).
@@ -94,8 +94,9 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 ## Estrutura
 
 ```
+scripts/       extração do material do curso
 src/
-  data/        tipos, dados de demonstração e calendário escolar (JSON)
+  data/        tipos, catálogo do curso (catalogo.json + courseCatalog.ts) e calendário escolar (JSON)
   state/       stores (useSyncExternalStore + localStorage), seletores e lógica da agenda (+ testes)
   components/  shell de navegação, anel, folhas, toasts, primitivas
   pages/       Hoje, Trilha, Módulo, Sessão, Revisão, Agenda

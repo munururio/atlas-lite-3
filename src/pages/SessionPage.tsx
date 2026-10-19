@@ -4,7 +4,7 @@ import { Link, useNavigate, useParams } from 'react-router'
 import { StatusIcon, TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
 import { Button, ButtonLink, EmptyState, IconButton, Page, Toggle } from '../components/ui'
-import { COURSE_REFERENCE } from '../data/demo'
+import { COURSE_REFERENCE } from '../data/courseCatalog'
 import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
 import { courseLinkFor, type CourseLink } from '../lib/courseLink'
@@ -165,7 +165,10 @@ function StudySession({ itemId }: { itemId: string }) {
           <h1 className="mt-3 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
             {item.title}
           </h1>
-          <p className="mt-2 text-[14px] text-mute">{module.title}</p>
+          <p className="mt-2 text-[14px] text-mute">
+            {module.title}
+            {item.questions && item.questions.length > 1 && <span className="text-faint"> · {item.questions.length} questões</span>}
+          </p>
         </header>
 
         {done && (
