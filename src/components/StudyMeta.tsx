@@ -1,4 +1,5 @@
-import { BookOpen, CirclePlay, Lightbulb, ListChecks, PenLine, type LucideIcon } from 'lucide-react'
+import { BookOpen, CirclePlay, Lightbulb, ListChecks, PenLine, Trophy, type LucideIcon } from 'lucide-react'
+import { KIND_BY_TYPE, type ActivityKind } from '../curriculum/activities'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
 import { cn } from '../lib/cn'
 
@@ -8,6 +9,21 @@ export const TYPE_META: Record<StudyItemType, { label: string; plural: string; i
   exercise: { label: 'Exercício', plural: 'Exercícios', icon: PenLine },
   list: { label: 'Lista', plural: 'Listas', icon: ListChecks },
   review: { label: 'Revisão', plural: 'Revisões', icon: BookOpen },
+}
+
+/** Rótulo pedagógico das atividades do curso: Fixação é o nível 1, Embasamento o nível 2. */
+export const KIND_META: Record<ActivityKind, { label: string; plural: string; icon: LucideIcon }> = {
+  aula: { label: 'Aula', plural: 'Aulas', icon: CirclePlay },
+  exemplo: { label: 'Exemplo', plural: 'Exemplos', icon: Lightbulb },
+  fixacao: { label: 'Fixação', plural: 'Fixação', icon: PenLine },
+  embasamento: { label: 'Embasamento', plural: 'Embasamento', icon: ListChecks },
+  resumo: { label: 'Resumo', plural: 'Resumos', icon: BookOpen },
+  desafio: { label: 'Desafio olímpico', plural: 'Desafios', icon: Trophy },
+}
+
+/** Rótulo de uma atividade: pedagógico para o material do curso, genérico para o que você criou. */
+export function typeMeta(type: StudyItemType, custom?: boolean) {
+  return custom ? TYPE_META[type] : KIND_META[KIND_BY_TYPE[type]]
 }
 
 export const STATUS_LABEL: Record<StudyStatus, string> = {
@@ -42,8 +58,8 @@ export function StatusIcon({ status, size = 22 }: { status: StudyStatus; size?: 
   )
 }
 
-export function TypeTag({ type, className }: { type: StudyItemType; className?: string }) {
-  const { label, icon: Icon } = TYPE_META[type]
+export function TypeTag({ type, custom, className }: { type: StudyItemType; custom?: boolean; className?: string }) {
+  const { label, icon: Icon } = typeMeta(type, custom)
   return (
     <span className={cn('inline-flex items-center gap-1.5 text-[13px] text-faint', className)}>
       <Icon size={14} strokeWidth={1.8} aria-hidden />

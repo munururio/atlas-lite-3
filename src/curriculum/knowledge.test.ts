@@ -152,3 +152,89 @@ describe('ponto de partida no estado', () => {
     expect(knowledgeFrom('lixo').declared).toEqual({})
   })
 })
+
+describe('"como foi" ajusta o estágio (evidência depois da declaração)', () => {
+  const at = (day: number) => `2026-10-${String(day).padStart(2, '0')}T10:00:00.000Z`
+  const withResult = (state: AtlasState, itemId: string, result: 'bem' | 'parcial' | 'dificil', day: number): AtlasState => ({
+    ...state,
+    records: { ...state.records, [itemId]: { itemId, status: 'done', completedAt: at(day), updatedAt: at(day), result, resultAt: at(day) } },
+  })
+  const fix = () => materials('cnt.pfc').fixacao.map((i) => i.id)
+  const list = () => materials('cnt.pfc').embasamento.map((i) => i.id)
+  const theory = () => run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'teoria' })
+
+  it('Fixação indo bem em duas atividades → Embasamento', () => {
+    let state = withResult(theory(), fix()[0], 'bem', 22)
+    expect(statusOf(state, 'cnt.pfc').stage).toBe('fixar')
+    state = withResult(state, fix()[1], 'bem', 23)
+    const s = statusOf(state, 'cnt.pfc')
+    expect(s.stage).toBe('consolidar')
+    expect(s.fixacao).toMatchObject({ bem: 2, dificil: 0 })
+    expect(s.reasons.at(-1)).toMatch(/Fixação indo bem/)
+  })
+
+  it('Fixação difícil → volta à teoria; depois, indo bem, avança de novo', () => {
+    let state = withResult(theory(), fix()[0], 'dificil', 22)
+    expect(statusOf(state, 'cnt.pfc').stage).toBe('aprender')
+    expect(statusOf(state, 'cnt.pfc').reasons.at(-1)).toMatch(/difícil: rever a teoria/)
+    state = withResult(withResult(state, fix()[1], 'bem', 24), fix()[2], 'bem', 25)
+    expect(statusOf(state, 'cnt.pfc').stage).toBe('consolidar')
+  })
+
+  it('"em parte" não muda o estágio; terminar tudo com algo difícil não conta como avanço', () => {
+    expect(statusOf(withResult(theory(), fix()[0], 'parcial', 22), 'cnt.pfc').stage).toBe('fixar')
+    let state = theory()
+    fix().forEach((id, i) => (state = withResult(state, id, i === 0 ? 'dificil' : 'parcial', 22 + i)))
+    expect(statusOf(state, 'cnt.pfc').stage).toBe('aprender')
+  })
+
+  it('Embasamento bem → desafios; difícil → volta à Fixação', () => {
+    const uso = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'uso' })
+    expect(statusOf(withResult(uso, list()[0], 'bem', 22), 'cnt.pfc').stage).toBe('desafiar')
+    expect(statusOf(withResult(uso, list()[0], 'dificil', 22), 'cnt.pfc').stage).toBe('fixar')
+  })
+
+  it('Cenário D: domino, mas faço o Embasamento do curso — prática sem rever a teoria; difícil ajusta um passo', () => {
+    const domino = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'domino' })
+    expect(statusOf(withResult(domino, list()[0], 'bem', 22), 'cnt.pfc').stage).toBe('dominada')
+    // a autoavaliação é provisória: um Embasamento difícil ajusta para os desafios, não para a aula
+    const hardList = statusOf(withResult(domino, list()[0], 'dificil', 22), 'cnt.pfc')
+    expect(hardList.stage).toBe('desafiar')
+    expect(hardList.reasons.at(-1)).toMatch(/difícil: seguir nos desafios, sem considerar dominada/)
+  })
+
+  it('Fixação difícil volta à teoria de qualquer estágio, e o motivo diz isso', () => {
+    for (const level of ['uso', 'domino'] as const) {
+      const declared = run(initialState, { type: 'declareSkills', skillIds: ['cnt.pfc'], level })
+      const s = statusOf(withResult(declared, fix()[0], 'dificil', 22), 'cnt.pfc')
+      expect(s.stage, level).toBe('aprender')
+      expect(s.reasons.at(-1)).toMatch(/difícil: rever a teoria/)
+    }
+  })
+
+  it('resultado anterior à declaração não conta', () => {
+    const state = run(withResult(initialState, fix()[0], 'dificil', 10), { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'uso' })
+    expect(statusOf(state, 'cnt.pfc').stage).toBe('consolidar')
+    expect(statusOf(state, 'cnt.pfc').fixacao.dificil).toBe(0)
+  })
+})
+
+describe('resultado no estado', () => {
+  it('marcar, trocar e limpar o "como foi"; desmarcar a atividade limpa o resultado', () => {
+    const id = materials('cnt.pfc').fixacao[0].id
+    let state = run(initialState, { type: 'setStatus', itemId: id, moduleId: 'mod-4', status: 'done' }, { type: 'setResult', itemId: id, result: 'bem' })
+    expect(state.records[id]).toMatchObject({ result: 'bem', resultAt: '2026-10-21T10:00:00.000Z' })
+    state = run(state, { type: 'setResult', itemId: id, result: null })
+    expect(state.records[id].result).toBeUndefined()
+    state = run(state, { type: 'setResult', itemId: id, result: 'dificil' }, { type: 'setStatus', itemId: id, moduleId: 'mod-4', status: 'pending' })
+    expect(state.records[id].result).toBeUndefined()
+  })
+
+  it('desfazer a conclusão devolve o resultado anterior', () => {
+    const id = materials('cnt.pfc').fixacao[0].id
+    const before = run(initialState, { type: 'setStatus', itemId: id, moduleId: 'mod-4', status: 'done' }, { type: 'setResult', itemId: id, result: 'parcial' })
+    const previous = before.records[id]
+    const after = run(before, { type: 'setStatus', itemId: id, moduleId: 'mod-4', status: 'pending' }, { type: 'revertStatus', itemId: id, previous })
+    expect(after.records[id]).toMatchObject({ status: 'done', result: 'parcial' })
+  })
+})

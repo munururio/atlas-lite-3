@@ -118,6 +118,13 @@ export interface Progress {
   total: number
 }
 
+export interface PracticeProgress extends Progress {
+  /** "como foi" contado depois da última declaração */
+  bem: number
+  parcial: number
+  dificil: number
+}
+
 export interface SkillStatus {
   skillId: string
   stage: SkillStage
@@ -126,8 +133,8 @@ export interface SkillStatus {
   declared?: { level: DeclaredLevel; at: string }
   /** aulas do curso assistidas (concluídas ou de módulo marcado como feito) */
   watched: Progress
-  fixacao: Progress
-  embasamento: Progress
+  fixacao: PracticeProgress
+  embasamento: PracticeProgress
   difficulty: boolean
   deepen: boolean
   /** por que o estágio é este, na ordem em que aconteceu */
@@ -146,6 +153,24 @@ function completion(items: StudyItem[], doneAt: (item: StudyItem) => string | un
   const dates = items.map(doneAt)
   const done = dates.filter(Boolean).length
   return { done, total: items.length, completeAt: items.length && done === items.length ? latest(dates) : undefined }
+}
+
+/** Fixação indo bem em pelo menos tantas atividades (ou todas, se houver menos) libera o Embasamento. */
+const GOOD_FIXACAO = 2
+
+/**
+ * Resultado difícil:
+ *  • Fixação (nível 1, fácil) → volta à teoria, de qualquer estágio: errar o
+ *    básico mostra que falta teoria, mesmo para quem disse que domina.
+ *  • Embasamento (nível 2) → recua um passo, nunca abaixo da Fixação: quem
+ *    domina e faz o Embasamento (Cenário D) não volta para a aula por uma lista.
+ */
+const AFTER_HARD: Record<SkillStage, string> = {
+  aprender: 'rever a teoria',
+  fixar: 'voltar à Fixação',
+  consolidar: 'mais Embasamento antes dos desafios',
+  desafiar: 'seguir nos desafios, sem considerar dominada',
+  dominada: '',
 }
 
 export function skillStatus(
@@ -169,17 +194,66 @@ export function skillStatus(
   const fixacao = completion(materials.fixacao, doneAt)
   const embasamento = completion(materials.embasamento, doneAt)
 
-  // evidência posterior à declaração só faz subir: concluir é sinal de avanço
-  const raise = (to: SkillStage, at: string | undefined, why: string) => {
-    if (!at || at <= since) return
+  // "como foi", só o que veio depois da declaração
+  const results = (items: StudyItem[], level: 1 | 2) =>
+    items.flatMap((item) => {
+      const r = records[item.id]
+      return r?.status === 'done' && r.result && r.resultAt && r.resultAt >= since ? [{ item, level, result: r.result, at: r.resultAt }] : []
+    })
+  const fixResults = results(materials.fixacao, 1)
+  const listResults = results(materials.embasamento, 2)
+  const count = (list: typeof fixResults) => ({
+    bem: list.filter((r) => r.result === 'bem').length,
+    parcial: list.filter((r) => r.result === 'parcial').length,
+    dificil: list.filter((r) => r.result === 'dificil').length,
+  })
+
+  const raise = (to: SkillStage, why: string, at: string) => {
     if (stageIndex(to) > stageIndex(stage)) {
       stage = to
       reasons.push(`${why} (${fmt(at)}).`)
     }
   }
-  raise('fixar', watched.completeAt, `Aulas do curso assistidas: ${watched.total} de ${watched.total}`)
-  raise('consolidar', fixacao.completeAt, `Exercícios de Fixação concluídos: ${fixacao.total}`)
-  raise('desafiar', embasamento.completeAt, `Embasamento concluído`)
+  const hard = (item: StudyItem, level: 1 | 2, at: string) => {
+    const to = level === 1 ? 'aprender' : STAGES[Math.max(stageIndex('fixar'), stageIndex(stage) - 1)]
+    if (stageIndex(to) < stageIndex(stage)) {
+      stage = to
+      reasons.push(`${item.title} foi difícil: ${AFTER_HARD[to]} (${fmt(at)}).`)
+    }
+  }
+
+  // evidência posterior à declaração, em ordem cronológica
+  type Event = { at: string; apply: () => void }
+  const events: Event[] = []
+  // o que acontece no mesmo instante da declaração já é posterior a ela
+  const after = (at: string | undefined) => !!at && at >= since
+  if (after(watched.completeAt)) {
+    events.push({ at: watched.completeAt!, apply: () => raise('fixar', `Aulas do curso assistidas: ${watched.total} de ${watched.total}`, watched.completeAt!) })
+  }
+  // concluir tudo sem dizer como foi também é avanço, a não ser que algo tenha sido difícil
+  if (after(fixacao.completeAt) && !fixResults.some((r) => r.result === 'dificil')) {
+    events.push({ at: fixacao.completeAt!, apply: () => raise('consolidar', `Exercícios de Fixação concluídos: ${fixacao.total}`, fixacao.completeAt!) })
+  }
+  if (after(embasamento.completeAt) && !listResults.some((r) => r.result === 'dificil')) {
+    events.push({ at: embasamento.completeAt!, apply: () => raise('desafiar', 'Embasamento concluído', embasamento.completeAt!) })
+  }
+  let goodFix = 0
+  for (const r of [...fixResults, ...listResults]) {
+    events.push({
+      at: r.at,
+      apply: () => {
+        if (r.result === 'dificil') {
+          hard(r.item, r.level, r.at)
+        } else if (r.result === 'bem' && r.level === 1) {
+          goodFix += 1
+          if (goodFix >= Math.min(GOOD_FIXACAO, materials.fixacao.length)) raise('consolidar', `Fixação indo bem (${goodFix})`, r.at)
+        } else if (r.result === 'bem' && r.level === 2) {
+          raise('desafiar', `${r.item.title} foi bem`, r.at)
+        }
+      },
+    })
+  }
+  events.sort((a, b) => a.at.localeCompare(b.at)).forEach((e) => e.apply())
 
   const flags = knowledge.flags[skill.id] ?? {}
   const assessed = !!declared || watched.done > 0 || fixacao.done > 0 || embasamento.done > 0
@@ -191,8 +265,8 @@ export function skillStatus(
     assessed,
     declared,
     watched: { done: watched.done, total: watched.total },
-    fixacao: { done: fixacao.done, total: fixacao.total },
-    embasamento: { done: embasamento.done, total: embasamento.total },
+    fixacao: { done: fixacao.done, total: fixacao.total, ...count(fixResults) },
+    embasamento: { done: embasamento.done, total: embasamento.total, ...count(listResults) },
     difficulty: !!flags.difficulty,
     deepen: !!flags.deepen,
     reasons,

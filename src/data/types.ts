@@ -69,10 +69,16 @@ export interface StudyItem {
 
 export type StudyStatus = 'pending' | 'in_progress' | 'done'
 
+/** "Como foi?" numa atividade de prática (Fixação, Embasamento). */
+export type PracticeResult = 'bem' | 'parcial' | 'dificil'
+
 export interface StudyRecord {
   itemId: string
   status: StudyStatus
   completedAt?: string
+  /** como foi, quando você contou */
+  result?: PracticeResult
+  resultAt?: string
   notes?: string
   comparedWithTeacher?: boolean
   updatedAt: string

@@ -2,15 +2,18 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
+import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
-import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP } from '../curriculum/knowledge'
+import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
 import { useCatalog } from '../state/catalog'
 import { useSkills } from '../state/skills'
-import { dispatch } from '../state/store'
+import { dispatch, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
+
+const PRACTICE_PREVIEW = 6
 
 const day = (iso: string) => {
   const date = new Date(iso)
@@ -30,6 +33,7 @@ export default function SkillPage() {
   const { skillId = '' } = useParams()
   const goBack = useGoBack('/trilha')
   const catalog = useCatalog()
+  const state = useAtlasState()
   const view = useSkills()
   const skill = skillById.get(skillId)
   if (!skill) return <NotFoundPage />
@@ -39,6 +43,30 @@ export default function SkillPage() {
   const statusOf = (id: string) => view.status.get(id)
   const missing = missingPrerequisites(skill, statusOf)
   const unlocks = (view.dependents.get(skill.id) ?? []).map((id) => skillById.get(id)!)
+  const results = {
+    bem: status.fixacao.bem + status.embasamento.bem,
+    parcial: status.fixacao.parcial + status.embasamento.parcial,
+    dificil: status.fixacao.dificil + status.embasamento.dificil,
+  }
+  const resultsLine = [
+    results.bem && `${results.bem} bem`,
+    results.parcial && `${results.parcial} em parte`,
+    results.dificil && `${results.dificil} difícil`,
+  ]
+    .filter(Boolean)
+    .join(' · ')
+  // prática do curso que ainda não foi feita: Embasamento primeiro quando a teoria já é conhecida
+  const pendingPractice = (list: typeof materials.fixacao) => list.filter((i) => state.records[i.id]?.status !== 'done')
+  const knowsTheory = isAvailable(status.stage)
+  // nos desafios (ou dominada) a prática do curso é opcional: só aparece se você quis continuar com ela
+  const optionalPractice = stageIndex(status.stage) >= stageIndex('desafiar')
+  const practiceOff = optionalPractice && !view.knowledge.keepUnPractice
+  const practice = practiceOff
+    ? []
+    : knowsTheory
+      ? [...pendingPractice(materials.embasamento), ...pendingPractice(materials.fixacao)]
+      : [...pendingPractice(materials.fixacao), ...pendingPractice(materials.embasamento)]
+
   const byModule = materials.moduleIds.map((moduleId) => ({
     module: catalog.moduleById.get(moduleId)!,
     lessons: materials.theory.filter((i) => i.moduleId === moduleId && i.type === 'lesson').length,
@@ -77,6 +105,47 @@ export default function SkillPage() {
         )}
       </Card>
 
+      {practice.length > 0 && (
+        <section className="mt-8" aria-labelledby="practice-heading">
+          <Eyebrow className="px-1">
+            <span id="practice-heading">{optionalPractice ? 'Prática opcional no curso' : 'Praticar no curso'}</span>
+          </Eyebrow>
+          <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
+            {knowsTheory
+              ? 'Direto nos exercícios, sem rever a teoria. Diga como foi ao terminar: isso ajusta o seu caminho.'
+              : 'Depois da teoria. Diga como foi ao terminar: isso ajusta o seu caminho.'}
+          </p>
+          <ul className="mt-3 overflow-hidden rounded-card border border-line/80 bg-surface shadow-card [&>li+li]:border-t [&>li+li]:border-line/70">
+            {practice.slice(0, PRACTICE_PREVIEW).map((item) => (
+              <li key={item.id}>
+                <Link to={`/estudar/${item.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.025]">
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-[14px] text-ink">{item.title}</span>
+                    <span className="mt-0.5 flex items-center gap-2 text-[12px] text-faint">
+                      <TypeTag type={item.type} custom={item.custom} className="text-[12px]" />
+                      <span className="font-mono">{catalog.moduleById.get(item.moduleId)?.code}</span>
+                    </span>
+                  </span>
+                  <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
+                </Link>
+              </li>
+            ))}
+          </ul>
+          {practice.length > PRACTICE_PREVIEW && (
+            <p className="mt-2 px-1 text-[12px] text-faint">E mais {practice.length - PRACTICE_PREVIEW} no material abaixo.</p>
+          )}
+        </section>
+      )}
+
+      {practiceOff && materials.fixacao.length + materials.embasamento.length > 0 && (
+        <p className="mt-8 px-1 text-[13px] leading-relaxed text-faint">
+          Exercícios do curso desligados para o que você já sabe.{' '}
+          <Link to="/ponto-de-partida" className="text-mute underline underline-offset-2 hover:text-ink">
+            Mudar no ponto de partida
+          </Link>
+        </p>
+      )}
+
       <section className="mt-8" aria-labelledby="evidence-heading">
         <Eyebrow className="px-1">
           <span id="evidence-heading">Como o Atlas sabe</span>
@@ -90,7 +159,10 @@ export default function SkillPage() {
           </Row>
           <Row label="Prática feita">
             {status.fixacao.total || status.embasamento.total ? (
-              `Fixação ${status.fixacao.done}/${status.fixacao.total} · Embasamento ${status.embasamento.done}/${status.embasamento.total}`
+              <>
+                {`Fixação ${status.fixacao.done}/${status.fixacao.total} · Embasamento ${status.embasamento.done}/${status.embasamento.total}`}
+                {resultsLine && <span className="mt-0.5 block text-[12px] text-faint">{resultsLine}</span>}
+              </>
             ) : (
               <span className="text-faint">sem exercícios no curso</span>
             )}

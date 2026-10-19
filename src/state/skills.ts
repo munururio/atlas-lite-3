@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { skillsByItem } from '../curriculum/activities'
 import { knowledgeFrom, skillStatus, type KnowledgeState, type SkillStatus } from '../curriculum/knowledge'
 import { materialsBySkill, type SkillMaterials } from '../curriculum/materials'
 import { buildRoadmap, type Roadmap } from '../curriculum/roadmap'
@@ -15,6 +16,8 @@ export interface SkillsView {
   knowledge: KnowledgeState
   /** habilidade → habilidades que dependem dela */
   dependents: Map<string, string[]>
+  /** atividade do curso → habilidades que ela treina */
+  skillsByItem: Map<string, string[]>
   /** atividades concluídas, mais as aulas de módulos marcados como feitos no curso */
   completed: Set<string>
 }
@@ -32,7 +35,7 @@ export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge'>
   for (const moduleId of Object.keys(knowledge.watchedModules)) {
     for (const item of catalog.itemsByModule.get(moduleId) ?? []) if (item.type === 'lesson') completed.add(item.id)
   }
-  return { skills: SKILLS, materials, status, knowledge, dependents, completed }
+  return { skills: SKILLS, materials, status, knowledge, dependents, skillsByItem: skillsByItem(materials), completed }
 }
 
 /** Habilidades com estágio e evidências, recalculadas a cada mudança de progresso. */

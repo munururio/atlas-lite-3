@@ -1,18 +1,28 @@
 import { ArrowLeft, ArrowRight, Check, ExternalLink, MonitorPlay, SearchX } from 'lucide-react'
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { StatusIcon, TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
 import { Button, ButtonLink, EmptyState, IconButton, Page, Toggle } from '../components/ui'
+import { activityOf, LEVEL_LABEL } from '../curriculum/activities'
+import { skillById } from '../curriculum/skills'
 import { COURSE_REFERENCE } from '../data/courseCatalog'
+import type { PracticeResult } from '../data/types'
 import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
 import { courseLinkFor, type CourseLink } from '../lib/courseLink'
 import { useGoBack } from '../lib/nav'
 import { nextPendingIn, useCatalog } from '../state/catalog'
+import { useSkills } from '../state/skills'
 import { dispatch, getState, useAtlasState } from '../state/store'
 
 const REVIEW_AFTER_DAYS = 3
+
+const RESULTS: Array<[PracticeResult, string]> = [
+  ['bem', 'Fui bem'],
+  ['parcial', 'Em parte'],
+  ['dificil', 'Difícil'],
+]
 
 /** Onde a aula acontece. Vira link só quando há um endereço confiável (Curso ou configuração). */
 function CourseLinkCard({ link, detail }: { link?: CourseLink; detail: string }) {
@@ -53,9 +63,11 @@ export default function SessionPage() {
 function StudySession({ itemId }: { itemId: string }) {
   const state = useAtlasState()
   const catalog = useCatalog()
+  const skills = useSkills()
   const navigate = useNavigate()
 
   const item = catalog.itemById.get(itemId)
+  const activity = useMemo(() => (item ? activityOf(item, skills.skillsByItem) : undefined), [item, skills.skillsByItem])
   const module = item ? catalog.moduleById.get(item.moduleId) : undefined
   const goBack = useGoBack(module ? `/trilha/${module.id}` : '/trilha')
 
@@ -161,7 +173,10 @@ function StudySession({ itemId }: { itemId: string }) {
         </div>
 
         <header className="pt-8">
-          <TypeTag type={item.type} />
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            <TypeTag type={item.type} custom={item.custom} />
+            {activity?.practiceLevel && <span className="text-[12px] text-violet-soft">{LEVEL_LABEL[activity.practiceLevel]}</span>}
+          </span>
           <h1 className="mt-3 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
             {item.title}
           </h1>
@@ -169,6 +184,19 @@ function StudySession({ itemId }: { itemId: string }) {
             {module.title}
             {item.questions && item.questions.length > 1 && <span className="text-faint"> · {item.questions.length} questões</span>}
           </p>
+          {activity && activity.skillIds.length > 0 && (
+            <p className="mt-2 text-[13px] text-faint">
+              Treina:{' '}
+              {activity.skillIds.map((id, i) => (
+                <span key={id}>
+                  {i > 0 && ', '}
+                  <Link to={`/habilidade/${id}`} className="text-mute underline decoration-line underline-offset-2 hover:text-ink">
+                    {skillById.get(id)?.name}
+                  </Link>
+                </span>
+              ))}
+            </p>
+          )}
         </header>
 
         {done && (
@@ -181,6 +209,30 @@ function StudySession({ itemId }: { itemId: string }) {
                 Concluída
               </p>
             </div>
+            {activity?.practiceLevel && (
+              <div className="mt-3 border-t border-violet/15 px-1 pb-1 pt-3">
+                <p id="result-heading" className="text-[13px] text-mute">
+                  Como foi? <span className="text-faint">Ajusta o seu caminho.</span>
+                </p>
+                <div role="radiogroup" aria-labelledby="result-heading" className="mt-2 grid grid-cols-3 gap-1.5">
+                  {RESULTS.map(([value, label]) => (
+                    <button
+                      key={value}
+                      type="button"
+                      role="radio"
+                      aria-checked={record?.result === value}
+                      onClick={() => dispatch({ type: 'setResult', itemId: item.id, result: record?.result === value ? null : value })}
+                      className={cn(
+                        'h-10 rounded-full border text-[13px] transition-colors',
+                        record?.result === value ? 'border-violet bg-violet/20 text-ink' : 'border-violet/20 text-mute hover:text-ink',
+                      )}
+                    >
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
             <div className="mt-2 border-t border-violet/15 pt-1">
               <Toggle
                 label="Comparei minha solução com a do professor"
