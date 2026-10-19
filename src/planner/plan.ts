@@ -71,7 +71,8 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
       notes.push({ code: 'exam-today', message: `Prova de ${exam.subject} hoje.` })
       continue
     }
-    const wanted = prefs.blocksByDifficulty[exam.difficulty]
+    const wanted = Math.max(0, prefs.blocksByDifficulty[exam.difficulty] - (input.scheduledBlocks?.[exam.id] ?? 0))
+    if (!wanted) continue
     let placed = 0
     for (let day = addDaysToKey(exam.date, -1); day >= today && placed < wanted; day = addDaysToKey(day, -1)) {
       if (unavailable.has(day) || (blocksPerDay.get(day) ?? 0) >= prefs.maxSchoolBlocksPerDay) continue
@@ -189,6 +190,9 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     .filter((r) => itemIndex.has(r.itemId))
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.itemId.localeCompare(b.itemId))
   const reviewed = new Set<string>()
+  // revisão respondida hoje já saiu da fila (a próxima ficou para depois), mas o tempo dela
+  // conta na sessão de hoje: responder não abre espaço para tarefa nova
+  const reviewedToday = input.reviews.filter((r) => r.reviewedOn === today && itemIndex.has(r.itemId))
 
   const task = (item: PlannerItem, module: PlannerModule, source: TaskSource, done = false): PlannedTask => {
     const { minutes, estimated } =
@@ -212,6 +216,15 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
 
     const reviews: PlannedTask[] = []
     let reviewUsed = 0
+    if (date === today) {
+      for (const review of reviewedToday) {
+        const { item, module } = itemIndex.get(review.itemId)!
+        reviews.push(task(item, module, 'review', true))
+        reviewed.add(review.itemId)
+        reviewUsed += prefs.reviewMinutes
+        used += prefs.reviewMinutes
+      }
+    }
     for (const review of dueReviews) {
       // revisão de algo ainda não concluído não faz sentido: a atividade entra pela trilha
       if (review.dueOn > date || reviewed.has(review.itemId) || statusOf(review.itemId) !== 'done') continue

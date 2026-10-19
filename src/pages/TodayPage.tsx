@@ -1,16 +1,18 @@
-import { ArrowRight, ChevronRight, Compass, Route } from 'lucide-react'
-import { useMemo, type ReactNode } from 'react'
+import { ArrowRight, ChevronRight } from 'lucide-react'
+import { useMemo, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
 import { DemoBadge } from '../components/DemoNotice'
 import { OrbitRing } from '../components/OrbitRing'
-import { TYPE_META, TypeTag } from '../components/StudyMeta'
+import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { ButtonLink, Card, Eyebrow, Page } from '../components/ui'
+import { ViewSwitch } from '../components/ViewSwitch'
 import { EXAM_TYPE_LABEL } from '../data/exams'
 import type { Module, StudyItem } from '../data/types'
 import { cn } from '../lib/cn'
 import { formatToday, relativeDay } from '../lib/date'
-import { daysBetween, toDateKey, untilLabel } from '../lib/dateKey'
+import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
+import { usePlans, type Plans } from '../planner/plans'
 import { progressOf, splitReviews, statusOf, upcomingItems, useCatalog } from '../state/catalog'
 import { useExams } from '../state/examStore'
 import { useAtlasState } from '../state/store'
@@ -123,17 +125,151 @@ function ModuleProgress({ module, items, activeId }: { module: Module; items: St
   )
 }
 
+const PREVIEW_TASKS = 4
+
+/** O plano em primeiro lugar: a sessão de hoje ou a próxima, com tarefas e carga nominal. */
+function PlanCard({ plans }: { plans: Plans }) {
+  const state = useAtlasState()
+  const catalog = useCatalog()
+  const [expanded, setExpanded] = useState(false)
+  const session = plans.todaySession ?? plans.upcoming
+  const isToday = !!plans.todaySession
+
+  if (!session) {
+    const [next] = upcomingItems(state, catalog, 1)
+    const reasons = [...plans.current.limitations, ...plans.next.limitations].map((l) => l.message)
+    return (
+      <Card className="mt-5 p-5">
+        <Eyebrow>Plano da semana</Eyebrow>
+        <p className="mt-2 font-display text-[20px] font-medium leading-snug text-ink">Nenhuma sessão planejada</p>
+        <ul className="mt-2 space-y-1 text-[14px] leading-relaxed text-mute">
+          {[...new Set(reasons)].slice(0, 3).map((reason) => (
+            <li key={reason}>{reason}</li>
+          ))}
+        </ul>
+        <ButtonLink to="/semana" variant="secondary" size="lg" className="mt-6 w-full">
+          Ajustar a semana
+        </ButtonLink>
+        {next && (
+          <Link
+            to={`/estudar/${next.item.id}`}
+            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-[14px] text-mute hover:text-ink"
+          >
+            <span className="text-faint">Fora do plano:</span>
+            <span className="min-w-0 flex-1 truncate">{next.item.title}</span>
+            <ChevronRight size={16} aria-hidden />
+          </Link>
+        )}
+      </Card>
+    )
+  }
+
+  const pending = session.tasks.filter((t) => !t.done)
+  const done = session.tasks.filter((t) => t.done)
+  const first = pending[0]
+  const visible = expanded ? pending : pending.slice(0, PREVIEW_TASKS)
+  const kind = session.kind === 'required' ? 'obrigatória' : 'opcional'
+  const action = !isToday ? 'Adiantar' : done.length ? 'Continuar' : 'Começar'
+
+  return (
+    <Card className="mt-5 overflow-hidden">
+      <div className="px-5 pt-5">
+        <div className="flex items-center justify-between gap-3">
+          <Eyebrow>{isToday ? `Sessão de hoje · ${kind}` : 'Próxima sessão'}</Eyebrow>
+          <span className="font-mono text-[12px] text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
+        </div>
+        <p className="mt-2 font-display text-[21px] font-medium leading-snug tracking-[-0.01em] text-ink">
+          {isToday ? (first ? (first.source === 'review' ? `Revisar: ${first.title}` : first.title) : 'Sessão concluída') : formatDay(session.date)}
+        </p>
+        <p className="mt-1 text-[13px] text-faint">
+          {isToday
+            ? first
+              ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
+              : 'Tudo o que estava planejado para hoje foi feito. Nada novo entra hoje.'
+            : `${kind} · ${session.tasks.length} ${session.tasks.length === 1 ? 'atividade' : 'atividades'}`}
+        </p>
+      </div>
+
+      {pending.length > 0 && (
+        <>
+          <ul className="mt-3 border-t border-line/70 px-3">
+            {visible.map((task) => (
+              <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
+            ))}
+          </ul>
+          {pending.length > PREVIEW_TASKS && (
+            <button
+              type="button"
+              onClick={() => setExpanded((v) => !v)}
+              className="mx-5 flex h-10 items-center text-[13px] text-mute hover:text-ink"
+              aria-expanded={expanded}
+            >
+              {expanded ? 'Mostrar menos' : `Ver todas (${pending.length})`}
+            </button>
+          )}
+          <div className="px-5 pb-5 pt-3">
+            <ButtonLink
+              to={first.source === 'review' ? `/revisao?item=${encodeURIComponent(first.itemId)}` : `/estudar/${first.itemId}`}
+              variant="primary"
+              size="lg"
+              className="w-full"
+              aria-label={`${action}: ${first.title}`}
+            >
+              {action}
+              <ArrowRight size={18} aria-hidden />
+            </ButtonLink>
+            {session.tasks.some((t) => t.estimated) && (
+              <p className="mt-3 text-center text-[12px] text-faint">Tempos são estimativas do cronograma do curso.</p>
+            )}
+          </div>
+        </>
+      )}
+
+      {pending.length === 0 && (
+        <div className="px-5 pb-5 pt-3">
+          {plans.upcoming && (
+            <p className="text-[14px] text-mute">
+              Próxima sessão: <span className="text-ink">{formatDay(plans.upcoming.date)}</span>
+            </p>
+          )}
+        </div>
+      )}
+
+      {done.length > 0 && pending.length > 0 && (
+        <p className="border-t border-line/70 px-5 py-3 text-[13px] text-faint">
+          Feitas hoje: {done.map((t) => t.title).join(' · ')}
+        </p>
+      )}
+    </Card>
+  )
+}
+
+/** Blocos escolares de hoje, separados da matemática. */
+function SchoolToday({ plans }: { plans: Plans }) {
+  const blocks = plans.current.schoolBlocks.filter((b) => b.date === plans.today)
+  if (!blocks.length) return null
+  return (
+    <section className="mt-6" aria-labelledby="school-heading">
+      <Eyebrow className="px-1">
+        <span id="school-heading">Escola hoje</span>
+      </Eyebrow>
+      <ul className="mt-1">
+        {blocks.map((block) => (
+          <SchoolBlockRow key={block.id} block={block} today={plans.today} />
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 export default function TodayPage() {
   const state = useAtlasState()
   const catalog = useCatalog()
+  const plans = usePlans()
 
-  const [next, after] = useMemo(() => upcomingItems(state, catalog, 2), [state, catalog])
+  const [next] = useMemo(() => upcomingItems(state, catalog, 1), [state, catalog])
   const module = next?.module ?? (state.focusModuleId ? catalog.moduleById.get(state.focusModuleId) : undefined)
   const items = module ? (catalog.itemsByModule.get(module.id) ?? []) : []
-  const progress = progressOf(state, items)
-  const started = next ? statusOf(state, next.item.id) === 'in_progress' || progress.hasData : false
-  const hasActivities = catalog.itemById.size > 0
-  const action = started ? 'Continuar' : 'Começar'
 
   return (
     <Page width="wide">
@@ -151,68 +287,11 @@ export default function TodayPage() {
                 Vamos estudar?
               </h1>
             </div>
-
-            <Card className="mt-5 overflow-hidden">
-              {next ? (
-                <>
-                  <div className="p-5">
-                    <div className="flex items-center justify-between gap-3">
-                      <Eyebrow>Próxima atividade</Eyebrow>
-                      <span className="font-mono text-[12px] text-faint">{next.module.code}</span>
-                    </div>
-                    <p className="mt-2 font-display text-[22px] font-medium leading-snug tracking-[-0.01em] text-ink">
-                      {next.item.title}
-                    </p>
-                    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
-                      <TypeTag type={next.item.type} />
-                      <span className="text-line" aria-hidden>
-                        ·
-                      </span>
-                      <span className="text-[13px] text-faint">{next.module.title}</span>
-                    </div>
-                    <ButtonLink
-                      to={`/estudar/${next.item.id}`}
-                      variant="primary"
-                      size="lg"
-                      className="mt-6 w-full"
-                      aria-label={`${action}: ${TYPE_META[next.item.type].label} ${next.item.title}`}
-                    >
-                      {action}
-                      <ArrowRight size={18} aria-hidden />
-                    </ButtonLink>
-                  </div>
-                  {after && (
-                    <Link
-                      to={`/estudar/${after.item.id}`}
-                      className="flex min-h-14 items-center gap-3 border-t border-line/70 px-5 py-3 transition-colors hover:bg-white/[0.02]"
-                    >
-                      <span className="shrink-0 text-[11px] font-medium uppercase tracking-[0.08em] text-faint">Depois</span>
-                      <span className="min-w-0 flex-1 truncate text-[14px] text-mute">
-                        {after.item.title}
-                        {after.module !== next.module && <span className="font-mono text-[12px] text-faint"> · {after.module.code}</span>}
-                      </span>
-                      <span className="sr-only">, {TYPE_META[after.item.type].label}</span>
-                      <ChevronRight size={17} className="shrink-0 text-faint" aria-hidden />
-                    </Link>
-                  )}
-                </>
-              ) : (
-                <div className="flex flex-col items-center px-5 py-9 text-center">
-                  <div className="flex size-12 items-center justify-center rounded-full border border-line text-violet-soft">
-                    {hasActivities ? <Compass size={22} aria-hidden /> : <Route size={22} aria-hidden />}
-                  </div>
-                  <p className="mt-4 font-display text-[19px] font-medium text-ink">
-                    {hasActivities ? 'Tudo em dia' : 'Nenhuma atividade cadastrada'}
-                  </p>
-                  <p className="mt-1 max-w-[30ch] text-[14px] text-mute">
-                    {hasActivities ? 'Não há atividades pendentes na trilha.' : 'Abra um módulo da trilha para adicionar aulas.'}
-                  </p>
-                  <ButtonLink to="/trilha" variant="primary" size="lg" className="mt-6 w-full">
-                    Ver a trilha
-                  </ButtonLink>
-                </div>
-              )}
-            </Card>
+            <div className="mt-4">
+              <ViewSwitch />
+            </div>
+            <PlanCard plans={plans} />
+            <SchoolToday plans={plans} />
           </div>
 
           <aside className="mt-8 space-y-7 lg:mt-[92px]">
