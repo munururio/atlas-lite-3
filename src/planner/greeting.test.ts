@@ -85,6 +85,16 @@ describe('a situação sai do plano', () => {
     expect(situationFrom(allDone)).toMatchObject({ kind: 'eve', prepDone: true })
   })
 
+  it('véspera com duas provas da mesma matéria: uma preparação feita não cobre as duas', () => {
+    const exams = [exam('Matemática', '2026-10-22'), { ...exam('Matemática', '2026-10-22'), id: 'local-Matemática-simulado', type: 'simulado' as const }]
+    const blocks = plansOn('2026-10-21', exams).current.schoolBlocks.filter((b) => b.date === '2026-10-21')
+    expect(blocks).toHaveLength(2)
+    const one = plansOn('2026-10-21', exams, { schoolDone: [{ date: '2026-10-21', examId: blocks[0].examId }] })
+    expect(situationFrom(one)).toMatchObject({ kind: 'eve', subjects: ['Matemática', 'Matemática'], prepDone: false })
+    const both = plansOn('2026-10-21', exams, { schoolDone: blocks.map((b) => ({ date: '2026-10-21', examId: b.examId })) })
+    expect(situationFrom(both)).toMatchObject({ kind: 'eve', prepDone: true })
+  })
+
   it('dia de prova, dia de sessão, só escola e dia livre', () => {
     expect(situationFrom(plansOn('2026-10-21', [exam('Português', '2026-10-21')]))).toEqual({ kind: 'exam-day', subjects: ['Português'] })
     expect(situationFrom(plansOn('2026-10-21'))).toEqual({ kind: 'study' })

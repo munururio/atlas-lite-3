@@ -23,9 +23,13 @@ export function situationFrom(plans: Plans): GreetingSituation {
   const { today, current, todaySession } = plans
   const blocked = current.blockedDays.find((d) => d.date === today)
   if (blocked?.kind === 'eve') {
-    // feita só se cada prova de amanhã teve a sua preparação concluída (sem tempo para alguma, não está feita)
-    const eve = current.schoolBlocks.filter((b) => b.date === today && b.kind === 'eve')
-    const prepDone = blocked.subjects.every((subject) => eve.some((b) => b.subject === subject && b.done))
+    // feita só se cada prova de amanhã teve a sua preparação concluída (sem tempo para alguma, não está
+    // feita); cada preparação feita vale para uma prova só, mesmo com duas da mesma matéria
+    const done = current.schoolBlocks.filter((b) => b.date === today && b.kind === 'eve' && b.done)
+    const prepDone = blocked.subjects.every((subject) => {
+      const i = done.findIndex((b) => b.subject === subject)
+      return i >= 0 && !!done.splice(i, 1).length
+    })
     return { kind: 'eve', subjects: blocked.subjects, prepDone }
   }
   if (blocked?.kind === 'exam') return { kind: 'exam-day', subjects: blocked.subjects }
