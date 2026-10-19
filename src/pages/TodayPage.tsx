@@ -1,5 +1,5 @@
 import { ArrowRight, ChevronRight } from 'lucide-react'
-import { useMemo, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
 import { DemoBadge } from '../components/DemoNotice'
@@ -7,16 +7,18 @@ import { OrbitRing } from '../components/OrbitRing'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { ButtonLink, Card, Eyebrow, Page } from '../components/ui'
 import { ViewSwitch } from '../components/ViewSwitch'
+import { STAGE_LABEL } from '../curriculum/knowledge'
+import { skillById } from '../curriculum/skills'
 import { EXAM_TYPE_LABEL } from '../data/exams'
-import type { Module, StudyItem } from '../data/types'
 import { cn } from '../lib/cn'
 import { formatToday, relativeDay } from '../lib/date'
-import { listPt } from '../lib/text'
 import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
+import { listPt } from '../lib/text'
 import { usePlans, type Plans } from '../planner/plans'
-import { progressOf, splitReviews, statusOf, upcomingItems, useCatalog } from '../state/catalog'
+import type { PlannedTask } from '../planner/types'
+import { progressOf, splitReviews, statusOf, useCatalog } from '../state/catalog'
 import { useExams } from '../state/examStore'
-import { useSkills } from '../state/skills'
+import { useRoadmap, useSkills } from '../state/skills'
 import { useAtlasState } from '../state/store'
 
 const EXAMS_ON_TODAY = 2
@@ -114,17 +116,25 @@ function StartingPoint() {
   )
 }
 
-/** Progresso do módulo em foco: o anel fica como apoio visual, não como protagonista. */
-function ModuleProgress({ module, items, activeId }: { module: Module; items: StudyItem[]; activeId?: string }) {
+/** A habilidade em foco no caminho: o anel mostra o material dela, atividade por atividade. */
+function SkillFocus() {
   const state = useAtlasState()
+  const view = useSkills()
+  const roadmap = useRoadmap()
+  const focus = roadmap.stages[0]?.skills[0]
+  if (!focus) return null
+  const materials = view.materials.get(focus.skill.id)!
+  const items = [...materials.theory, ...materials.fixacao, ...materials.embasamento]
+  if (!items.length) return null
+  const status = view.status.get(focus.skill.id)!
   const progress = progressOf(state, items)
-  const activeIndex = activeId ? items.findIndex((i) => i.id === activeId) : -1
+  const activeIndex = items.findIndex((i) => statusOf(state, i.id) !== 'done')
   return (
-    <Section id="progress-heading" title="Módulo" link={{ to: `/trilha/${module.id}`, label: 'Ver' }}>
+    <Section id="focus-heading" title="Habilidade em foco" link={{ to: `/habilidade/${focus.skill.id}`, label: 'Ver' }}>
       <Link
-        to={`/trilha/${module.id}`}
+        to={`/habilidade/${focus.skill.id}`}
         className="mt-1 flex items-center gap-4 rounded-card px-1 py-1 transition-colors hover:bg-white/[0.02]"
-        aria-label={`${module.code}, ${module.title}: ${progress.done} de ${progress.total} atividades concluídas`}
+        aria-label={`${focus.skill.name}, ${STAGE_LABEL[status.stage]}: ${progress.done} de ${progress.total} atividades do curso concluídas`}
       >
         <OrbitRing
           statuses={items.map((item) => statusOf(state, item.id))}
@@ -132,10 +142,10 @@ function ModuleProgress({ module, items, activeId }: { module: Module; items: St
           className="w-[148px] shrink-0"
         />
         <span className="min-w-0 flex-1">
-          <span className="block font-mono text-[12px] text-faint">{module.code}</span>
-          <span className="mt-0.5 block text-[15px] leading-snug text-ink">{module.title}</span>
+          <span className="block text-[12px] text-violet-soft">{STAGE_LABEL[status.stage]}</span>
+          <span className="mt-0.5 block text-[15px] leading-snug text-ink">{focus.skill.name}</span>
           <span className="mt-1 block text-[13px] text-mute tabular">
-            {progress.done} de {progress.total} concluídas
+            {progress.done} de {progress.total} do material
           </span>
         </span>
       </Link>
@@ -145,10 +155,50 @@ function ModuleProgress({ module, items, activeId }: { module: Module; items: St
 
 const PREVIEW_TASKS = 4
 
+/** Para onde leva uma tarefa: revisão, desafio (na habilidade) ou a atividade do curso. */
+const taskHref = (task: PlannedTask) =>
+  task.source === 'review'
+    ? `/revisao?item=${encodeURIComponent(task.itemId)}`
+    : task.kind === 'desafio'
+      ? `/habilidade/${task.skillId}`
+      : `/estudar/${task.itemId}`
+
+interface TaskGroup {
+  key: string
+  skillId?: string
+  skillName?: string
+  step?: PlannedTask['step']
+  reason?: string
+  olympic?: string
+  tasks: PlannedTask[]
+}
+
+/** Tarefas agrupadas pela habilidade que desenvolvem (revisões à parte), na ordem do plano. */
+function groupBySkill(tasks: PlannedTask[]): TaskGroup[] {
+  const groups: TaskGroup[] = []
+  for (const task of tasks) {
+    const key = task.source === 'review' ? 'review' : (task.skillId ?? 'outras')
+    const group = groups.find((g) => g.key === key)
+    if (group) group.tasks.push(task)
+    else
+      groups.push({
+        key,
+        ...(task.source !== 'review' && {
+          skillId: task.skillId,
+          skillName: task.skillName ?? (task.skillId ? skillById.get(task.skillId)?.name : undefined),
+          step: task.step,
+          reason: task.reason,
+          olympic: task.olympic,
+        }),
+        tasks: [task],
+      })
+  }
+  return groups
+}
+
 /** O plano em primeiro lugar: a sessão de hoje ou a próxima, com tarefas e carga nominal. */
 function PlanCard({ plans }: { plans: Plans }) {
-  const state = useAtlasState()
-  const catalog = useCatalog()
+  const roadmap = useRoadmap()
   const [expanded, setExpanded] = useState(false)
   const session = plans.todaySession ?? plans.upcoming
   const isToday = !!plans.todaySession
@@ -181,7 +231,7 @@ function PlanCard({ plans }: { plans: Plans }) {
   }
 
   if (!session) {
-    const [next] = upcomingItems(state, catalog, 1)
+    const next = roadmap.stages[0]?.skills[0]
     const reasons = [...plans.current.limitations, ...plans.next.limitations].map((l) => l.message)
     return (
       <Card className="p-5">
@@ -197,11 +247,11 @@ function PlanCard({ plans }: { plans: Plans }) {
         </ButtonLink>
         {next && (
           <Link
-            to={`/estudar/${next.item.id}`}
+            to={`/habilidade/${next.skill.id}`}
             className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-[14px] text-mute hover:text-ink"
           >
-            <span className="text-faint">Fora do plano:</span>
-            <span className="min-w-0 flex-1 truncate">{next.item.title}</span>
+            <span className="text-faint">Agora no caminho:</span>
+            <span className="min-w-0 flex-1 truncate">{next.skill.name}</span>
             <ChevronRight size={16} aria-hidden />
           </Link>
         )}
@@ -237,11 +287,33 @@ function PlanCard({ plans }: { plans: Plans }) {
 
       {pending.length > 0 && (
         <>
-          <ul className="mt-3 border-t border-line/70 px-3">
-            {visible.map((task) => (
-              <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
+          <div className="mt-3 border-t border-line/70">
+            {groupBySkill(visible).map((group) => (
+              <section key={group.key} aria-label={group.skillName ?? 'Revisões'} className="px-3 pt-3">
+                <div className="px-2">
+                  {group.skillId ? (
+                    <>
+                      <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
+                        <span className="text-[14px] font-medium text-ink">{group.skillName}</span>
+                        {group.step && (
+                          <span className="rounded-full border border-violet/40 px-2 py-0.5 text-[11px] text-violet-soft">{STAGE_LABEL[group.step]}</span>
+                        )}
+                      </Link>
+                      {group.reason && <p className="mt-1 text-[12px] leading-relaxed text-mute">Por quê: {group.reason}</p>}
+                      {group.olympic && <p className="text-[12px] leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
+                    </>
+                  ) : (
+                    <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
+                  )}
+                </div>
+                <ul>
+                  {group.tasks.map((task) => (
+                    <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
           {pending.length > PREVIEW_TASKS && (
             <button
               type="button"
@@ -253,18 +325,12 @@ function PlanCard({ plans }: { plans: Plans }) {
             </button>
           )}
           <div className="px-5 pb-5 pt-3">
-            <ButtonLink
-              to={first.source === 'review' ? `/revisao?item=${encodeURIComponent(first.itemId)}` : `/estudar/${first.itemId}`}
-              variant="primary"
-              size="lg"
-              className="w-full"
-              aria-label={`${action}: ${first.title}`}
-            >
+            <ButtonLink to={taskHref(first)} variant="primary" size="lg" className="w-full" aria-label={`${action}: ${first.title}`}>
               {action}
               <ArrowRight size={18} aria-hidden />
             </ButtonLink>
             {session.tasks.some((t) => t.estimated) && (
-              <p className="mt-3 text-center text-[12px] text-faint">Tempos são estimativas do cronograma do curso.</p>
+              <p className="mt-3 text-center text-[12px] text-faint">Tempos são estimativas nominais do material.</p>
             )}
           </div>
         </>
@@ -286,6 +352,36 @@ function PlanCard({ plans }: { plans: Plans }) {
         </p>
       )}
     </Card>
+  )
+}
+
+/** O que o plano não consegue fazer (sem desafio cadastrado, nada pendente), dito em Hoje. */
+function PlanNotices({ plans }: { plans: Plans }) {
+  const notices = [
+    ...plans.current.limitations.filter((l) => l.code === 'no-challenges'),
+    ...plans.current.notes.filter((n) => n.code === 'nothing-pending' || n.code === 'no-material' || n.code === 'custom-unplanned'),
+  ]
+  if (!notices.length) return null
+  return (
+    <div className="mt-4 space-y-1 rounded-2xl border border-line px-4 py-3 text-[13px] leading-relaxed text-mute">
+      {notices.map((n) => (
+        <p key={n.code}>{n.message}</p>
+      ))}
+      <div className="flex flex-wrap gap-x-4">
+        {notices.some((n) => n.code === 'no-challenges' || n.code === 'no-material') && (
+          <Link to="/desafios" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
+            Banco olímpico
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        )}
+        {notices.some((n) => n.code === 'custom-unplanned') && (
+          <Link to="/trilha?ver=materiais" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
+            Seus módulos
+            <ChevronRight size={14} aria-hidden />
+          </Link>
+        )}
+      </div>
+    </div>
   )
 }
 
@@ -315,13 +411,7 @@ function SchoolToday({ plans }: { plans: Plans }) {
 }
 
 export default function TodayPage() {
-  const state = useAtlasState()
-  const catalog = useCatalog()
   const plans = usePlans()
-
-  const [next] = useMemo(() => upcomingItems(state, catalog, 1), [state, catalog])
-  const module = next?.module ?? (state.focusModuleId ? catalog.moduleById.get(state.focusModuleId) : undefined)
-  const items = module ? (catalog.itemsByModule.get(module.id) ?? []) : []
 
   return (
     <Page width="wide">
@@ -356,13 +446,14 @@ export default function TodayPage() {
                 </>
               )}
             </div>
+            <PlanNotices plans={plans} />
           </div>
 
           <aside className="mt-8 space-y-7 lg:mt-[92px]">
             <StartingPoint />
             <UpcomingExams />
             <Reviews />
-            {module && items.length > 0 && <ModuleProgress module={module} items={items} activeId={next?.item.id} />}
+            <SkillFocus />
           </aside>
         </div>
       </div>

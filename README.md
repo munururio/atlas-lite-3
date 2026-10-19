@@ -51,22 +51,36 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - `Carregar exemplos`, na Revisão, cria 3 revisões marcadas como `demo`. Os intervalos são fixos (2 e 7 dias).
 
 
-## Motor de planejamento (v0.4)
+## Motor de planejamento (v0.4 → v0.9)
 
-`src/planner/` contém o motor que monta a semana de estudos. Ele é **puro e determinístico**: recebe a data de hoje, o catálogo, o progresso, as revisões, as provas, os dias indisponíveis e as atividades adiadas, e devolve sempre o mesmo plano para a mesma entrada. Não lê relógio, armazenamento nem tela. O adaptador `plannerInputFrom` converte o estado do app.
+`src/planner/` contém o motor que monta a semana de estudos. Ele é **puro e determinístico**: recebe a data de hoje, a fila pedagógica, o progresso, as revisões, as provas, os dias indisponíveis e as atividades adiadas, e devolve sempre o mesmo plano para a mesma entrada. Não lê relógio, armazenamento nem tela. O adaptador `plannerInputFrom` converte o estado do app, e `compose.ts` transforma o roadmap na fila.
 
 **Configuração inicial** (`DEFAULT_PREFERENCES`, do PLANEJADOR):
 - 2 sessões de matemática por semana, mais 1 opcional;
-- 90 min nominais por sessão, contando aulas, listas e revisões;
+- até 90 min nominais por sessão;
 - dias preferidos de quarta a sábado, como preferência, não regra.
 
-**Como uma sessão é montada** (só atividades inteiras; uma maior que a sessão entra sozinha, sem corte):
-1. O que você concluiu hoje: consome o orçamento de hoje, então terminar rápido não traz tarefa nova.
-2. Revisões vencidas, até 30 min.
-3. Combinatória e probabilidade, quando liberadas, até 30 min (prioridade do PLANEJADOR).
-4. A sequência da trilha: o módulo em foco, depois a ordem do curso.
+**De onde vêm as tarefas (v0.9):** do caminho de habilidades, não da ordem do curso. A fila tem a etapa atual do roadmap, depois as habilidades prontas para desafios, depois as etapas seguintes. Cada habilidade entra no passo em que está:
+- **aprender:** um trecho de teoria do curso (até ~45 min) e a Fixação desse trecho;
+- **fixar:** Exercícios de Fixação (nível 1);
+- **consolidar:** uma lista de Embasamento (nível 2);
+- **desafiar:** 1 ou 2 problemas olímpicos acessíveis (nível 3), do mais fácil ao mais difícil;
+- **dominada:** nada obrigatório (a prática opcional fica na página da habilidade).
 
-**Pré-requisitos:** um módulo entra quando as **aulas** dos pré-requisitos estão concluídas, ou planejadas numa sessão anterior da mesma semana. Exercícios e listas pendentes não bloqueiam.
+**Como uma sessão é composta** (só atividades inteiras; o que é maior que a sessão entra sozinho, sem corte):
+1. O que você concluiu hoje. Consome o orçamento e os limites de cada habilidade, então terminar rápido não traz tarefa nova.
+2. Revisões vencidas, até 30 min.
+3. Até 2 habilidades: no máximo um bloco de teoria nova; a segunda habilidade é prática.
+
+Mais regras:
+- **Uma habilidade que depende de outra** só entra depois de o bloco dela ser planejado numa sessão anterior.
+- **Nunca completa o tempo com aulas.** Sem atividade adequada, a sessão fica menor e o plano diz isso.
+- **A forma da sessão de hoje não muda** porque você concluiu algo hoje. O caminho usa o que estava feito até ontem; o novo estágio vale a partir de amanhã. A página da habilidade já mostra o estágio novo.
+
+**O que falta vira aviso, não substituto:**
+- **sem desafio cadastrado:** limitação explícita (Cenário F). Se você pediu para continuar com o curso, entra prática do curso no lugar, marcada como tal, nunca aulas;
+- **habilidade sem material do curso:** o treino dela depende do banco olímpico;
+- **nada pendente no passo:** revise pela Revisão ou ajuste a avaliação.
 
 **Semanas:**
 - sessões já feitas na semana contam para a meta;
@@ -83,7 +97,7 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - a sessão opcional é suspensa em semanas pesadas;
 - os blocos são genéricos ("Estudar Química"), sem conteúdo inventado. Tempo por dia, janela e disponibilidade se ajustam na aba Agenda (chave `atlas.settings.v1`, que "Apagar progresso de matemática" não apaga). As preparações feitas ficam com a agenda (`atlas.exams.v1`).
 
-**Honestidade:** se não houver o que planejar (tudo concluído, bloqueado por pré-requisitos ou adiado), o plano volta vazio com o motivo, nunca com uma agenda falsa. Os tempos vêm marcados como estimativa quando não foram conferidos.
+**Honestidade:** se não houver o que planejar (caminho sem atividade, tudo adiado ou sem dias), o plano volta vazio com o motivo, nunca com uma agenda falsa. Os tempos vêm marcados como estimativa quando não foram conferidos.
 
 
 ## Calendário escolar (JSON)

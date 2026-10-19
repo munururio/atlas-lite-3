@@ -68,39 +68,6 @@ export function nextPendingIn(state: AtlasState, items: StudyItem[], afterIndex 
   return ordered.find((item) => statusOf(state, item.id) !== 'done')
 }
 
-export interface NextUp {
-  module: Module
-  item: StudyItem
-}
-
-/**
- * Próximas atividades não concluídas, na ordem da trilha: o módulo em foco
- * primeiro (a partir da primeira pendente), depois os módulos seguintes na
- * ordem do curso. Não é um plano do dia — é só a sequência da trilha.
- */
-export function upcomingItems(state: AtlasState, catalog: Catalog, limit: number): NextUp[] {
-  const start = Math.max(0, catalog.modules.findIndex((m) => m.id === state.focusModuleId))
-  const order = [...catalog.modules.slice(start), ...catalog.modules.slice(0, start)]
-  const result: NextUp[] = []
-  for (const module of order) {
-    const items = catalog.itemsByModule.get(module.id) ?? []
-    const first = nextPendingIn(state, items)
-    if (!first) continue
-    // no módulo, segue a ordem a partir da primeira pendente, sem voltar ao início
-    for (const item of items.slice(items.indexOf(first))) {
-      if (statusOf(state, item.id) === 'done') continue
-      result.push({ module, item })
-      if (result.length >= limit) return result
-    }
-  }
-  return result
-}
-
-/** Próxima atividade: módulo em foco primeiro, depois os seguintes na ordem do curso. */
-export function findNextUp(state: AtlasState, catalog: Catalog): NextUp | null {
-  return upcomingItems(state, catalog, 1)[0] ?? null
-}
-
 export function splitReviews(state: AtlasState, catalog: Catalog): { due: Review[]; upcoming: Review[] } {
   const limit = endOfDay().getTime()
   const valid = state.reviews

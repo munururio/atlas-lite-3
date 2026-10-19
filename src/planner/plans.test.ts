@@ -1,6 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
+import { SKILLS } from '../curriculum/skills'
+import { buildSkillsView } from '../state/skills'
 import { initialState, reducer, type Action, type AtlasState } from '../state/store'
 import { buildPlans } from './plans'
 
@@ -10,6 +12,7 @@ const modA = (catalog.itemsByModule.get('mod-1') ?? []).map((i) => i.id)
 const run = (state: AtlasState, ...actions: Action[]) => actions.reduce(reducer, state)
 const plans = (state: AtlasState, exams: ExamView[] = []) => buildPlans({ today: WED, catalog, state, exams })
 const pendingIds = (state: AtlasState) => plans(state).todaySession!.tasks.filter((t) => !t.done).map((t) => t.itemId)
+const tasksOf = (state: AtlasState) => { const p = plans(state); return [...p.current.sessions, ...p.next.sessions].flatMap((s) => s.tasks) }
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -39,39 +42,57 @@ describe('ajustes do plano no estado', () => {
 })
 
 describe('plano a partir do estado do app', () => {
-  it('quarta sem progresso: sessão de hoje começa pelo início do curso', () => {
+  it('quarta sem progresso: a sessão de hoje começa pela etapa atual do caminho, não pelo curso', () => {
     const p = plans(initialState)
     expect(p.todaySession?.kind).toBe('required')
-    expect(p.todaySession?.tasks[0].itemId).toBe(modA[0])
+    expect(p.todaySession?.tasks[0]).toMatchObject({ skillId: 'cnt.pfc', moduleCode: 'MOD-4' })
+    expect(p.todaySession!.tasks.map((t) => t.itemId)).not.toContain(modA[0])
     expect(p.upcoming?.date).toBe('2026-10-22')
+  })
+
+  it('concluir a aula não tira a Fixação do mesmo trecho da sessão de hoje', () => {
+    const before = plans(initialState).todaySession!.tasks
+    const lesson = before.find((t) => t.step === 'aprender' && t.kind === 'aula')!
+    const follow = before.filter((t) => t.skillId === lesson.skillId && t.kind === 'fixacao').map((t) => t.itemId)
+    expect(follow.length).toBeGreaterThan(0)
+    // a aula do trecho (e o que mais for teoria dele) concluída agora de manhã
+    const theory = before.filter((t) => t.skillId === lesson.skillId && t.kind !== 'fixacao').map((t) => t.itemId)
+    const at = `${WED}T09:00:00`
+    const state = { ...initialState, records: Object.fromEntries(theory.map((id) => [id, { itemId: id, status: 'done' as const, completedAt: at, updatedAt: at }])) }
+    const after = plans(state).todaySession!.tasks
+    expect(after.filter((t) => theory.includes(t.itemId)).every((t) => t.done)).toBe(true)
+    expect(after.filter((t) => !t.done).map((t) => t.itemId)).toEqual(expect.arrayContaining(follow))
   })
 
   it('concluir uma tarefa: ela fica feita na sessão de hoje e nenhuma nova entra', () => {
     const before = pendingIds(initialState)
-    const after = run(initialState, { type: 'setStatus', itemId: before[0], moduleId: 'mod-1', status: 'done' })
+    const moduleId = catalog.itemById.get(before[0])!.moduleId
+    const after = run(initialState, { type: 'setStatus', itemId: before[0], moduleId, status: 'done' })
     expect(pendingIds(after)).toEqual(before.slice(1))
     expect(plans(after).todaySession!.tasks.find((t) => t.itemId === before[0])?.done).toBe(true)
   })
 
   it('concluir a sessão inteira: nada novo hoje, a próxima continua amanhã', () => {
     let state = initialState
-    for (const id of pendingIds(initialState)) state = run(state, { type: 'setStatus', itemId: id, moduleId: 'mod-1', status: 'done' })
+    for (const id of pendingIds(initialState)) state = run(state, { type: 'setStatus', itemId: id, moduleId: catalog.itemById.get(id)!.moduleId, status: 'done' })
     expect(pendingIds(state)).toEqual([])
     expect(plans(state).upcoming?.date).toBe('2026-10-22')
   })
 
   it('adiar tira a atividade de hoje e a coloca numa sessão seguinte', () => {
-    const state = run(initialState, { type: 'postpone', itemId: modA[1], until: '2026-10-22' })
+    const [, second] = pendingIds(initialState)
+    const state = run(initialState, { type: 'postpone', itemId: second, until: '2026-10-22' })
     const p = plans(state)
-    expect(p.todaySession!.tasks.map((t) => t.itemId)).not.toContain(modA[1])
-    expect(p.upcoming!.tasks.map((t) => t.itemId)).toContain(modA[1])
+    expect(p.todaySession!.tasks.map((t) => t.itemId)).not.toContain(second)
+    expect(p.upcoming!.tasks.map((t) => t.itemId)).toContain(second)
   })
 
   it('dia indisponível refaz o plano', () => {
+    const [first] = pendingIds(initialState)
     const state = run(initialState, { type: 'setUnavailable', date: WED, unavailable: true })
     const p = plans(state)
     expect(p.todaySession).toBeUndefined()
-    expect(p.upcoming?.tasks[0].itemId).toBe(modA[0])
+    expect(p.upcoming?.tasks[0].itemId).toBe(first)
   })
 
   it('a semana seguinte não repete o que já está planejado nesta', () => {
@@ -132,5 +153,115 @@ describe('plano a partir do estado do app', () => {
     const exam: ExamView = { id: 'local-w', subject: 'Química', date: '2026-10-25', type: 'simulado', difficulty: 'normal', done: false, source: 'created', orphan: false }
     const p = buildPlans({ today: WED, catalog, state: initialState, exams: [exam], preferences: { schoolWindowDays: 2 } })
     expect(p.current.schoolBlocks.map((b) => `${b.date} ${b.kind}`)).toEqual(['2026-10-23 daily', '2026-10-24 eve'])
+  })
+})
+
+describe('o plano segue o que você sabe (cenários)', () => {
+  const declare = (level: 'nao-estudei' | 'teoria' | 'uso' | 'domino', ...skillIds: string[]): Action => ({ type: 'declareSkills', skillIds, level })
+  // concluído antes de hoje (o que você termina hoje não muda a forma da sessão de hoje)
+  const doneBefore = (state: AtlasState, ids: string[], result?: 'bem'): AtlasState => {
+    const at = '2026-10-20T18:00:00'
+    const records = Object.fromEntries(ids.map((id) => [id, { itemId: id, status: 'done' as const, completedAt: at, updatedAt: at, ...(result && { result, resultAt: at }) }]))
+    return { ...state, records: { ...state.records, ...records } }
+  }
+  const all = (area: string) => SKILLS.filter((s) => s.area === area).map((s) => s.id)
+
+  it('Cenário B: conheço frações, nunca fiz o módulo → nenhuma aula de frações; o que depende delas vem antes', () => {
+    const state = run(
+      initialState,
+      declare('domino', ...all('contagem'), ...all('numeros'), ...all('logica'), ...all('geometria')),
+      declare('nao-estudei', ...all('fundamentos'), ...all('algebra')),
+      declare('uso', 'fun.fracoes'),
+    )
+    const tasks = tasksOf(state)
+    expect(tasks.filter((t) => t.moduleId === 'mod-1' && t.kind === 'aula')).toEqual([])
+    expect(tasks.some((t) => t.skillId === 'fun.algebra-basica')).toBe(true)
+  })
+
+  it('Cenário C: teoria de combinatória e dificuldade → exercícios primeiro, sem aula, pelo motivo certo', () => {
+    const state = run(initialState, declare('teoria', ...all('contagem')), {
+      type: 'setSkillFlag',
+      skillIds: all('contagem'),
+      flag: 'difficulty',
+      value: true,
+    })
+    const today = plans(state).todaySession!.tasks.filter((t) => t.skillId?.startsWith('cnt.'))
+    expect(today.length).toBeGreaterThan(0)
+    expect(today.every((t) => t.kind === 'fixacao' && t.step === 'fixar')).toBe(true)
+    expect(today[0].reason).toMatch(/dificuldade/)
+  })
+
+  it('Cenário C (depois): consolidada e com desafio acessível cadastrado → o plano recomenda o desafio', () => {
+    const problem = { id: 'ob-teste', source: { competition: 'Teste', year: 2020, number: '1' }, url: 'https://example.org/p.pdf', skills: ['cnt.pfc'], requires: [], difficulty: 1 as const, origin: 'pessoal' as const }
+    vi.setSystemTime(new Date('2026-10-20T08:00:00'))
+    const state = run(initialState, declare('uso', 'cnt.pfc'), { type: 'addProblem', problem })
+    vi.setSystemTime(new Date(`${WED}T10:00:00`))
+    const lists = buildSkillsView(state, catalog).materials.get('cnt.pfc')!.embasamento.map((i) => i.id)
+    const consolidated = doneBefore(state, lists, 'bem')
+    const challenge = tasksOf(consolidated).find((t) => t.kind === 'desafio')
+    expect(challenge).toMatchObject({ itemId: 'ob:ob-teste', skillId: 'cnt.pfc', practiceLevel: 3, url: 'https://example.org/p.pdf' })
+  })
+
+  it('a prévia da semana seguinte parte do que esta deixa feito: a habilidade avança de passo (Fixação → Embasamento)', () => {
+    vi.setSystemTime(new Date('2026-10-20T08:00:00'))
+    const state = run(initialState, declare('teoria', ...all('contagem')), { type: 'setSkillFlag', skillIds: all('contagem'), flag: 'difficulty', value: true })
+    vi.setSystemTime(new Date(`${WED}T10:00:00`))
+    const p = plans(state)
+    const thisWeek = new Set(p.current.sessions.flatMap((s) => s.tasks.map((t) => t.itemId)))
+    const fixacao = buildSkillsView(state, catalog).materials.get('cnt.pfc')!.fixacao.map((i) => i.id)
+    expect(fixacao.every((id) => thisWeek.has(id))).toBe(true)
+    // sem refazer o caminho, a semana seguinte ficaria com um bloco de Fixação já toda planejada
+    const next = p.next.sessions.flatMap((s) => s.tasks).filter((t) => t.skillId === 'cnt.pfc')
+    expect(next.length).toBeGreaterThan(0)
+    expect(next.every((t) => t.step === 'consolidar' && t.kind === 'embasamento')).toBe(true)
+    expect(next.some((t) => thisWeek.has(t.itemId))).toBe(false)
+  })
+
+  it('Cenário D: domino → nenhuma tarefa obrigatória daquela habilidade (a prática do curso fica opcional, na habilidade)', () => {
+    const state = run(initialState, declare('domino', 'cnt.pfc'))
+    expect(tasksOf(state).some((t) => t.skillId === 'cnt.pfc')).toBe(false)
+  })
+
+  it('Cenário F: pronta para desafios e nenhum cadastrado → limitação; sem aulas no lugar', () => {
+    vi.setSystemTime(new Date('2026-10-20T08:00:00'))
+    const ready = run(initialState, declare('uso', 'cnt.pfc'))
+    vi.setSystemTime(new Date(`${WED}T10:00:00`))
+    const lists = buildSkillsView(ready, catalog).materials.get('cnt.pfc')!.embasamento.map((i) => i.id)
+    const state = doneBefore(ready, lists, 'bem')
+    const p = plans(state)
+    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toMatch(/Princípio fundamental da contagem/)
+    const pfc = tasksOf(state).filter((t) => t.skillId === 'cnt.pfc')
+    // você pediu para continuar com o curso (padrão): só prática do curso, marcada — nunca aulas
+    expect(pfc.length).toBeGreaterThan(0)
+    expect(pfc.every((t) => t.substitute && (t.kind === 'fixacao' || t.kind === 'embasamento'))).toBe(true)
+    // sem essa preferência: nada no lugar
+    const off = run(state, { type: 'setKeepUnPractice', value: false })
+    expect(tasksOf(off).some((t) => t.skillId === 'cnt.pfc')).toBe(false)
+  })
+
+  it('habilidade sem material do curso no caminho: aviso de que o treino depende do banco olímpico', () => {
+    const state = run(initialState, declare('teoria', 'cnt.casa-pombos'))
+    expect(plans(state).current.notes.find((n) => n.code === 'no-material')?.message).toMatch(/Princípio da casa dos pombos: sem material/)
+    expect(tasksOf(state).some((t) => t.skillId === 'cnt.casa-pombos')).toBe(false)
+  })
+
+  it('módulo que você criou, sem habilidade ligada: fora do plano, mas dito (não some em silêncio)', () => {
+    // módulo e atividades FICTÍCIOS de teste
+    const state = run(
+      initialState,
+      { type: 'addModule', module: { id: 'meu-1', code: 'MEU', title: 'Meu material', areaId: 'matematica', origin: 'complement', prerequisites: [], custom: true } },
+      { type: 'addItem', item: { id: 'meu-1.a', moduleId: 'meu-1', title: 'Atividade minha', type: 'lesson', custom: true } },
+      { type: 'addItem', item: { id: 'meu-1.b', moduleId: 'meu-1', title: 'Outra atividade', type: 'exercise', custom: true } },
+    )
+    // o catálogo inclui os seus módulos
+    const withMine = (s: AtlasState) => buildPlans({ today: WED, catalog: buildCatalog(s), state: s, exams: [] })
+    const p = withMine(state)
+    expect(p.current.notes.find((n) => n.code === 'custom-unplanned')?.message).toBe(
+      'Seu módulo MEU não está ligado a uma habilidade do Atlas: o plano não o agenda. Estude pela Trilha, em Materiais do curso.',
+    )
+    expect([...p.current.sessions, ...p.next.sessions].flatMap((x) => x.tasks).some((t) => t.itemId.startsWith('meu-1.'))).toBe(false)
+    // tudo feito: o aviso some
+    const done = run(state, ...['meu-1.a', 'meu-1.b'].map((itemId): Action => ({ type: 'setStatus', itemId, moduleId: 'meu-1', status: 'done' })))
+    expect(withMine(done).current.notes.map((n) => n.code)).not.toContain('custom-unplanned')
   })
 })

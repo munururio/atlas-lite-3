@@ -9,13 +9,16 @@ import { DIFFICULTY_LABEL } from '../data/exams'
 import { cn } from '../lib/cn'
 import { addDaysToKey, dateFromKey, weekdayOfKey } from '../lib/dateKey'
 import { usePlans } from '../planner/plans'
-import type { WeeklyPlan } from '../planner/types'
+import type { MathSession, WeeklyPlan } from '../planner/types'
 import { useExams } from '../state/examStore'
 import { dispatch, emptyPlanner, useAtlasState } from '../state/store'
 
 const WEEKDAY = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 const monthDay = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long' })
 const TASK_PREVIEW = 3
+
+/** Habilidades trabalhadas na sessão, na ordem. */
+const skillsOf = (session: MathSession) => [...new Set(session.tasks.map((t) => t.skillName).filter((n): n is string => !!n))]
 
 function weekRange(plan: WeeklyPlan) {
   const start = dateFromKey(plan.weekStart)
@@ -107,8 +110,9 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
         {session && (
           <div className="mt-1">
             <p className="flex items-center justify-between text-[13px] text-mute">
-              <span>
+              <span className="min-w-0">
                 Matemática · <span className={session.kind === 'optional' ? 'text-blue-soft' : ''}>{session.kind === 'required' ? 'obrigatória' : 'opcional'}</span>
+                {skillsOf(session).length > 0 && <span className="block truncate text-[12px] text-faint">{skillsOf(session).join(' · ')}</span>}
               </span>
               <span className="font-mono text-[12px] text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
             </p>
@@ -220,7 +224,7 @@ export default function WeekPage() {
           ))}
         </ul>
         <p className="mt-8 text-center text-[12px] text-faint">
-          Matemática: tempos nominais estimados pelo cronograma do curso. Escola: preparação por matéria, sem conteúdo inventado;
+          Matemática: os passos do seu caminho de habilidades, com tempos nominais estimados pelo material do curso. Escola: preparação por matéria, sem conteúdo inventado;
           véspera e dia de prova ficam sem matemática. Ajuste a preparação na Agenda.
         </p>
       </div>

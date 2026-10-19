@@ -6,6 +6,10 @@ import tailwindcss from '@tailwindcss/vite'
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],
+  // React e o roteador num pedaço próprio: mudam pouco e ficam em cache entre versões do app
+  build: {
+    rollupOptions: { output: { manualChunks: { react: ['react', 'react-dom', 'react-router'] } } },
+  },
   server: { host: true },
   preview: { host: true },
 })

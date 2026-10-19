@@ -7,11 +7,10 @@ import {
   type MathSession,
   type PlanNote,
   type PlannedTask,
+  type PlannerActivity,
   type PlannerInput,
-  type PlannerItem,
-  type PlannerModule,
   type PlannerPreferences,
-  type TaskSource,
+  type SkillBlock,
   type WeeklyPlan,
 } from './types'
 
@@ -27,26 +26,38 @@ import {
  * recebem matemática nova; a preparação escolar diária entra antes e a sessão
  * de matemática usa o que sobra da disponibilidade do dia.
  *
- * Ordem de uma sessão (orçamento nominal, atividades inteiras):
- *   1. o que você já concluiu hoje (consome o orçamento: terminar rápido não
- *      traz tarefa nova)
- *   2. revisões vencidas, até maxReviewMinutes
- *   3. frente prioritária (combinatória) elegível, até priorityMinutes
- *   4. a sequência da trilha (módulo em foco, depois a ordem do curso)
- * Um módulo só entra quando as AULAS dos pré-requisitos estão concluídas.
+ * A sessão é COMPOSTA a partir da fila do roadmap, não preenchida:
+ *   1. o que você já concluiu hoje (terminar rápido não traz tarefa nova);
+ *   2. revisões vencidas, até maxReviewMinutes;
+ *   3. até 2 habilidades, cada uma no seu passo:
+ *        aprender   → um trecho de teoria (até ~45 min) e a Fixação desse trecho
+ *        fixar      → Exercícios de Fixação (nível 1)
+ *        consolidar → uma lista de Embasamento (nível 2)
+ *        desafiar   → 1 ou 2 problemas olímpicos acessíveis (nível 3)
+ *      no máximo um bloco de teoria nova por sessão; a segunda habilidade é
+ *      prática.
+ * Sem atividade adequada, a sessão fica menor e o plano diz por quê: o motor
+ * não completa o tempo com as próximas aulas pendentes.
  */
 
 const WEEK = 7
+/** abaixo disto, não vale abrir mais uma habilidade na sessão */
+const MIN_BLOCK_MINUTES = 15
+/** sessão obrigatória abaixo desta fração do orçamento ganha um aviso */
+const SHORT_SESSION = 0.6
 
 const fmtDay = (key: string) => {
   const [, m, d] = key.split('-')
   return `${d}/${m}`
 }
 
-function minutesOf(item: PlannerItem, prefs: PlannerPreferences): { minutes: number; estimated: boolean } {
+function minutesOf(item: PlannerActivity, prefs: PlannerPreferences): { minutes: number; estimated: boolean } {
   if (item.confirmedMinutes) return { minutes: item.confirmedMinutes, estimated: false }
-  return { minutes: item.estimatedMinutes ?? prefs.fallbackItemMinutes, estimated: true }
+  const fallback = item.kind === 'desafio' ? prefs.challengeMinutes : prefs.fallbackItemMinutes
+  return { minutes: item.estimatedMinutes ?? fallback, estimated: true }
 }
+
+const isTheory = (a: { kind: PlannerActivity['kind'] }) => a.kind === 'aula' || a.kind === 'exemplo' || a.kind === 'resumo'
 
 export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const prefs: PlannerPreferences = { ...DEFAULT_PREFERENCES, ...input.preferences }
@@ -58,11 +69,9 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const limitations: PlanNote[] = []
   const notes: PlanNote[] = []
 
-  const itemIndex = new Map<string, { item: PlannerItem; module: PlannerModule; position: number }>()
-  for (const module of input.modules) {
-    for (const item of module.items) itemIndex.set(item.id, { item, module, position: itemIndex.size })
-  }
+  const known = new Map(input.activities.map((a, position) => [a.id, { activity: a, position }]))
   const statusOf = (id: string) => input.progress[id]?.status ?? 'pending'
+  const minutes = (a: PlannerActivity) => minutesOf(a, prefs).minutes
 
   // ── Escola primeiro: preparação diária, vésperas e dias de prova ────────
   const school = planSchool({
@@ -85,18 +94,18 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
 
   // ── O que já foi feito nesta semana ──────────────────────────────────────
   const doneMap = new Map<string, DoneDay>()
-  const doneToday: PlannerItem[] = []
+  const doneToday: PlannerActivity[] = []
   for (const [id, entry] of Object.entries(input.progress)) {
-    const known = itemIndex.get(id)
-    if (!known || entry.status !== 'done' || !entry.completedOn) continue
+    const activity = known.get(id)?.activity
+    if (!activity || entry.status !== 'done' || !entry.completedOn) continue
     if (entry.completedOn < weekStart || entry.completedOn > today) continue
     const day = doneMap.get(entry.completedOn) ?? { date: entry.completedOn, items: 0, minutes: 0 }
     day.items += 1
-    day.minutes += minutesOf(known.item, prefs).minutes
+    day.minutes += minutes(activity)
     doneMap.set(entry.completedOn, day)
-    if (entry.completedOn === today) doneToday.push(known.item)
+    if (entry.completedOn === today) doneToday.push(activity)
   }
-  doneToday.sort((a, b) => itemIndex.get(a.id)!.position - itemIndex.get(b.id)!.position)
+  doneToday.sort((a, b) => known.get(a.id)!.position - known.get(b.id)!.position)
   const doneDays = [...doneMap.values()].filter((d) => d.date < today).sort((a, b) => a.date.localeCompare(b.date))
   const startedToday = doneToday.length > 0
 
@@ -164,51 +173,144 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   }
   chosen.sort((a, b) => a.date.localeCompare(b.date))
 
-  // ── Fila de matemática ───────────────────────────────────────────────────
-  // O que foi planejado para uma sessão anterior conta como feito ao liberar
-  // pré-requisitos das seguintes. Se não for feito, o próximo cálculo ajusta.
-  const plannedBefore = new Set<string>()
-  const settled = (id: string) => statusOf(id) === 'done' || plannedBefore.has(id)
-  const moduleById = new Map(input.modules.map((m) => [m.id, m]))
-  const lessonsSettled = (moduleId: string) => {
-    const module = moduleById.get(moduleId)
-    // pré-requisito fora do catálogo (ex.: módulo seu que foi excluído) não bloqueia para sempre
-    return !module || module.items.filter((i) => i.type === 'lesson').every((i) => settled(i.id))
-  }
-  const eligible = (module: PlannerModule) => module.prerequisites.every(lessonsSettled)
-
-  const focusIndex = Math.max(0, input.modules.findIndex((m) => m.id === input.focusModuleId))
-  const ordered = [...input.modules.slice(focusIndex), ...input.modules.slice(0, focusIndex)]
-  const isPriority = (m: PlannerModule) => !!m.family && prefs.priorityFamilies.includes(m.family)
+  // ── Matemática: blocos do roadmap ────────────────────────────────────────
+  // O que foi planejado numa sessão anterior conta como feito para as seguintes
+  // (inclusive para liberar habilidades que dependem dela). Se não for feito,
+  // o próximo cálculo ajusta.
   const assigned = new Set<string>()
-  const pendingOf = (modules: PlannerModule[]) =>
-    modules.filter(eligible).flatMap((module) =>
-      module.items.filter((i) => statusOf(i.id) !== 'done' && !assigned.has(i.id)).map((item) => ({ item, module })),
-    )
-  // fila no estado atual, sem simular nada: base das limitações
-  const initialSequence = pendingOf(ordered)
-  const blockedModules = ordered.filter((m) => !eligible(m) && m.items.some((i) => statusOf(i.id) !== 'done'))
+  const exhausted = new Set<string>()
+  /** atividade que não coube em nenhum dia escolhido, nem sozinha */
+  const tooLong = new Map<string, { title: string; minutes: number }>()
+  const blocks = input.queue.map((block) => ({ block, pending: block.activities.filter((a) => statusOf(a.id) !== 'done') }))
+  const open = (pending: PlannerActivity[], date: string) =>
+    pending.filter((a) => !assigned.has(a.id) && !(input.postponed[a.id] && input.postponed[a.id] > date))
 
-  const postponedUntil = (id: string) => input.postponed[id]
-  const available = (id: string, date: string) => !assigned.has(id) && !(postponedUntil(id) && postponedUntil(id) > date)
+  /** Quanto de uma habilidade já entrou hoje (o que foi concluído conta nos limites dela). */
+  interface Spent {
+    theory: number
+    follow: number
+    practice: number
+    challenges: number
+    /** trechos cuja teoria foi estudada hoje: a Fixação deles pode vir em seguida */
+    units: number[]
+  }
+  const noSpent: Spent = { theory: 0, follow: 0, practice: 0, challenges: 0, units: [] }
+
+  /**
+   * O que uma habilidade põe nesta sessão, pelo passo em que ela está.
+   * `alone`: numa sessão ainda vazia, até quantos minutos uma atividade (ou um
+   * trecho de teoria) maior que o espaço pode entrar sozinha — o que sobra do
+   * dia depois da escola; 0 quando a sessão já tem algo.
+   */
+  const pick = (block: SkillBlock, available: PlannerActivity[], room: number, alone: number, spent: Spent): PlannerActivity[] => {
+    const out: PlannerActivity[] = []
+    let used = 0
+    const fitsRoom = (m: number) => used + m <= room + prefs.toleranceMinutes
+    /** maior que o espaço: só sozinha, sem ser cortada, e sem passar do dia */
+    const fitsAlone = (first: PlannerActivity, m: number) => {
+      if (alone <= 0) return false
+      if (m <= alone + prefs.toleranceMinutes) return true
+      tooLong.set(first.id, { title: first.title, minutes: m })
+      return false
+    }
+    const underCap = (already: number, m: number, cap: number) => already + m <= cap + prefs.toleranceMinutes
+
+    // teoria vista em outro dia: o que sobra do bloco é prática (hoje, a Fixação segue o trecho estudado)
+    if (block.step === 'aprender' && (available.some(isTheory) || spent.theory > 0)) {
+      // teoria por trecho, e logo depois a Fixação do mesmo trecho
+      const theory = available.filter(isTheory)
+      const units = [...new Set(theory.map((a) => a.unit ?? 0))]
+      const taken = new Set<number>()
+      let theoryUsed = spent.theory
+      for (const unit of units) {
+        const items = theory.filter((a) => (a.unit ?? 0) === unit)
+        const m = items.reduce((sum, a) => sum + minutes(a), 0)
+        if (!taken.size && !spent.theory) {
+          // trecho maior que o espaço só entra sozinho numa sessão vazia, sem ser cortado
+          if (!fitsRoom(m) && !fitsAlone(items[0], m)) return []
+        } else if (!fitsRoom(m) || !underCap(theoryUsed, m, prefs.theoryMinutes)) break
+        out.push(...items)
+        used += m
+        theoryUsed += m
+        taken.add(unit)
+        if (theoryUsed >= prefs.theoryMinutes) break
+      }
+      // a Fixação dos trechos de hoje (inclusive os já estudados hoje)
+      let follow = spent.follow
+      for (const a of available.filter((x) => x.kind === 'fixacao' && (taken.has(x.unit ?? -1) || spent.units.includes(x.unit ?? -1)))) {
+        const m = minutes(a)
+        if (!fitsRoom(m) || !underCap(follow, m, prefs.followUpMinutes)) break
+        out.push(a)
+        used += m
+        follow += m
+      }
+      return out
+    }
+
+    if (block.step === 'desafiar' && !block.substitute) {
+      for (const a of available) {
+        if (spent.challenges + out.length >= prefs.challengesPerSession || !fitsRoom(minutes(a))) break
+        out.push(a)
+        used += minutes(a)
+      }
+      return out
+    }
+
+    // Fixação, Embasamento, ou prática do curso no lugar de desafios
+    let practice = spent.practice
+    for (const a of available) {
+      const m = minutes(a)
+      if (!out.length && !practice) {
+        if (!fitsRoom(m) && !fitsAlone(a, m)) break
+      } else if (!fitsRoom(m) || !underCap(practice, m, prefs.practiceMinutes)) break
+      out.push(a)
+      used += m
+      practice += m
+      // uma lista de Embasamento por vez
+      if (a.kind === 'embasamento' || practice >= prefs.practiceMinutes) break
+    }
+    return out
+  }
+
+  const task = (activity: PlannerActivity, block: SkillBlock | undefined, source: PlannedTask['source'], done = false): PlannedTask => {
+    const { minutes: m, estimated } = source === 'review' ? { minutes: prefs.reviewMinutes, estimated: true } : minutesOf(activity, prefs)
+    return {
+      itemId: activity.id,
+      title: activity.title,
+      kind: activity.kind,
+      ...(activity.practiceLevel && { practiceLevel: activity.practiceLevel }),
+      ...(activity.moduleId && { moduleId: activity.moduleId, moduleCode: activity.moduleCode }),
+      ...(activity.url && { url: activity.url }),
+      minutes: m,
+      estimated,
+      source,
+      ...(block
+        ? {
+            skillId: block.skillId,
+            skillName: block.skillName,
+            step: block.step,
+            reason: block.reason,
+            olympic: block.olympic,
+            ...(block.substitute && { substitute: true }),
+          }
+        : activity.skillId
+          ? { skillId: activity.skillId }
+          : {}),
+      done,
+    }
+  }
+  const blockOf = (activityId: string) => input.queue.find((b) => b.activities.some((a) => a.id === activityId))
 
   const dueReviews = input.reviews
-    .filter((r) => itemIndex.has(r.itemId))
+    .filter((r) => known.has(r.itemId))
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.itemId.localeCompare(b.itemId))
   const reviewed = new Set<string>()
   // revisão respondida hoje já saiu da fila (a próxima ficou para depois), mas o tempo dela
   // conta na sessão de hoje: responder não abre espaço para tarefa nova
-  const reviewedToday = input.reviews.filter((r) => r.reviewedOn === today && itemIndex.has(r.itemId))
-
-  const task = (item: PlannerItem, module: PlannerModule, source: TaskSource, done = false): PlannedTask => {
-    const { minutes, estimated } =
-      source === 'review' ? { minutes: prefs.reviewMinutes, estimated: true } : minutesOf(item, prefs)
-    return { itemId: item.id, moduleId: module.id, moduleCode: module.code, title: item.title, type: item.type, minutes, estimated, source, done }
-  }
+  const reviewedToday = input.reviews.filter((r) => r.reviewedOn === today && known.has(r.itemId))
 
   const sessions: MathSession[] = []
-  /** atividade que não coube em nenhum dia escolhido, nem sozinha */
-  const tooLong = new Map<string, { title: string; minutes: number }>()
+  let short = false
   for (const { date, kind } of chosen) {
     const budget = Math.max(0, mathRoom(date))
     // dia bloqueado em que você já estudou: fica o que foi feito, nada novo
@@ -222,82 +324,136 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     let used = 0
     const doneTasks: PlannedTask[] = []
     if (date === today) {
-      for (const item of doneToday) {
-        const t = task(item, itemIndex.get(item.id)!.module, 'sequence', true)
+      for (const activity of doneToday) {
+        const t = task(activity, blockOf(activity.id), 'skill', true)
         doneTasks.push(t)
         used += t.minutes
       }
     }
-    const fits = (minutes: number) => !frozen && used + minutes <= budget + prefs.toleranceMinutes
-    // atividade maior que a sessão só entra sozinha, e só se couber no dia depois da escola
-    const fitsAlone = (minutes: number) => !frozen && minutes <= dayRoom(date) + prefs.toleranceMinutes
+    const fits = (m: number) => !frozen && used + m <= budget + prefs.toleranceMinutes
 
     const reviews: PlannedTask[] = []
     let reviewUsed = 0
     if (date === today) {
       for (const review of reviewedToday) {
-        const { item, module } = itemIndex.get(review.itemId)!
-        reviews.push(task(item, module, 'review', true))
+        reviews.push(task(known.get(review.itemId)!.activity, undefined, 'review', true))
         reviewed.add(review.itemId)
         reviewUsed += prefs.reviewMinutes
         used += prefs.reviewMinutes
       }
     }
     for (const review of dueReviews) {
-      // revisão de algo ainda não concluído não faz sentido: a atividade entra pela trilha
+      // revisão de algo ainda não concluído não faz sentido: a atividade entra pelo caminho
       if (review.dueOn > date || reviewed.has(review.itemId) || statusOf(review.itemId) !== 'done') continue
       if (reviewUsed + prefs.reviewMinutes > prefs.maxReviewMinutes || !fits(prefs.reviewMinutes)) break
-      const { item, module } = itemIndex.get(review.itemId)!
-      reviews.push(task(item, module, 'review'))
+      reviews.push(task(known.get(review.itemId)!.activity, undefined, 'review'))
       reviewed.add(review.itemId)
       assigned.add(review.itemId)
       reviewUsed += prefs.reviewMinutes
       used += prefs.reviewMinutes
     }
 
-    const prioritized: PlannedTask[] = []
-    let priorityUsed = 0
-    for (const { item, module } of pendingOf(ordered.filter(isPriority))) {
-      if (!available(item.id, date)) continue
-      const { minutes } = minutesOf(item, prefs)
-      if (priorityUsed + minutes > prefs.priorityMinutes || !fits(minutes)) break
-      prioritized.push(task(item, module, 'priority'))
-      assigned.add(item.id)
-      priorityUsed += minutes
-      used += minutes
+    const skillTasks: PlannedTask[] = []
+    // o que você já concluiu hoje conta: habilidades presentes, teoria e limites de cada uma
+    const spentBy = new Map<string, Spent>()
+    for (const t of doneTasks) {
+      if (!t.skillId) continue
+      const spent = { ...(spentBy.get(t.skillId) ?? noSpent) }
+      const unit = known.get(t.itemId)?.activity.unit
+      if (t.kind === 'desafio') spent.challenges += 1
+      else if (t.step === 'aprender' && isTheory(t)) {
+        spent.theory += t.minutes
+        if (unit !== undefined) spent.units = [...spent.units, unit]
+      } else if (t.step === 'aprender') spent.follow += t.minutes
+      else spent.practice += t.minutes
+      spentBy.set(t.skillId, spent)
     }
-
-    const sequenced: PlannedTask[] = []
-    for (const { item, module } of pendingOf(ordered)) {
-      if (!available(item.id, date)) continue
-      const { minutes } = minutesOf(item, prefs)
-      const empty = !reviews.length && !prioritized.length && !sequenced.length && !doneTasks.length
-      // atividade maior que a sessão inteira entra sozinha, sem ser cortada
-      if (frozen || (!fits(minutes) && !(empty && fitsAlone(minutes)))) {
-        if (empty && !frozen) tooLong.set(item.id, { title: item.title, minutes })
-        break
+    const here = new Set(spentBy.keys())
+    const picked = new Set<string>()
+    let theoryHere = doneTasks.some((t) => t.step === 'aprender')
+    const exhaustedBefore = new Set(exhausted)
+    for (const entry of frozen ? [] : blocks) {
+      const { block } = entry
+      const continuing = here.has(block.skillId) && !picked.has(block.skillId)
+      if (!continuing && here.size >= prefs.maxSkillsPerSession) continue
+      if (picked.has(block.skillId) || exhausted.has(block.skillId)) continue
+      // pré-requisito só vale se o bloco dele foi todo planejado numa sessão anterior
+      if (!block.requires.every((id) => exhaustedBefore.has(id))) continue
+      if (block.step === 'aprender' && theoryHere && !continuing) continue
+      const room = budget - used
+      if (room < MIN_BLOCK_MINUTES && (here.size || skillTasks.length)) break
+      const empty = !doneTasks.length && !reviews.length && !skillTasks.length
+      const alone = empty ? Math.max(0, dayRoom(date)) : 0
+      const chosenNow = pick(block, open(entry.pending, date), room, alone, spentBy.get(block.skillId) ?? noSpent)
+      if (!chosenNow.length) continue
+      for (const a of chosenNow) {
+        const t = task(a, block, 'skill')
+        skillTasks.push(t)
+        assigned.add(a.id)
+        used += t.minutes
       }
-      sequenced.push(task(item, module, 'sequence'))
-      assigned.add(item.id)
-      used += minutes
-      if (empty && used > budget) break
+      here.add(block.skillId)
+      picked.add(block.skillId)
+      if (block.step === 'aprender') theoryHere = true
+      if (entry.pending.every((a) => assigned.has(a.id))) exhausted.add(block.skillId)
     }
 
-    const tasks = [...doneTasks, ...reviews, ...sequenced, ...prioritized]
-    for (const t of [...sequenced, ...prioritized]) plannedBefore.add(t.itemId)
+    const tasks = [...doneTasks, ...reviews, ...skillTasks]
     if (!tasks.length) continue // sem tarefa real, não há sessão
-    sessions.push({ date, kind, tasks, plannedMinutes: tasks.reduce((sum, t) => sum + t.minutes, 0), budgetMinutes: budget })
+    const plannedMinutes = tasks.reduce((sum, t) => sum + t.minutes, 0)
+    if (kind === 'required' && !frozen && plannedMinutes < budget * SHORT_SESSION) short = true
+    sessions.push({ date, kind, tasks, plannedMinutes, budgetMinutes: budget })
   }
 
-  if (!sessions.length && chosen.length && (initialSequence.length || dueReviews.length)) {
-    limitations.push({ code: 'nothing-eligible', message: 'Nada a planejar nesta semana: o que falta está adiado para depois.' })
-  }
-  if (!initialSequence.length && !dueReviews.length) {
+  // ── O que o plano não consegue fazer, dito como é ────────────────────────
+  const gaps = input.gaps ?? []
+  const noChallenges = gaps.filter((g) => g.kind === 'no-challenges')
+  if (noChallenges.length) {
+    const substituted = input.queue.some((b) => b.substitute)
     limitations.push({
-      code: blockedModules.length ? 'blocked-by-prerequisites' : 'nothing-eligible',
-      message: blockedModules.length
-        ? `Nada liberado agora: ${blockedModules.map((m) => m.code).slice(0, 3).join(', ')} esperam pré-requisitos.`
-        : 'Nenhuma atividade de matemática pendente no catálogo.',
+      code: 'no-challenges',
+      message: `Sem desafio olímpico cadastrado para ${listPt(noChallenges.map((g) => g.skillName))}. O Atlas não inventa problemas: cadastre no Banco olímpico.${
+        substituted ? ' Enquanto isso, entra prática do curso, como você pediu.' : ''
+      }`,
+    })
+  }
+  const nothingPending = gaps.filter((g) => g.kind === 'nothing-pending')
+  if (nothingPending.length) {
+    notes.push({
+      code: 'nothing-pending',
+      message: `${listPt(nothingPending.map((g) => g.skillName))}: nada pendente no material do curso para o passo atual. Reveja pela Revisão ou ajuste a avaliação.`,
+    })
+  }
+  const noMaterial = gaps.filter((g) => g.kind === 'no-material')
+  if (noMaterial.length) {
+    notes.push({
+      code: 'no-material',
+      message: `${listPt(noMaterial.map((g) => g.skillName))}: sem material no curso. O treino depende de desafios no Banco olímpico.`,
+    })
+  }
+  const unmapped = input.unmapped ?? []
+  if (unmapped.length) {
+    notes.push({
+      code: 'custom-unplanned',
+      message: `${unmapped.length === 1 ? 'Seu módulo' : 'Seus módulos'} ${listPt(unmapped.map((m) => m.code))} não ${
+        unmapped.length === 1 ? 'está ligado' : 'estão ligados'
+      } a uma habilidade do Atlas: o plano não ${unmapped.length === 1 ? 'o agenda' : 'os agenda'}. Estude pela Trilha, em Materiais do curso.`,
+    })
+  }
+  if (!sessions.length && chosen.length) {
+    if (!blocks.some((b) => b.pending.length) && !dueReviews.length) {
+      limitations.push({
+        code: 'nothing-eligible',
+        message: 'Nada a planejar no seu caminho agora: as habilidades dele estão prontas, dominadas ou sem atividade disponível.',
+      })
+    } else {
+      limitations.push({ code: 'nothing-eligible', message: 'Nada a planejar nesta semana: o que falta está adiado para depois.' })
+    }
+  }
+  if (short) {
+    notes.push({
+      code: 'session-short',
+      message: 'Algumas sessões ficaram mais curtas: o Atlas não completa o tempo com aulas que não são o seu passo agora.',
     })
   }
   for (const [id, { title, minutes }] of tooLong) {
