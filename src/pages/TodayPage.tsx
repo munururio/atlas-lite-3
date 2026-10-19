@@ -14,6 +14,7 @@ import { cn } from '../lib/cn'
 import { formatToday, relativeDay } from '../lib/date'
 import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
 import { listPt } from '../lib/text'
+import { greetingFor, situationFrom } from '../planner/greeting'
 import { usePlans, type Plans } from '../planner/plans'
 import type { PlannedTask } from '../planner/types'
 import { progressOf, splitReviews, statusOf, useCatalog } from '../state/catalog'
@@ -410,8 +411,23 @@ function SchoolToday({ plans }: { plans: Plans }) {
   )
 }
 
+/** Semente da frase do topo: a mesma enquanto o app está aberto, outra quando você volta. */
+function greetingSeed(today: string): number {
+  let visit = 0
+  try {
+    const saved = sessionStorage.getItem('atlas.greeting')
+    visit = saved ? Number(saved) || 0 : Math.floor(Math.random() * 997)
+    if (!saved) sessionStorage.setItem('atlas.greeting', String(visit))
+  } catch {
+    // sem armazenamento: a frase muda só com o dia
+  }
+  return [...today].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 1_000_003, visit)
+}
+
 export default function TodayPage() {
   const plans = usePlans()
+  const [seed] = useState(() => greetingSeed(plans.today))
+  const greeting = greetingFor(situationFrom(plans), seed)
 
   return (
     <Page width="wide">
@@ -425,8 +441,13 @@ export default function TodayPage() {
           <div>
             <div className="pb-2 pt-6">
               <p className="text-[13px] text-faint">{formatToday()}</p>
-              <h1 className="mt-1 font-display text-[30px] font-medium leading-tight tracking-[-0.025em] text-ink">
-                Vamos estudar?
+              <h1
+                className={cn(
+                  'mt-1 text-balance font-display font-medium leading-tight tracking-[-0.025em] text-ink',
+                  greeting.length > 32 ? 'text-[24px]' : 'text-[30px]',
+                )}
+              >
+                {greeting}
               </h1>
             </div>
             <div className="mt-4">
