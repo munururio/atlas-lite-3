@@ -55,4 +55,17 @@ describe('motor com o catálogo real do curso', () => {
     }
     expect(planFor(state).sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.resumo', source: 'review' })
   })
+
+  it('revisão respondida hoje fica na sessão de hoje como feita, pelo dia local da resposta', () => {
+    const state: AtlasState = {
+      ...initialState,
+      records: { 'mod-1.resumo': { itemId: 'mod-1.resumo', status: 'done', completedAt: '2026-10-10T12:00:00', updatedAt: '2026-10-10T12:00:00' } },
+      reviews: [{ id: 'r', itemId: 'mod-1.resumo', dueAt: '2026-10-28T00:00:00', result: 'solo', reviewedAt: '2026-10-21T15:00:00' }],
+    }
+    // quarta (dia de sessão), antes e depois de responder
+    const before = planFor({ ...state, reviews: [{ id: 'r', itemId: 'mod-1.resumo', dueAt: '2026-10-21T12:00:00' }] }, [], '2026-10-21')
+    const after = planFor(state, [], '2026-10-21')
+    expect(after.sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.resumo', source: 'review', done: true })
+    expect(after.sessions[0].plannedMinutes).toBe(before.sessions[0].plannedMinutes)
+  })
 })

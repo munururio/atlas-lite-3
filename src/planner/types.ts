@@ -91,7 +91,8 @@ export interface PlannerInput {
   /** módulo em andamento: vem antes dos demais na sequência */
   focusModuleId?: string
   progress: Record<string, PlannerProgress>
-  reviews: Array<{ itemId: string; dueOn: string }>
+  /** revisões marcadas; `reviewedOn` = dia em que foi respondida pela última vez */
+  reviews: Array<{ itemId: string; dueOn: string; reviewedOn?: string }>
   exams: PlannerExam[]
   /** dias que você marcou como indisponíveis */
   unavailable: string[]

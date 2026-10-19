@@ -148,6 +148,26 @@ describe('revisões', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
+  it('revisão respondida hoje consome a sessão de hoje: responder não traz tarefa nova', () => {
+    const reviews = ['b1.l1', 'b1.l2', 'b1.x1'].map((itemId) => ({ itemId, dueOn: MON }))
+    const before = plan({ today: WED, progress: done('b1.l1', 'b1.l2', 'b1.x1'), reviews })
+    const today = before.sessions[0]
+    expect(today.date).toBe(WED)
+    // respondidas hoje: a próxima revisão vai para daqui a alguns dias
+    const answered = reviews.map((r, i) => (i < 2 ? { ...r, dueOn: SAT, reviewedOn: WED } : r))
+    const after = plan({ today: WED, progress: done('b1.l1', 'b1.l2', 'b1.x1'), reviews: answered })
+    const now = after.sessions[0]
+    expect(now.date).toBe(WED)
+    expect(now.tasks.filter((t) => t.source === 'review').map((t) => [t.itemId, t.done])).toEqual([
+      ['b1.l1', true],
+      ['b1.l2', true],
+      ['b1.x1', false],
+    ])
+    expect(now.plannedMinutes).toBe(today.plannedMinutes)
+    const pending = (s: typeof now) => s.tasks.filter((t) => !t.done && t.source !== 'review').map((t) => t.itemId)
+    expect(pending(now)).toEqual(pending(today))
+  })
+
   it('revisão marcada para depois não entra antes da data', () => {
     const p = plan({ progress: done('b1.l1'), reviews: [{ itemId: 'b1.l1', dueOn: THU }] })
     expect(p.sessions[0].tasks.some((t) => t.source === 'review')).toBe(false)
