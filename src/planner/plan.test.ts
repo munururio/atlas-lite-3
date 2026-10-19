@@ -164,6 +164,26 @@ describe('revisões', () => {
     expect(new Set(ids).size).toBe(ids.length)
   })
 
+  it('revisão respondida hoje consome a sessão de hoje: responder não traz tarefa nova', () => {
+    const reviews = ['b1.l1', 'b1.l2', 'b1.x1'].map((itemId) => ({ itemId, dueOn: MON }))
+    const before = plan({ today: WED, progress: done('b1.l1', 'b1.l2', 'b1.x1'), reviews })
+    const today = before.sessions[0]
+    expect(today.date).toBe(WED)
+    // respondidas hoje: a próxima revisão vai para daqui a alguns dias
+    const answered = reviews.map((r, i) => (i < 2 ? { ...r, dueOn: SAT, reviewedOn: WED } : r))
+    const after = plan({ today: WED, progress: done('b1.l1', 'b1.l2', 'b1.x1'), reviews: answered })
+    const now = after.sessions[0]
+    expect(now.date).toBe(WED)
+    expect(now.tasks.filter((t) => t.source === 'review').map((t) => [t.itemId, t.done])).toEqual([
+      ['b1.l1', true],
+      ['b1.l2', true],
+      ['b1.x1', false],
+    ])
+    expect(now.plannedMinutes).toBe(today.plannedMinutes)
+    const pending = (s: typeof now) => s.tasks.filter((t) => !t.done && t.source !== 'review').map((t) => t.itemId)
+    expect(pending(now)).toEqual(pending(today))
+  })
+
   it('revisão marcada para depois não entra antes da data', () => {
     const p = plan({ progress: done('b1.l1'), reviews: [{ itemId: 'b1.l1', dueOn: THU }] })
     expect(p.sessions[0].tasks.some((t) => t.source === 'review')).toBe(false)
@@ -322,6 +342,16 @@ describe('escola em primeiro lugar: bloqueio, não preferência', () => {
     // véspera de prova já realizada (antecipada) não bloqueia
     const early = plan({ today: WED, exams: [exam('Química', THU, 'normal', { done: true })] })
     expect(early.blockedDays.map((d) => d.date)).toEqual([THU])
+  })
+
+  it('véspera: preparação de outra matéria já feita hoje conta no tempo do dia', () => {
+    const c = exam('C', SAT, 'normal')
+    // hoje você estudou C (30 min); as preparações da véspera dividem o que sobra dos 90 min
+    const p = plan({ exams: [exam('A', TUE, 'dificil'), exam('B', TUE, 'normal'), c], schoolDone: [prep(MON, c.id)], preferences: { dailyMinutes: 90 } })
+    const mon = p.schoolBlocks.filter((b) => b.date === MON)
+    expect(mon.find((b) => b.subject === 'C')).toMatchObject({ kind: 'daily', done: true, minutes: 30 })
+    expect(mon.reduce((sum, b) => sum + b.minutes, 0)).toBeLessThanOrEqual(90)
+    expect(p.limitations.find((l) => l.code === 'school-tight')?.message).toMatch(/60 min disponíveis/)
   })
 
   it('véspera com muitas provas e pouco tempo: a soma nunca passa do dia; o que não cabe é dito', () => {
