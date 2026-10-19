@@ -1,0 +1,58 @@
+import { describe, expect, it } from 'vitest'
+import type { ExamView } from '../data/exams'
+import { buildCatalog } from '../state/catalog'
+import { initialState, type AtlasState } from '../state/store'
+import { plannerInputFrom } from './fromApp'
+import { generateWeeklyPlan } from './plan'
+
+const catalog = buildCatalog(initialState)
+const MON = '2026-10-19'
+
+// prova FICTÍCIA, só para o teste
+const exam: ExamView = { id: 'local-teste', subject: 'Biologia', date: '2026-10-24', type: 'trimestral', difficulty: 'normal', done: false, source: 'created', orphan: false }
+
+const planFor = (state: AtlasState, exams: ExamView[] = [], today = MON) =>
+  generateWeeklyPlan(plannerInputFrom({ today, catalog, state, exams }))
+
+describe('motor com o catálogo real do curso', () => {
+  it('sem progresso: 2 sessões + opcional, começando pelo início do curso, só com atividades que existem', () => {
+    const plan = planFor(initialState)
+    expect(plan.sessions.map((s) => s.kind)).toEqual(['required', 'required', 'optional'])
+    expect(plan.sessions[0].tasks[0].itemId).toBe('mod-1.aula-3')
+    for (const session of plan.sessions) {
+      expect(session.plannedMinutes).toBeLessThanOrEqual(session.budgetMinutes + 5)
+      for (const task of session.tasks) expect(catalog.itemById.has(task.itemId), task.itemId).toBe(true)
+    }
+    const all = plan.sessions.flatMap((s) => s.tasks.map((t) => t.itemId))
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('o progresso salvo entra pelo dia local de conclusão', () => {
+    const state: AtlasState = {
+      ...initialState,
+      records: {
+        'mod-1.aula-3': { itemId: 'mod-1.aula-3', status: 'done', completedAt: '2026-10-19T15:00:00', updatedAt: '2026-10-19T15:00:00' },
+      },
+    }
+    const plan = planFor(state)
+    expect(plan.sessions[0]).toMatchObject({ date: MON })
+    expect(plan.sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.aula-3', done: true })
+  })
+
+  it('provas da agenda viram blocos genéricos com o nome da matéria', () => {
+    const plan = planFor(initialState, [exam])
+    expect(plan.schoolBlocks.map((b) => [b.date, b.label])).toEqual([
+      ['2026-10-22', 'Estudar Biologia'],
+      ['2026-10-23', 'Estudar Biologia'],
+    ])
+  })
+
+  it('revisões salvas entram pela data de vencimento', () => {
+    const state: AtlasState = {
+      ...initialState,
+      records: { 'mod-1.resumo': { itemId: 'mod-1.resumo', status: 'done', completedAt: '2026-10-10T12:00:00', updatedAt: '2026-10-10T12:00:00' } },
+      reviews: [{ id: 'r', itemId: 'mod-1.resumo', dueAt: '2026-10-19T12:00:00' }],
+    }
+    expect(planFor(state).sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.resumo', source: 'review' })
+  })
+})

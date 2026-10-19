@@ -45,6 +45,35 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - `Carregar exemplos`, na Revisão, cria 3 revisões marcadas como `demo`. Os intervalos são fixos (2 e 7 dias).
 
 
+## Motor de planejamento (v0.4)
+
+`src/planner/` contém o motor que monta a semana de estudos. Ele é **puro e determinístico**: recebe a data de hoje, o catálogo, o progresso, as revisões, as provas, os dias indisponíveis e as atividades adiadas, e devolve sempre o mesmo plano para a mesma entrada. Não lê relógio, armazenamento nem tela. O adaptador `plannerInputFrom` converte o estado do app.
+
+**Configuração inicial** (`DEFAULT_PREFERENCES`, do PLANEJADOR):
+- 2 sessões de matemática por semana, mais 1 opcional;
+- 90 min nominais por sessão, contando aulas, listas e revisões;
+- dias preferidos de quarta a sábado, como preferência, não regra.
+
+**Como uma sessão é montada** (só atividades inteiras; uma maior que a sessão entra sozinha, sem corte):
+1. O que você concluiu hoje: consome o orçamento de hoje, então terminar rápido não traz tarefa nova.
+2. Revisões vencidas, até 30 min.
+3. Combinatória e probabilidade, quando liberadas, até 30 min (prioridade do PLANEJADOR).
+4. A sequência da trilha: o módulo em foco, depois a ordem do curso.
+
+**Pré-requisitos:** um módulo entra quando as **aulas** dos pré-requisitos estão concluídas, ou planejadas numa sessão anterior da mesma semana. Exercícios e listas pendentes não bloqueiam.
+
+**Semanas:**
+- sessões já feitas na semana contam para a meta;
+- sessão perdida não vira dívida, porque o plano é recalculado do progresso real;
+- sem dias livres, ou com menos dias do que a meta, o plano diz isso em `limitations`.
+
+**Provas:**
+- blocos genéricos "Estudar <matéria>" nos dias anteriores, pela dificuldade (leve 1, normal 2, difícil 3; até 2 por dia), sem inventar conteúdo;
+- a matemática evita o dia da prova e a véspera de prova difícil quando há alternativa;
+- a sessão opcional é suspensa em semanas pesadas.
+
+**Honestidade:** se não houver o que planejar (tudo concluído, bloqueado por pré-requisitos ou adiado), o plano volta vazio com o motivo, nunca com uma agenda falsa. Os tempos vêm marcados como estimativa quando não foram conferidos.
+
 
 ## Calendário escolar (JSON)
 
@@ -88,7 +117,7 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 - Ordem de estudo própria, pré-requisitos e metas semanais (o modelo de dados já tem os campos).
 - Agendamento adaptável de revisões.
 - PWA instalável (manifest e service worker).
-- Distribuição automática de estudos considerando as provas (planejada para a v0.4).
+- Ajustar o motor pelo desempenho e pelo tempo real (fase 4 do PLANEJADOR).
 - Interface para importar o JSON do calendário (por enquanto, basta atualizar o arquivo no código).
 
 ## Estrutura
@@ -97,7 +126,8 @@ Itens inválidos são ignorados, nunca corrigidos no chute. A Agenda mostra quan
 scripts/       extração do material do curso
 src/
   data/        tipos, catálogo do curso (catalogo.json + courseCatalog.ts) e calendário escolar (JSON)
-  state/       stores (useSyncExternalStore + localStorage), seletores e lógica da agenda (+ testes)
+  state/       stores (useSyncExternalStore + localStorage), seletores, migrações e lógica da agenda (+ testes)
+  planner/     motor de planejamento semanal, puro (+ testes)
   components/  shell de navegação, anel, folhas, toasts, primitivas
   pages/       Hoje, Trilha, Módulo, Sessão, Revisão, Agenda
 ```
