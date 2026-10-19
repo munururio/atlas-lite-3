@@ -89,8 +89,9 @@ export function buildQueue(args: {
     if (!seen) unit += 1
   }
 
+  // com o trecho: o que você concluiu hoje diz qual Fixação vem em seguida
   const activities: PlannerActivity[] = [
-    ...[...catalog.itemById.values()].map((item) => itemActivity(item, catalog, view.skillsByItem)),
+    ...[...catalog.itemById.values()].map((item) => itemActivity(item, catalog, view.skillsByItem, unitOf.get(item.id))),
     ...args.problems.map(problemActivity),
   ]
 
