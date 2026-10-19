@@ -305,6 +305,9 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     .filter((r) => known.has(r.itemId))
     .sort((a, b) => a.dueOn.localeCompare(b.dueOn) || a.itemId.localeCompare(b.itemId))
   const reviewed = new Set<string>()
+  // revisão respondida hoje já saiu da fila (a próxima ficou para depois), mas o tempo dela
+  // conta na sessão de hoje: responder não abre espaço para tarefa nova
+  const reviewedToday = input.reviews.filter((r) => r.reviewedOn === today && known.has(r.itemId))
 
   const sessions: MathSession[] = []
   let short = false
@@ -331,6 +334,14 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
 
     const reviews: PlannedTask[] = []
     let reviewUsed = 0
+    if (date === today) {
+      for (const review of reviewedToday) {
+        reviews.push(task(known.get(review.itemId)!.activity, undefined, 'review', true))
+        reviewed.add(review.itemId)
+        reviewUsed += prefs.reviewMinutes
+        used += prefs.reviewMinutes
+      }
+    }
     for (const review of dueReviews) {
       // revisão de algo ainda não concluído não faz sentido: a atividade entra pelo caminho
       if (review.dueOn > date || reviewed.has(review.itemId) || statusOf(review.itemId) !== 'done') continue
