@@ -110,6 +110,25 @@ describe('persistência local', () => {
     ])
   })
 
+  it('preparações concluídas sobrevivem a reabrir; registros quebrados são descartados', () => {
+    const storage = new MemoryStorage()
+    const store = createExamStore(storage, [fisica])
+    store.dispatch({ type: 'setPrepDone', date: '2026-11-05', examId: 't3-fisica', done: true })
+    expect(createExamStore(storage, [fisica]).getState().prep).toEqual([{ date: '2026-11-05', examId: 't3-fisica' }])
+
+    const broken = new MemoryStorage()
+    broken.setItem(
+      EXAMS_STORAGE_KEY,
+      JSON.stringify({
+        version: 1,
+        created: [],
+        imported: {},
+        prep: [{ date: '2026-11-05', examId: 'a' }, { date: '2026-11-05', examId: 'a' }, { date: 'ontem', examId: 'b' }, null, { date: '2026-11-06' }],
+      }),
+    )
+    expect(createExamStore(broken, []).getState().prep).toEqual([{ date: '2026-11-05', examId: 'a' }])
+  })
+
   it('abrir o app sem alterações não grava nada', () => {
     const storage = new MemoryStorage()
     createExamStore(storage, [fisica])

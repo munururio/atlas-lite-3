@@ -11,6 +11,7 @@ import { EXAM_TYPE_LABEL } from '../data/exams'
 import type { Module, StudyItem } from '../data/types'
 import { cn } from '../lib/cn'
 import { formatToday, relativeDay } from '../lib/date'
+import { listPt } from '../lib/text'
 import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
 import { usePlans, type Plans } from '../planner/plans'
 import { progressOf, splitReviews, statusOf, upcomingItems, useCatalog } from '../state/catalog'
@@ -44,7 +45,10 @@ function Section({ id, title, link, children }: { id: string; title: string; lin
 function UpcomingExams() {
   const exams = useExams()
   const today = toDateKey()
-  const next = exams.filter((e) => !e.done && e.date >= today).slice(0, EXAMS_ON_TODAY)
+  const upcoming = exams.filter((e) => !e.done && e.date >= today)
+  // várias provas no mesmo dia aparecem todas, mesmo passando do resumo
+  const cut = upcoming[EXAMS_ON_TODAY - 1]?.date
+  const next = upcoming.filter((e, i) => i < EXAMS_ON_TODAY || e.date === cut)
 
   return (
     <Section id="exams-heading" title="Provas" link={{ to: '/agenda', label: 'Agenda' }}>
@@ -134,12 +138,39 @@ function PlanCard({ plans }: { plans: Plans }) {
   const [expanded, setExpanded] = useState(false)
   const session = plans.todaySession ?? plans.upcoming
   const isToday = !!plans.todaySession
+  const blockedToday = plans.current.blockedDays.find((d) => d.date === plans.today)
+
+  // véspera ou dia de prova: hoje a escola vem primeiro, sem matemática nova
+  if (!isToday && blockedToday) {
+    return (
+      <Card className="p-5">
+        <Eyebrow>Matemática</Eyebrow>
+        <p className="mt-2 font-display text-[20px] font-medium leading-snug text-ink">Hoje sem matemática</p>
+        <p className="mt-1 text-[14px] leading-relaxed text-mute">
+          {blockedToday.kind === 'eve'
+            ? `Amanhã tem prova de ${listPt(blockedToday.subjects)}: hoje a prioridade é a escola.`
+            : `Hoje tem prova de ${listPt(blockedToday.subjects)}.`}{' '}
+          O treino olímpico continua na próxima sessão, sem dívida.
+        </p>
+        {plans.upcoming && (
+          <Link
+            to="/semana"
+            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-[14px] text-mute hover:text-ink"
+          >
+            <span className="text-faint">Próxima sessão:</span>
+            <span className="min-w-0 flex-1 truncate text-ink">{formatDay(plans.upcoming.date)}</span>
+            <ChevronRight size={16} aria-hidden />
+          </Link>
+        )}
+      </Card>
+    )
+  }
 
   if (!session) {
     const [next] = upcomingItems(state, catalog, 1)
     const reasons = [...plans.current.limitations, ...plans.next.limitations].map((l) => l.message)
     return (
-      <Card className="mt-5 p-5">
+      <Card className="p-5">
         <Eyebrow>Plano da semana</Eyebrow>
         <p className="mt-2 font-display text-[20px] font-medium leading-snug text-ink">Nenhuma sessão planejada</p>
         <ul className="mt-2 space-y-1 text-[14px] leading-relaxed text-mute">
@@ -172,7 +203,7 @@ function PlanCard({ plans }: { plans: Plans }) {
   const action = !isToday ? 'Adiantar' : done.length ? 'Continuar' : 'Começar'
 
   return (
-    <Card className="mt-5 overflow-hidden">
+    <Card className="overflow-hidden">
       <div className="px-5 pt-5">
         <div className="flex items-center justify-between gap-3">
           <Eyebrow>{isToday ? `Sessão de hoje · ${kind}` : 'Próxima sessão'}</Eyebrow>
@@ -244,20 +275,27 @@ function PlanCard({ plans }: { plans: Plans }) {
   )
 }
 
-/** Blocos escolares de hoje, separados da matemática. */
+/** Escola de hoje: a preparação diária ou, na véspera, uma para cada prova de amanhã. */
 function SchoolToday({ plans }: { plans: Plans }) {
   const blocks = plans.current.schoolBlocks.filter((b) => b.date === plans.today)
   if (!blocks.length) return null
+  const eve = blocks.some((b) => b.kind === 'eve')
+  const pending = blocks.filter((b) => !b.done).reduce((sum, b) => sum + b.minutes, 0)
   return (
-    <section className="mt-6" aria-labelledby="school-heading">
-      <Eyebrow className="px-1">
-        <span id="school-heading">Escola hoje</span>
-      </Eyebrow>
-      <ul className="mt-1">
-        {blocks.map((block) => (
-          <SchoolBlockRow key={block.id} block={block} today={plans.today} />
-        ))}
-      </ul>
+    <section aria-labelledby="school-heading">
+      <Card className="overflow-hidden">
+        <div className="flex items-center justify-between gap-3 px-5 pt-5">
+          <Eyebrow>
+            <span id="school-heading">{eve ? 'Escola hoje · véspera' : 'Escola hoje'}</span>
+          </Eyebrow>
+          <span className="font-mono text-[12px] text-faint tabular">{pending ? `~${minutesLabel(pending)}` : 'feito'}</span>
+        </div>
+        <ul className="mt-2 px-3 pb-2">
+          {blocks.map((block) => (
+            <SchoolBlockRow key={block.id} block={block} today={plans.today} />
+          ))}
+        </ul>
+      </Card>
     </section>
   )
 }
@@ -290,8 +328,20 @@ export default function TodayPage() {
             <div className="mt-4">
               <ViewSwitch />
             </div>
-            <PlanCard plans={plans} />
-            <SchoolToday plans={plans} />
+            {/* véspera ou dia de prova: a escola vem antes da matemática */}
+            <div className="mt-5 flex flex-col gap-5">
+              {plans.current.blockedDays.some((d) => d.date === plans.today) ? (
+                <>
+                  <SchoolToday plans={plans} />
+                  <PlanCard plans={plans} />
+                </>
+              ) : (
+                <>
+                  <PlanCard plans={plans} />
+                  <SchoolToday plans={plans} />
+                </>
+              )}
+            </div>
           </div>
 
           <aside className="mt-8 space-y-7 lg:mt-[92px]">

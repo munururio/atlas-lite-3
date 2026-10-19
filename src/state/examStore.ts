@@ -10,6 +10,7 @@ import {
   sanitizeExamState,
   type ExamAction,
   type ExamState,
+  type PrepRecord,
 } from './agenda'
 
 /**
@@ -104,6 +105,14 @@ if (typeof window !== 'undefined') {
 /** Versão atual de uma prova, lida direto do armazenamento em memória. */
 export function currentExam(id: string): ExamView | undefined {
   return mergeExams(examStore.getState(), schoolCalendar.exams).find((exam) => exam.id === id)
+}
+
+const NO_PREP: PrepRecord[] = []
+
+/** Preparações escolares concluídas. */
+export function usePrep(): PrepRecord[] {
+  const state = useSyncExternalStore(examStore.subscribe, examStore.getState)
+  return state.prep ?? NO_PREP
 }
 
 /** Todas as provas, em ordem cronológica. */

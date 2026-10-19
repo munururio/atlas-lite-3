@@ -22,12 +22,18 @@ export interface PlannerPreferences {
   priorityMinutes: number
   /** atividade sem tempo conhecido conta como esta estimativa */
   fallbackItemMinutes: number
-  /** blocos escolares */
-  schoolBlockMinutes: number
-  blocksByDifficulty: Record<ExamDifficulty, number>
-  maxSchoolBlocksPerDay: number
-  /** quantos dias à frente uma prova já gera blocos de estudo */
-  examLookaheadDays: number
+  /** disponibilidade geral de estudo por dia: matemática e escola cabem aqui dentro */
+  dailyMinutes: number
+  /** sessão de matemática que ficaria menor que isto não é marcada naquele dia */
+  minSessionMinutes: number
+  /** preparação escolar diária, separada da matemática, quando há prova na janela */
+  schoolDailyMinutes: number
+  /** a preparação diária começa quando a prova está a até tantos dias */
+  schoolWindowDays: number
+  /** véspera: tempo para CADA prova do dia seguinte, pela dificuldade */
+  eveMinutesByDifficulty: Record<ExamDifficulty, number>
+  /** preparações diárias desejadas por prova dentro da janela (para distribuir entre matérias) */
+  prepTargetByDifficulty: Record<ExamDifficulty, number>
 }
 
 export const DEFAULT_PREFERENCES: PlannerPreferences = {
@@ -41,10 +47,12 @@ export const DEFAULT_PREFERENCES: PlannerPreferences = {
   priorityFamilies: ['CB', 'PB'],
   priorityMinutes: 30,
   fallbackItemMinutes: 15,
-  schoolBlockMinutes: 45,
-  blocksByDifficulty: { leve: 1, normal: 2, dificil: 3 },
-  maxSchoolBlocksPerDay: 2,
-  examLookaheadDays: 14,
+  dailyMinutes: 150,
+  minSessionMinutes: 45,
+  schoolDailyMinutes: 30,
+  schoolWindowDays: 7,
+  eveMinutesByDifficulty: { leve: 30, normal: 45, dificil: 60 },
+  prepTargetByDifficulty: { leve: 2, normal: 3, dificil: 5 },
 }
 
 // ── Entrada ──────────────────────────────────────────────────────────────
@@ -98,7 +106,9 @@ export interface PlannerInput {
   unavailable: string[]
   /** atividade → primeiro dia em que pode voltar ao plano */
   postponed: Record<string, string>
-  /** prova → blocos de estudo já marcados antes desta semana (ex.: na semana anterior) */
+  /** preparações escolares já concluídas (dia + prova) */
+  schoolDone?: Array<{ date: string; examId: string }>
+  /** prova → preparações diárias já planejadas antes do primeiro dia deste plano e ainda não feitas */
   scheduledBlocks?: Record<string, number>
   preferences?: Partial<PlannerPreferences>
 }
@@ -138,9 +148,19 @@ export interface SchoolBlock {
   subject: string
   examDate: string
   difficulty: ExamDifficulty
+  /** daily = preparação gradual; eve = véspera, uma para cada prova do dia seguinte */
+  kind: 'daily' | 'eve'
   minutes: number
   /** só o nome da matéria: o Atlas não inventa conteúdo escolar */
   label: string
+  done: boolean
+}
+
+/** Dia sem matemática nova: véspera de qualquer prova ou o próprio dia da prova. */
+export interface BlockedDay {
+  date: string
+  kind: 'eve' | 'exam'
+  subjects: string[]
 }
 
 export interface DoneDay {
@@ -153,10 +173,15 @@ export interface PlanNote {
   code:
     | 'no-days'
     | 'not-enough-days'
+    | 'goal-reduced'
+    | 'blocked-today'
+    | 'session-reduced'
+    | 'too-long'
     | 'nothing-eligible'
     | 'blocked-by-prerequisites'
-    | 'exam-no-day'
-    | 'exam-partial'
+    | 'eve-unavailable'
+    | 'school-tight'
+    | 'prep-short'
     | 'exam-today'
     | 'optional-suspended'
     | 'goal-met'
@@ -171,6 +196,8 @@ export interface WeeklyPlan {
   /** sessões de hoje em diante (inclusive a de hoje, com o que já foi feito) */
   sessions: MathSession[]
   schoolBlocks: SchoolBlock[]
+  /** dias desta semana (de hoje em diante) sem matemática nova por causa de prova */
+  blockedDays: BlockedDay[]
   /** dias desta semana, antes de hoje, em que houve matemática concluída */
   doneDays: DoneDay[]
   /** o que impede um plano completo — mostrado como está, sem esconder */

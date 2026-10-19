@@ -24,10 +24,18 @@ import { normalize, uid } from '../lib/text'
  *    você a tenha alterado ou marcado: aí ela continua visível.
  */
 
+/** Preparação escolar concluída: o dia e a prova para a qual você estudou. */
+export interface PrepRecord {
+  date: string
+  examId: string
+}
+
 export interface ExamState {
   version: 1
   created: CreatedExam[]
   imported: Record<string, ImportedChange>
+  /** preparações concluídas; ficam com a agenda, não com o progresso de matemática */
+  prep?: PrepRecord[]
 }
 
 export const initialExamState: ExamState = { version: 1, created: [], imported: {} }
@@ -45,6 +53,8 @@ export type ExamAction =
   | { type: 'restoreCreated'; exam: CreatedExam; index: number }
   /** desfaz `remove` de uma prova do JSON */
   | { type: 'undelete'; id: string }
+  /** marca ou desmarca a preparação de um dia para uma prova */
+  | { type: 'setPrepDone'; date: string; examId: string; done: boolean }
 
 const FIELD_KEYS = ['subject', 'date', 'type', 'difficulty', 'notes'] as const
 
@@ -126,7 +136,13 @@ export function sanitizeExamState(raw: unknown): ExamState {
     imported[id] = change
   }
 
-  return { version: 1, created, imported }
+  const prep: PrepRecord[] = []
+  for (const entry of Array.isArray(raw.prep) ? raw.prep : []) {
+    if (!isRecord(entry) || !isDateKey(entry.date) || typeof entry.examId !== 'string' || !entry.examId) continue
+    if (!prep.some((p) => p.date === entry.date && p.examId === entry.examId)) prep.push({ date: entry.date, examId: entry.examId })
+  }
+
+  return prep.length ? { version: 1, created, imported, prep } : { version: 1, created, imported }
 }
 
 // ── Leitura do JSON ──────────────────────────────────────────────────────
@@ -290,6 +306,15 @@ function patchImported(state: ExamState, id: string, patch: Partial<ImportedChan
  * o que difere dela.
  */
 export function examReducer(state: ExamState, action: ExamAction, imported: SchoolExam[]): ExamState {
+  if (action.type === 'setPrepDone') {
+    const prep = state.prep ?? []
+    const has = prep.some((p) => p.date === action.date && p.examId === action.examId)
+    if (has === action.done) return state
+    const next = action.done
+      ? [...prep, { date: action.date, examId: action.examId }]
+      : prep.filter((p) => !(p.date === action.date && p.examId === action.examId))
+    return { ...state, prep: next }
+  }
   const createdIndex = 'id' in action ? state.created.findIndex((e) => e.id === action.id) : -1
   const base = 'id' in action ? (imported.find((e) => e.id === action.id) ?? state.imported[action.id]?.snapshot) : undefined
   const isImported = 'id' in action && imported.some((e) => e.id === action.id)

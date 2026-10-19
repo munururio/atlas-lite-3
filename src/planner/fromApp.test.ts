@@ -39,12 +39,25 @@ describe('motor com o catálogo real do curso', () => {
     expect(plan.sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.aula-3', done: true })
   })
 
-  it('provas da agenda viram blocos genéricos com o nome da matéria', () => {
+  it('provas da agenda viram preparação diária e véspera, com o nome da matéria', () => {
     const plan = planFor(initialState, [exam])
-    expect(plan.schoolBlocks.map((b) => [b.date, b.label])).toEqual([
-      ['2026-10-22', 'Estudar Biologia'],
-      ['2026-10-23', 'Estudar Biologia'],
+    expect(plan.schoolBlocks.map((b) => [b.date, b.kind, b.label])).toEqual([
+      ['2026-10-19', 'daily', 'Estudar Biologia'],
+      ['2026-10-20', 'daily', 'Estudar Biologia'],
+      ['2026-10-21', 'daily', 'Estudar Biologia'],
+      ['2026-10-22', 'daily', 'Estudar Biologia'],
+      ['2026-10-23', 'eve', 'Estudar Biologia'],
     ])
+    // sem matemática na véspera nem no dia da prova
+    expect(plan.sessions.map((s) => s.date)).not.toContain('2026-10-23')
+    expect(plan.sessions.map((s) => s.date)).not.toContain('2026-10-24')
+  })
+
+  it('preparação concluída vem da agenda e aparece feita', () => {
+    const plan = generateWeeklyPlan(
+      plannerInputFrom({ today: MON, catalog, state: initialState, exams: [exam], schoolDone: [{ date: MON, examId: exam.id }] }),
+    )
+    expect(plan.schoolBlocks[0]).toMatchObject({ date: MON, examId: exam.id, done: true })
   })
 
   it('revisões salvas entram pela data de vencimento', () => {

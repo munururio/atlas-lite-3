@@ -83,20 +83,54 @@ describe('plano a partir do estado do app', () => {
     expect(p.next.weekStart).toBe('2026-10-26')
   })
 
-  it('a prévia da semana seguinte conta os blocos já marcados nesta (sem falsa falta)', () => {
-    // prova FICTÍCIA difícil na terça da semana seguinte: sábado e domingo nesta semana, segunda na outra
+  it('a prévia da semana seguinte conta as preparações planejadas nesta (sem falsa falta)', () => {
+    // prova FICTÍCIA difícil na terça da semana seguinte: quarta a domingo nesta semana, véspera na outra
     const exam: ExamView = { id: 'local-y', subject: 'Física', date: '2026-10-27', type: 'trimestral', difficulty: 'dificil', done: false, source: 'created', orphan: false }
     const p = plans(initialState, [exam])
-    expect(p.current.schoolBlocks.map((b) => b.date)).toEqual(['2026-10-24', '2026-10-25'])
-    expect(p.next.schoolBlocks.map((b) => b.date)).toEqual(['2026-10-26'])
-    expect(p.next.notes.map((n) => n.code)).not.toContain('exam-partial')
+    expect(p.current.schoolBlocks.map((b) => `${b.date} ${b.kind}`)).toEqual([
+      '2026-10-21 daily',
+      '2026-10-22 daily',
+      '2026-10-23 daily',
+      '2026-10-24 daily',
+      '2026-10-25 daily',
+    ])
+    expect(p.next.schoolBlocks.map((b) => `${b.date} ${b.kind}`)).toEqual(['2026-10-26 eve'])
+    expect(p.next.notes.map((n) => n.code)).not.toContain('prep-short')
   })
 
-  it('provas da agenda entram como blocos escolares separados', () => {
+  it('provas da agenda entram como preparação escolar separada da matemática', () => {
     // prova FICTÍCIA, só para o teste
     const exam: ExamView = { id: 'local-x', subject: 'Química', date: '2026-10-23', type: 'simulado', difficulty: 'leve', done: false, source: 'created', orphan: false }
     const p = plans(initialState, [exam])
-    expect(p.current.schoolBlocks.map((b) => [b.date, b.label])).toEqual([['2026-10-22', 'Estudar Química']])
+    expect(p.current.schoolBlocks.map((b) => [b.date, b.label])).toEqual([
+      ['2026-10-21', 'Estudar Química'],
+      ['2026-10-22', 'Estudar Química'],
+    ])
     expect(p.current.sessions.flatMap((s) => s.tasks).every((t) => t.moduleCode !== 'Química')).toBe(true)
+  })
+
+  it('Cenário A no app: três provas amanhã → hoje sem matemática, escola em primeiro lugar', () => {
+    // provas FICTÍCIAS, só para o teste
+    const exams: ExamView[] = ['Biologia', 'História', 'Física'].map((subject) => ({
+      id: `local-${subject}`, subject, date: '2026-10-22', type: 'trimestral', difficulty: 'normal', done: false, source: 'created', orphan: false,
+    }))
+    const p = plans(initialState, exams)
+    expect(p.todaySession).toBeUndefined()
+    expect(p.current.schoolBlocks.filter((b) => b.date === WED).map((b) => b.subject)).toEqual(['Biologia', 'Física', 'História'])
+    expect(p.current.blockedDays.find((d) => d.date === WED)).toMatchObject({ kind: 'eve' })
+    // a próxima sessão de matemática não cai na véspera nem no dia das provas
+    expect(p.upcoming?.date).toBe('2026-10-23')
+  })
+
+  it('preparação concluída (agenda) aparece feita e não é substituída', () => {
+    const exam: ExamView = { id: 'local-z', subject: 'Química', date: '2026-10-25', type: 'simulado', difficulty: 'normal', done: false, source: 'created', orphan: false }
+    const p = buildPlans({ today: WED, catalog, state: initialState, exams: [exam], schoolDone: [{ date: WED, examId: exam.id }] })
+    expect(p.current.schoolBlocks.filter((b) => b.date === WED)).toEqual([expect.objectContaining({ examId: exam.id, done: true })])
+  })
+
+  it('preferências ajustadas mudam o plano (janela de preparação)', () => {
+    const exam: ExamView = { id: 'local-w', subject: 'Química', date: '2026-10-25', type: 'simulado', difficulty: 'normal', done: false, source: 'created', orphan: false }
+    const p = buildPlans({ today: WED, catalog, state: initialState, exams: [exam], preferences: { schoolWindowDays: 2 } })
+    expect(p.current.schoolBlocks.map((b) => `${b.date} ${b.kind}`)).toEqual(['2026-10-23 daily', '2026-10-24 eve'])
   })
 })

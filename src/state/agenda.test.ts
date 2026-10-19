@@ -220,3 +220,18 @@ describe('atualização do JSON sem perder dados locais', () => {
     expect(reconcile(initialExamState, [fisica])).toBe(initialExamState)
   })
 })
+
+describe('preparação escolar concluída', () => {
+  it('marcar, repetir e desmarcar, sem duplicar', () => {
+    const mark = { type: 'setPrepDone', date: '2026-11-05', examId: 't3-fisica', done: true } as const
+    const once = run(initialExamState, [fisica], mark)
+    expect(once.prep).toEqual([{ date: '2026-11-05', examId: 't3-fisica' }])
+    expect(run(once, [fisica], mark)).toBe(once)
+    expect(run(once, [fisica], { ...mark, done: false }).prep).toEqual([])
+  })
+
+  it('não mexe nas provas', () => {
+    const state = run(initialExamState, [fisica], { type: 'setPrepDone', date: '2026-11-05', examId: 't3-fisica', done: true })
+    expect(mergeExams(state, [fisica])).toEqual(mergeExams(initialExamState, [fisica]))
+  })
+})

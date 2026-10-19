@@ -12,6 +12,7 @@ export function plannerInputFrom(args: {
   exams: ExamView[]
   unavailable?: string[]
   postponed?: Record<string, string>
+  schoolDone?: Array<{ date: string; examId: string }>
   preferences?: Partial<PlannerPreferences>
 }): PlannerInput {
   const { catalog, state } = args
@@ -43,6 +44,7 @@ export function plannerInputFrom(args: {
     exams: args.exams.map((exam) => ({ id: exam.id, subject: exam.subject, date: exam.date, difficulty: exam.difficulty, done: exam.done })),
     unavailable: args.unavailable ?? [],
     postponed: args.postponed ?? {},
+    schoolDone: args.schoolDone ?? [],
     preferences: args.preferences,
   }
 }
