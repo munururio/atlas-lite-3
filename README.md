@@ -239,4 +239,5 @@ src/
   planner/     motor de planejamento semanal, puro (+ testes)
   components/  shell de navegação, anel, folhas, toasts, primitivas
   pages/       Hoje, Semana, Trilha, Habilidade, Ponto de partida, Módulo, Sessão, Revisão, Agenda
+roteiros e2e antigos  roteiros e2e antigos (Playwright), a portar para o CI
 ```
