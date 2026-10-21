@@ -4,7 +4,7 @@ import { buildCatalog } from '../state/catalog'
 import { olympicOf } from '../state/olympic'
 import { buildSkillsView } from '../state/skills'
 import { initialState, reducer, type Action, type AtlasState } from '../state/store'
-import { challengeGap, challengesFor, nextChallenge, parseOlympicBank, problemLabel, validateProblem, type OlympicProblem } from './olympic'
+import { challengeGap, challengesFor, nextChallenge, parseOlympicBank, problemLabel, validateProblem, validateProblemV2, type OlympicProblem, type OlympicProblemV2 } from './olympic'
 import { SKILLS } from './skills'
 
 const known = new Set(SKILLS.map((s) => s.id))
@@ -28,6 +28,188 @@ beforeEach(() => {
   vi.setSystemTime(new Date('2026-10-21T10:00:00Z'))
 })
 afterEach(() => vi.useRealTimers())
+
+// Metadados FICTÍCIOS: exercitam o schema, não classificam um problema real.
+const problemV2 = (): OlympicProblemV2 => ({
+  id: 'teste-schema-v2',
+  source: { contest: 'Teste', kind: 'olimpiada', year: 2020, level: 'Teste', phase: 'Teste', number: '1' },
+  links: { statement: 'https://example.org/prova.pdf', solution: 'https://example.org/solucao.pdf', solutionKind: 'oficial' },
+  format: 'discursiva',
+  type: 'contagem-com-restricao',
+  mainSkill: 'cnt.pfc',
+  alsoSkills: ['log.raciocinio'],
+  requires: [{ skill: 'fun.fracoes', as: 'aplicacao', why: 'Justificativa fictícia do pré-requisito.' }],
+  solutionTechniques: ['paridade', 'graus-de-liberdade'],
+  band: 'forte',
+  withinBand: 'media',
+  comparedTo: ['teste-ancora'],
+  confidence: 'media',
+  minutes: 40,
+  hints: ['Observação fictícia usada somente neste teste.'],
+  review: { status: 'ia-dupla', from: 'solucao-oficial', at: '2026-10-20' },
+  sameAs: [],
+  verifiedAt: '2026-10-20',
+  origin: 'atlas',
+})
+
+describe('schema v2: referência e classificação explícitas, sem inferência', () => {
+  it('recusa entradas que não são objetos', () => {
+    for (const raw of [null, [], false, 'referência']) expect(validateProblemV2(raw, 'atlas', known)).toMatch(/formato inválido/)
+  })
+
+  it('preserva todos os metadados de C1, sem alterar a entrada', () => {
+    const raw = problemV2()
+    const before = structuredClone(raw)
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(before)
+    expect(raw).toEqual(before)
+  })
+
+  it.each(['teoria', 'aplicacao', 'fluencia'] as const)('aceita o nível de pré-requisito %s', (as) => {
+    const raw = problemV2()
+    raw.requires[0].as = as
+    expect(validateProblemV2(raw, 'atlas', known)).toMatchObject({ requires: [{ as }] })
+  })
+
+  it.each(['aquecimento', 'solido', 'forte', 'profundo', 'extremo'] as const)('aceita a faixa %s sem derivá-la da prova', (band) => {
+    expect(validateProblemV2({ ...problemV2(), band }, 'atlas', known)).toMatchObject({ band })
+  })
+
+  it('permite até duas dicas e também um problema sem dicas', () => {
+    const raw = problemV2()
+    delete raw.hints
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+    raw.hints = ['Primeira observação fictícia.', 'Segunda observação fictícia.']
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+  })
+
+  it('aceita gabarito e ausência de link de solução sem inventar dicas', () => {
+    const raw = problemV2()
+    delete raw.hints
+    raw.links.solutionKind = 'gabarito'
+    raw.review.from = 'gabarito'
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+    raw.links.solutionKind = 'nenhuma'
+    delete raw.links.solution
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+  })
+
+  it('aceita uma passada com confiança baixa e sem dicas', () => {
+    const raw = problemV2()
+    delete raw.hints
+    raw.review.status = 'ia'
+    raw.confidence = 'baixa'
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+  })
+
+  it('aceita registros v2 pessoais e datas ISO completas, sem trocar sua origem', () => {
+    const raw = problemV2()
+    raw.origin = 'pessoal'
+    raw.review.at = '2026-10-20T10:00:00-03:00'
+    raw.verifiedAt = '2026-10-20T13:00:00.000Z'
+    expect(validateProblemV2(raw, 'pessoal', known)).toEqual(raw)
+  })
+
+  const refusals: [string, (raw: Record<string, any>) => void, RegExp][] = [
+    ['id vazio', p => { p.id = '' }, /id/],
+    ['origem divergente', p => { p.origin = 'pessoal' }, /origin/],
+    ['fonte ausente', p => { delete p.source }, /source/],
+    ['competição ausente', p => { p.source.contest = '' }, /contest/],
+    ['tipo de fonte desconhecido', p => { p.source.kind = 'inventado' }, /kind/],
+    ['ano inválido', p => { p.source.year = 2020.5 }, /year/],
+    ['questão ausente', p => { p.source.number = '' }, /number/],
+    ['link inseguro', p => { p.links.statement = 'javascript:alert(1)' }, /statement.*https/],
+    ['links ausentes', p => { delete p.links }, /links/],
+    ['solução insegura', p => { p.links.solution = 'http://example.org/s.pdf' }, /solution.*https/],
+    ['solução oficial sem link', p => { delete p.links.solution }, /solution/],
+    ['link com tipo nenhuma', p => { p.links.solutionKind = 'nenhuma' }, /solution/],
+    ['tipo de solução desconhecido', p => { p.links.solutionKind = 'blog' }, /solutionKind/],
+    ['formato desconhecido', p => { p.format = 'inventado' }, /format/],
+    ['tipo fora do vocabulário', p => { p.type = 'inventado' }, /type/],
+    ['nome herdado do protótipo', p => { p.type = '__proto__' }, /type/],
+    ['técnica fora do vocabulário', p => { p.solutionTechniques = ['inventada'] }, /solutionTechniques/],
+    ['técnica com tipo errado', p => { p.solutionTechniques = ['paridade', 1] }, /solutionTechniques/],
+    ['habilidade principal desconhecida', p => { p.mainSkill = 'inventada' }, /mainSkill/],
+    ['auxiliar desconhecida', p => { p.alsoSkills = ['inventada'] }, /alsoSkills/],
+    ['auxiliares com tipo errado', p => { p.alsoSkills = 'log.raciocinio' }, /alsoSkills/],
+    ['auxiliar repetida', p => { p.alsoSkills.push(p.alsoSkills[0]) }, /alsoSkills/],
+    ['principal também auxiliar', p => { p.alsoSkills = [p.mainSkill] }, /alsoSkills/],
+    ['pré-requisito desconhecido', p => { p.requires[0].skill = 'inventada' }, /requires.*skill/],
+    ['nível de pré-requisito inválido', p => { p.requires[0].as = 'domino' }, /requires.*as/],
+    ['pré-requisito sem motivo', p => { p.requires[0].why = '' }, /requires.*why/],
+    ['pré-requisito legado no v2', p => { p.requires = ['fun.fracoes'] }, /requires/],
+    ['pré-requisito repetido', p => { p.requires.push(p.requires[0]) }, /requires/],
+    ['faixa inválida', p => { p.band = 5 }, /band/],
+    ['ordenação inválida', p => { p.withinBand = 'facil' }, /withinBand/],
+    ['confiança inválida', p => { p.confidence = 'certeza' }, /confidence/],
+    ['tempo zero', p => { p.minutes = 0 }, /minutes/],
+    ['tempo infinito', p => { p.minutes = Infinity }, /minutes/],
+    ['âncoras ausentes', p => { delete p.comparedTo }, /comparedTo/],
+    ['nenhuma âncora', p => { p.comparedTo = [] }, /comparedTo/],
+    ['lista de âncoras inválida', p => { p.comparedTo = ['teste-ancora', null] }, /comparedTo/],
+    ['comparação consigo mesmo', p => { p.comparedTo = [p.id] }, /comparedTo/],
+    ['duplicata de si próprio', p => { p.sameAs = [p.id] }, /sameAs/],
+    ['duplicatas com tipo errado', p => { p.sameAs = ['outro-id', 1] }, /sameAs/],
+    ['três dicas', p => { p.hints = ['Um', 'Dois', 'Três'] }, /hints/],
+    ['dica vazia', p => { p.hints = [' '] }, /hints/],
+    ['dica sem dupla passada', p => { p.review.status = 'ia'; p.confidence = 'baixa' }, /hints/],
+    ['dica de gabarito', p => { p.review.from = 'gabarito' }, /hints/],
+    ['revisão ausente', p => { delete p.review }, /review/],
+    ['revisão desconhecida', p => { p.review.status = 'aprovada' }, /review.status/],
+    ['fonte de revisão desconhecida', p => { p.review.from = 'intuicao' }, /review.from/],
+    ['revisão sem data', p => { p.review.at = '' }, /review.at/],
+    ['uma passada com confiança alta', p => { delete p.hints; p.review.status = 'ia'; p.confidence = 'alta' }, /confidence/],
+    ['dupla passada sem concordância', p => { delete p.hints; p.confidence = 'baixa' }, /confidence/],
+    ['conferência sem data', p => { p.verifiedAt = '' }, /verifiedAt/],
+    ['data impossível', p => { p.verifiedAt = '2026-02-30' }, /verifiedAt/],
+    ['enunciado copiado', p => { p.statement = 'Texto que não deve entrar no banco.' }, /statement/],
+    ['conteúdo dentro dos links', p => { p.links.answer = 'A' }, /links.*answer/],
+    ['formato misturado com o legado', p => { p.skills = ['cnt.pfc'] }, /skills/],
+  ]
+  it.each(refusals)('recusa com motivo: %s', (_name, change, reason) => {
+    const raw = structuredClone(problemV2())
+    change(raw)
+    const before = structuredClone(raw)
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(reason)
+    expect(raw).toEqual(before)
+  })
+
+  it('não converte v2 para o legado descartando metadados', () => {
+    expect(validateProblem(problemV2(), 'atlas', known)).toMatch(/v2/)
+    expect(validateProblem({ ...problem('legado'), band: 'forte' }, 'pessoal', known)).toMatch(/v2/)
+  })
+})
+
+describe('compatibilidade do schema: dados e tentativas existentes', () => {
+  it('os 45 mantêm os ids e metadados legados, sem faixa inventada', () => {
+    const before = structuredClone(bankFile)
+    const { problems, issues } = parseOlympicBank(bankFile, known)
+    expect(issues).toEqual([])
+    expect(problems).toHaveLength(45)
+    expect(problems.map(p => p.id)).toEqual(bankFile.problems.map(p => p.id))
+    for (const [i, p] of problems.entries()) {
+      expect(p).toMatchObject({ ...bankFile.problems[i], origin: 'atlas', review: { status: 'a-reclassificar' } })
+      expect(p).not.toHaveProperty('mainSkill')
+      expect(p).not.toHaveProperty('band')
+    }
+    expect(bankFile).toEqual(before)
+  })
+
+  it('preserva problemas pessoais com técnicas livres e todas as tentativas dos dois bancos', () => {
+    const personal = problem('pessoal-antigo', { techniques: ['técnica livre antiga'], requires: ['fun.fracoes'] })
+    const ids = [...bankFile.problems.map(p => p.id), personal.id]
+    const attempts = ids.flatMap((problemId, i) => (['sozinho', 'com-dica', 'nao-resolvi'] as const).map((result, j) => ({
+      id: `tentativa-${i}-${j}`, problemId, at: '2026-10-20T10:00:00Z', result, minutes: 20, notes: 'Nota antiga',
+    })))
+    const state = { olympic: { problems: [personal], attempts } }
+    const before = structuredClone(state)
+    const view = olympicOf(state)
+    expect(view.problems).toHaveLength(46)
+    expect(view.problems.find(p => p.id === personal.id)).toEqual({ ...personal, review: { status: 'a-reclassificar' } })
+    expect(view.attempts).toEqual(attempts)
+    expect(view.attempts.every(a => view.problems.some(p => p.id === a.problemId))).toBe(true)
+    expect(state).toEqual(before)
+  })
+})
 
 describe('validação: nada entra sem fonte, link https e habilidade', () => {
   const raw = { id: 'p1', source: { competition: 'Olimpíada Exemplo', year: 2003, level: 'Nível 1', phase: '1ª fase', number: 1 }, url: 'https://example.org/p.pdf', skills: ['cnt.pfc', 'cnt.pfc'], requires: ['cnt.pfc', 'fun.fracoes'], difficulty: 2 }
