@@ -82,7 +82,7 @@ export type Action =
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
 export const REVIEW_INTERVAL_DAYS: Record<ReviewResult, number> = { solo: 7, helped: 2 }
 
-const STORAGE_KEY = 'atlas.state.v1'
+export const STATE_STORAGE_KEY = 'atlas.state.v1'
 
 export const initialState: AtlasState = {
   version: 1,
@@ -303,13 +303,21 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
 
 // ── Persistência local ────────────────────────────────────────────────────
 
+/**
+ * O progresso salvo (versão 1, já lido do JSON) como estado do app: o que falta vem do
+ * estado inicial. As migrações ficam com quem lê (`migrateCatalogIds`).
+ */
+export function fromSaved(saved: Partial<AtlasState>): AtlasState {
+  return { ...initialState, ...saved, catalogVersion: saved.catalogVersion }
+}
+
 function load(): AtlasState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY)
+    const raw = localStorage.getItem(STATE_STORAGE_KEY)
     if (!raw) return initialState
     const parsed = JSON.parse(raw) as Partial<AtlasState>
     if (parsed?.version !== 1) return initialState
-    const loaded: AtlasState = { ...initialState, ...parsed, catalogVersion: parsed.catalogVersion }
+    const loaded = fromSaved(parsed)
     const migrated = migrateCatalogIds(loaded, catalogItems)
     // grava já migrado, para a migração não rodar de novo sobre dados mais novos
     if (migrated !== loaded) persist(migrated)
@@ -321,8 +329,8 @@ function load(): AtlasState {
 
 function persist(state: AtlasState) {
   try {
-    if (state === initialState) localStorage.removeItem(STORAGE_KEY)
-    else localStorage.setItem(STORAGE_KEY, JSON.stringify(state))
+    if (state === initialState) localStorage.removeItem(STATE_STORAGE_KEY)
+    else localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(state))
   } catch {
     // modo privado ou cota cheia: o app segue funcionando em memória
   }
@@ -352,12 +360,16 @@ export function dispatch(action: Action) {
   emit()
 }
 
+/** Relê o armazenamento (outra aba gravou, ou um backup foi restaurado). */
+export function reloadState() {
+  state = load()
+  emit()
+}
+
 // mantém abas abertas em sincronia
 if (typeof window !== 'undefined') {
   window.addEventListener('storage', (event) => {
-    if (event.key !== STORAGE_KEY) return
-    state = load()
-    emit()
+    if (event.key === STATE_STORAGE_KEY) reloadState()
   })
 }
 
