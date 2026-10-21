@@ -4,11 +4,13 @@ import { expect, test } from '@playwright/test'
 const TODAY = new Date('2026-10-21T10:00:00')
 const key = (offset: number) => { const d = new Date(TODAY); d.setDate(d.getDate() + offset); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
 
-test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que faltam, progresso de matemática intocado', async ({ page }) => {
+test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que faltam, progresso de matemática intocado', async ({ context, page }) => {
   await page.clock.setFixedTime(TODAY)
   const errors: string[] = []
-  page.on('pageerror', (e) => errors.push(e.message))
-  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  // erros de todas as abas. Com o relógio falso, um erro lançado dentro de um timer sai como
+  // console.error, não como pageerror; por isso os dois
+  context.on('weberror', (e) => errors.push(e.error().message))
+  context.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
 
   // progresso de matemática já existente (v0.1)
   await page.goto('/#/')

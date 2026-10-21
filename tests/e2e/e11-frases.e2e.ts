@@ -6,7 +6,10 @@ const examsState = (list: [string, string, string][]) => JSON.stringify({ versio
 test('e11: frases de contexto (sessão, véspera de Português, várias provas)', async ({ context, page }) => {
   await context.clock.setFixedTime(new Date('2026-10-21T10:00:00'))
   const errs: string[] = []
-  page.on('pageerror', (e) => errs.push(e.message))
+  // erros de todas as abas. Com o relógio falso, um erro lançado dentro de um timer sai como
+  // console.error, não como pageerror; por isso os dois
+  context.on('weberror', (e) => errs.push(e.error().message))
+  context.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) })
   const h1 = async () => (await page.locator('main h1').first().innerText()).trim()
   const nav = () => page.getByRole('navigation', { name: 'Principal' }).last()
 
@@ -35,7 +38,6 @@ test('e11: frases de contexto (sessão, véspera de Português, várias provas)'
   const seen = new Set<string>()
   for (let i = 0; i < 6; i++) {
     const tab = await context.newPage()
-    tab.on('pageerror', (e) => errs.push(e.message))
     await tab.goto('/#/')
     seen.add((await tab.locator('main h1').first().innerText()).trim())
     await tab.close()
