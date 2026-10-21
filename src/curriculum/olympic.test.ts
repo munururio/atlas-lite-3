@@ -109,6 +109,10 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(validateProblemV2(raw, 'pessoal', known)).toEqual(raw)
   })
 
+  it.each(['alsoSkills', 'solutionTechniques', 'comparedTo', 'sameAs', 'hints'])('recusa lacunas na lista %s', (field) => {
+    expect(validateProblemV2({ ...problemV2(), [field]: Array(1) }, 'atlas', known)).toMatch(new RegExp(field))
+  })
+
   const refusals: [string, (raw: Record<string, any>) => void, RegExp][] = [
     ['id vazio', p => { p.id = '' }, /id/],
     ['origem divergente', p => { p.origin = 'pessoal' }, /origin/],

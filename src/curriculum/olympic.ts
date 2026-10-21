@@ -202,7 +202,8 @@ export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills
 }
 
 const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
-const isStringList = (value: unknown): value is string[] => Array.isArray(value) && value.every(isText)
+// O spread materializa lacunas como undefined: every sozinho pula posições vazias.
+const isStringList = (value: unknown): value is string[] => Array.isArray(value) && [...value].every(isText)
 const isUnique = (values: string[]) => new Set(values).size === values.length
 const oneOf = <T extends string>(value: unknown, values: readonly T[]): value is T =>
   typeof value === 'string' && values.includes(value as T)
