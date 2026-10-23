@@ -82,7 +82,7 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
   })
 
-  it('aceita gabarito e ausência de link de solução sem inventar dicas', () => {
+  it('aceita gabarito sem dicas e recusa revisão quando não há solução vinculada', () => {
     const raw = problemV2()
     delete raw.hints
     raw.links.solutionKind = 'gabarito'
@@ -90,6 +90,19 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
     raw.links.solutionKind = 'nenhuma'
     delete raw.links.solution
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(/review.from/)
+  })
+
+  it('aceita revisão por gabarito quando o link contém a solução oficial', () => {
+    const raw = problemV2()
+    delete raw.hints
+    raw.review.from = 'gabarito'
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+  })
+
+  it('aceita dica no limite de 160 caracteres', () => {
+    const raw = problemV2()
+    raw.hints = ['a'.repeat(160)]
     expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
   })
 
@@ -115,6 +128,10 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
 
   const refusals: [string, (raw: Record<string, any>) => void, RegExp][] = [
     ['id vazio', p => { p.id = '' }, /id/],
+    ['id com espaço interno', p => { p.id = 'exemplo 2007 q11' }, /id/],
+    ['id com espaço nas pontas', p => { p.id = ' teste-schema-v2 ' }, /id/],
+    ['id com quebra de linha final', p => { p.id = 'teste-schema-v2\n' }, /id/],
+    ['id fora do padrão estável', p => { p.id = 'Teste_schema--v2' }, /id/],
     ['origem divergente', p => { p.origin = 'pessoal' }, /origin/],
     ['fonte ausente', p => { delete p.source }, /source/],
     ['competição ausente', p => { p.source.contest = '' }, /contest/],
@@ -142,6 +159,8 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     ['pré-requisito sem motivo', p => { p.requires[0].why = '' }, /requires.*why/],
     ['pré-requisito legado no v2', p => { p.requires = ['fun.fracoes'] }, /requires/],
     ['pré-requisito repetido', p => { p.requires.push(p.requires[0]) }, /requires/],
+    ['principal também pré-requisito', p => { p.requires[0].skill = p.mainSkill }, /requires.*skill/],
+    ['auxiliar também pré-requisito', p => { p.requires[0].skill = p.alsoSkills[0] }, /requires.*skill/],
     ['faixa inválida', p => { p.band = 5 }, /band/],
     ['ordenação inválida', p => { p.withinBand = 'facil' }, /withinBand/],
     ['confiança inválida', p => { p.confidence = 'certeza' }, /confidence/],
@@ -150,16 +169,24 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     ['âncoras ausentes', p => { delete p.comparedTo }, /comparedTo/],
     ['nenhuma âncora', p => { p.comparedTo = [] }, /comparedTo/],
     ['lista de âncoras inválida', p => { p.comparedTo = ['teste-ancora', null] }, /comparedTo/],
+    ['id de âncora com espaço interno', p => { p.comparedTo = ['teste ancora'] }, /comparedTo/],
     ['comparação consigo mesmo', p => { p.comparedTo = [p.id] }, /comparedTo/],
     ['duplicata de si próprio', p => { p.sameAs = [p.id] }, /sameAs/],
     ['duplicatas com tipo errado', p => { p.sameAs = ['outro-id', 1] }, /sameAs/],
+    ['id de duplicata fora do padrão', p => { p.sameAs = ['Outro_id'] }, /sameAs/],
     ['três dicas', p => { p.hints = ['Um', 'Dois', 'Três'] }, /hints/],
     ['dica vazia', p => { p.hints = [' '] }, /hints/],
+    ['dicas repetidas', p => { p.hints = ['Observação fictícia.', 'Observação fictícia.'] }, /hints/],
+    ['dica com 161 caracteres', p => { p.hints = ['a'.repeat(161)] }, /hints/],
+    ['dica com 5000 caracteres', p => { p.hints = ['a'.repeat(5000)] }, /hints/],
     ['dica sem dupla passada', p => { p.review.status = 'ia'; p.confidence = 'baixa' }, /hints/],
     ['dica de gabarito', p => { p.review.from = 'gabarito' }, /hints/],
     ['revisão ausente', p => { delete p.review }, /review/],
     ['revisão desconhecida', p => { p.review.status = 'aprovada' }, /review.status/],
     ['fonte de revisão desconhecida', p => { p.review.from = 'intuicao' }, /review.from/],
+    ['revisão oficial sem solução', p => { delete p.hints; p.links.solutionKind = 'nenhuma'; delete p.links.solution }, /review.from.*oficial/],
+    ['revisão oficial com gabarito', p => { delete p.hints; p.links.solutionKind = 'gabarito' }, /review.from.*oficial/],
+    ['revisão por gabarito sem solução', p => { delete p.hints; p.links.solutionKind = 'nenhuma'; delete p.links.solution; p.review.from = 'gabarito' }, /review.from.*gabarito/],
     ['revisão sem data', p => { p.review.at = '' }, /review.at/],
     ['uma passada com confiança alta', p => { delete p.hints; p.review.status = 'ia'; p.confidence = 'alta' }, /confidence/],
     ['dupla passada sem concordância', p => { delete p.hints; p.confidence = 'baixa' }, /confidence/],
@@ -177,6 +204,28 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(raw).toEqual(before)
   })
 
+  it.each(['contest', 'number', 'level', 'phase'] as const)('recusa espaços nas pontas de source.%s sem aparar a entrada', (field) => {
+    const raw = problemV2()
+    raw.source[field] = ' X '
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(new RegExp(`source\\.${field}`))
+    expect(raw.source[field]).toBe(' X ')
+  })
+
+  it('recusa espaços nas pontas do motivo, das dicas e dos links', () => {
+    const raw = problemV2()
+    raw.requires[0].why = '  a  '
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(/requires.*why/)
+    raw.requires[0].why = 'Motivo fictício.'
+    raw.hints = [' Dica fictícia. ']
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(/hints/)
+    delete raw.hints
+    raw.links.statement = ' https://example.org/prova.pdf '
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(/links.statement/)
+    raw.links.statement = raw.links.statement.trim()
+    raw.links.solution = ' https://example.org/solucao.pdf '
+    expect(validateProblemV2(raw, 'atlas', known)).toMatch(/links.solution/)
+  })
+
   it('não converte v2 para o legado descartando metadados', () => {
     expect(validateProblem(problemV2(), 'atlas', known)).toMatch(/v2/)
     expect(validateProblem({ ...problem('legado'), band: 'forte' }, 'pessoal', known)).toMatch(/v2/)
@@ -191,9 +240,7 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
     expect(problems).toHaveLength(45)
     expect(problems.map(p => p.id)).toEqual(bankFile.problems.map(p => p.id))
     for (const [i, p] of problems.entries()) {
-      expect(p).toMatchObject({ ...bankFile.problems[i], origin: 'atlas', review: { status: 'a-reclassificar' } })
-      expect(p).not.toHaveProperty('mainSkill')
-      expect(p).not.toHaveProperty('band')
+      expect(p).toEqual({ ...bankFile.problems[i], origin: 'atlas', review: { status: 'a-reclassificar' } })
     }
     expect(bankFile).toEqual(before)
   })
@@ -212,6 +259,46 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
     expect(view.attempts).toEqual(attempts)
     expect(view.attempts.every(a => view.problems.some(p => p.id === a.problemId))).toBe(true)
     expect(state).toEqual(before)
+  })
+
+  it('cadastrar pelo validador e addProblem salva sem review; a leitura deriva o marcador sem regravar', () => {
+    const raw = problem('pessoal-novo')
+    const validated = validateProblem(raw, 'pessoal', known)
+    expect(validated).toEqual(raw)
+    if (typeof validated === 'string') throw new Error(validated)
+    const state = run(initialState, { type: 'addProblem', problem: validated })
+    expect(state.olympic!.problems[0]).not.toHaveProperty('review')
+    const persisted = JSON.stringify(state)
+    expect(JSON.parse(persisted).olympic.problems).toEqual([raw])
+    expect(olympicOf(state).problems.find(p => p.id === raw.id)).toEqual({ ...raw, review: { status: 'a-reclassificar' } })
+    expect(JSON.stringify(state)).toBe(persisted)
+  })
+
+  it('não troca em silêncio uma revisão já presente por a-reclassificar', () => {
+    const raw = { ...problem('pessoal-com-review'), review: { status: 'ia', from: 'gabarito', at: '2026-10-20' } }
+    const before = structuredClone(raw)
+    expect(validateProblem(raw, 'pessoal', known)).toMatch(/review.*v2/)
+    expect(raw).toEqual(before)
+  })
+
+  it('tolera um marcador antigo na leitura sem devolvê-lo no objeto para salvar', () => {
+    const raw = problem('pessoal-com-marcador', { review: { status: 'a-reclassificar' } })
+    const { review: _review, ...unmarked } = raw
+    expect(validateProblem(raw, 'pessoal', known)).toEqual(unmarked)
+    expect(olympicOf({ olympic: { problems: [raw], attempts: [] } }).problems.find(p => p.id === raw.id)).toEqual(raw)
+    expect(raw.review).toEqual({ status: 'a-reclassificar' })
+  })
+
+  it('desfazer com um problema da leitura preserva tentativas sem salvar o marcador', () => {
+    const personal = problem('pessoal-desfeito')
+    const attempt = { id: 'tentativa-desfeita', problemId: personal.id, at: '2026-10-20T10:00:00Z', result: 'sozinho' as const, notes: 'Nota antiga', minutes: 20 }
+    const saved = run(initialState, { type: 'addProblem', problem: personal }, { type: 'recordAttempt', attempt })
+    const read = olympicOf(saved).problems.find(p => p.id === personal.id)!
+    expect(read.review).toEqual({ status: 'a-reclassificar' })
+    const removed = run(saved, { type: 'removeProblem', problemId: personal.id })
+    const restored = run(removed, { type: 'addProblem', problem: read, attempts: [attempt] })
+    expect(restored.olympic).toEqual({ problems: [personal], attempts: [attempt] })
+    expect(read.review).toEqual({ status: 'a-reclassificar' })
   })
 })
 

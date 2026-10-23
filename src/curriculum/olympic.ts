@@ -102,7 +102,7 @@ export interface OlympicProblemV2 {
   comparedTo: string[]
   confidence: typeof CLASSIFICATION_LEVELS[number]
   minutes: number
-  /** Até duas frases próprias, confirmadas na revisão; nunca a resposta. */
+  /** Até duas frases próprias e distintas, de até 160 caracteres; nunca a resposta. */
   hints?: string[]
   review: {
     status: typeof REVIEW_STATUSES[number]
@@ -165,6 +165,8 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
   if (['links', 'format', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
+  // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
+  if (raw.review !== undefined && (!isRecord(raw.review) || raw.review.status !== 'a-reclassificar' || Object.keys(raw.review).some(key => key !== 'status'))) return 'review incompatível com o legado: use validateProblemV2 para preservar os metadados v2'
   const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
   if (!isRecord(source)) return `${id}: falta a fonte`
@@ -197,11 +199,11 @@ export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills
     ...(tech.length && { techniques: tech }),
     ...(typeof verifiedAt === 'string' && { verifiedAt }),
     origin,
-    review: { status: 'a-reclassificar' },
   }
 }
 
-const isText = (value: unknown): value is string => typeof value === 'string' && !!value.trim()
+const isText = (value: unknown): value is string => typeof value === 'string' && !!value && value === value.trim()
+const isBankId = (value: unknown): value is string => isText(value) && /^[a-z0-9]+(-[a-z0-9]+)*$/.test(value)
 // O spread materializa lacunas como undefined: every sozinho pula posições vazias.
 const isStringList = (value: unknown): value is string[] => Array.isArray(value) && [...value].every(isText)
 const isUnique = (values: string[]) => new Set(values).size === values.length
@@ -226,7 +228,7 @@ const isBankDate = (value: unknown): value is string => {
 export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblemV2 | string {
   if (!isRecord(raw)) return 'schema v2: formato inválido'
   const { id, source, links, review } = raw
-  if (!isText(id) || id !== id.trim()) return 'schema v2: falta o id ou ele contém espaços nas extremidades'
+  if (!isBankId(id)) return 'schema v2: id deve seguir o padrão [a-z0-9]+(-[a-z0-9]+)*'
   const fail = (reason: string) => `${id}: ${reason}`
   const extra = extraField(raw, ['id', 'source', 'links', 'format', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'review', 'sameAs', 'verifiedAt', 'origin'])
   if (extra) return fail(`campo não permitido (${extra})`)
@@ -234,21 +236,21 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (!isRecord(source)) return fail('falta source')
   const sourceExtra = extraField(source, ['contest', 'kind', 'year', 'level', 'phase', 'number'])
   if (sourceExtra) return fail(`source: campo não permitido (${sourceExtra})`)
-  if (!isText(source.contest)) return fail('source.contest: falta a competição')
+  if (!isText(source.contest)) return fail('source.contest: falta a competição ou há espaços nas extremidades')
   if (!oneOf(source.kind, SOURCE_KINDS)) return fail('source.kind inválido')
   if (typeof source.year !== 'number' || !Number.isInteger(source.year) || source.year < 1900 || source.year > 2100) return fail('source.year inválido')
-  if (!isText(source.number)) return fail('source.number: falta o número da questão')
+  if (!isText(source.number)) return fail('source.number: falta o número da questão ou há espaços nas extremidades')
   for (const key of ['level', 'phase'] as const) {
     if (source[key] !== undefined && !isText(source[key])) return fail(`source.${key} inválido`)
   }
   if (!isRecord(links)) return fail('falta links')
   const linksExtra = extraField(links, ['statement', 'solution', 'solutionKind'])
   if (linksExtra) return fail(`links: campo não permitido (${linksExtra})`)
-  if (!isHttpsUrl(links.statement)) return fail('links.statement precisa ser https')
+  if (!isText(links.statement) || !isHttpsUrl(links.statement)) return fail('links.statement precisa ser https, sem espaços nas extremidades')
   if (!oneOf(links.solutionKind, SOLUTION_KINDS)) return fail('links.solutionKind inválido')
   if (links.solutionKind === 'nenhuma') {
     if (links.solution !== undefined) return fail('links.solution deve estar ausente quando solutionKind é nenhuma')
-  } else if (!isHttpsUrl(links.solution)) return fail('links.solution precisa ser https para solução oficial ou gabarito')
+  } else if (!isText(links.solution) || !isHttpsUrl(links.solution)) return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
   if (!oneOf(raw.format, PROBLEM_FORMATS)) return fail('format inválido')
   if (!vocabularyKey(raw.type, PROBLEM_TYPES)) return fail('type fora do vocabulário')
   if (!isText(raw.mainSkill) || !knownSkills.has(raw.mainSkill)) return fail('mainSkill desconhecida ou ausente')
@@ -260,8 +262,9 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     const requiredExtra = extraField(required, ['skill', 'as', 'why'])
     if (requiredExtra) return fail(`requires[${i}]: campo não permitido (${requiredExtra})`)
     if (!isText(required.skill) || !knownSkills.has(required.skill)) return fail(`requires[${i}].skill desconhecida ou ausente`)
+    if (required.skill === raw.mainSkill || raw.alsoSkills.includes(required.skill)) return fail(`requires[${i}].skill repete a principal ou uma auxiliar`)
     if (!oneOf(required.as, REQUIREMENT_LEVELS)) return fail(`requires[${i}].as inválido`)
-    if (!isText(required.why)) return fail(`requires[${i}].why: falta o motivo`)
+    if (!isText(required.why)) return fail(`requires[${i}].why: falta o motivo ou há espaços nas extremidades`)
     if (requires.some(r => r.skill === required.skill)) return fail(`requires[${i}]: habilidade repetida`)
     requires.push({ skill: required.skill, as: required.as, why: required.why })
   }
@@ -272,7 +275,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (typeof raw.minutes !== 'number' || !Number.isFinite(raw.minutes) || raw.minutes <= 0) return fail('minutes deve ser um número positivo e finito')
   for (const key of ['comparedTo', 'sameAs'] as const) {
     const values = raw[key]
-    if (!isStringList(values) || !isUnique(values) || values.includes(id)) return fail(`${key} precisa ser uma lista de ids distintos, sem o próprio problema`)
+    if (!isStringList(values) || !values.every(isBankId) || !isUnique(values) || values.includes(id)) return fail(`${key} precisa ser uma lista de ids válidos e distintos, sem o próprio problema`)
     if (key === 'comparedTo' && !values.length) return fail('comparedTo precisa indicar ao menos uma âncora')
   }
   if (!isRecord(review)) return fail('falta review')
@@ -280,10 +283,12 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (reviewExtra) return fail(`review: campo não permitido (${reviewExtra})`)
   if (!oneOf(review.status, REVIEW_STATUSES)) return fail('review.status inválido')
   if (!oneOf(review.from, REVIEW_SOURCES)) return fail('review.from inválido')
+  if (review.from === 'solucao-oficial' && links.solutionKind !== 'oficial') return fail('review.from solucao-oficial exige links.solutionKind oficial')
+  if (review.from === 'gabarito' && links.solutionKind === 'nenhuma') return fail('review.from gabarito exige links.solutionKind diferente de nenhuma')
   if (!isBankDate(review.at)) return fail('review.at: data inválida')
   if (!isBankDate(raw.verifiedAt)) return fail('verifiedAt: data inválida')
   if (raw.hints !== undefined) {
-    if (!isStringList(raw.hints) || raw.hints.length > 2) return fail('hints deve conter até duas frases não vazias')
+    if (!isStringList(raw.hints) || raw.hints.length > 2 || !isUnique(raw.hints) || raw.hints.some(hint => hint.length > 160)) return fail('hints deve conter até duas frases distintas de 1 a 160 caracteres, sem espaços nas extremidades')
     if (raw.hints.length && (review.status === 'ia' || raw.confidence === 'baixa' || review.from !== 'solucao-oficial' || links.solutionKind !== 'oficial')) return fail('hints exige solução oficial, revisão confirmada e confiança ao menos média')
   }
   if (review.status === 'ia' && raw.confidence !== 'baixa') return fail('confidence deve ser baixa com uma única passada (ia)')
@@ -328,7 +333,7 @@ export function parseOlympicBank(raw: unknown, knownSkills: Set<string>): { prob
     else if (ids.has(result.id)) issues.push(`${result.id}: id repetido`)
     else {
       ids.add(result.id)
-      problems.push(result)
+      problems.push({ ...result, review: { status: 'a-reclassificar' } })
     }
   }
   return { problems, issues }

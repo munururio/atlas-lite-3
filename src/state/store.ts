@@ -272,10 +272,13 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
     case 'addProblem': {
       const olympic = state.olympic ?? { problems: [], attempts: [] }
       if (olympic.problems.some((p) => p.id === action.problem.id)) return state
+      // O desfazer pode devolver um objeto da leitura: o marcador não é dado persistido.
+      const problem = { ...action.problem }
+      if (problem.review?.status === 'a-reclassificar') delete problem.review
       const restored = (action.attempts ?? []).filter((a) => a.problemId === action.problem.id && !olympic.attempts.some((x) => x.id === a.id))
       return {
         ...state,
-        olympic: { problems: [...olympic.problems, action.problem], attempts: [...olympic.attempts, ...restored].sort((a, b) => a.at.localeCompare(b.at)) },
+        olympic: { problems: [...olympic.problems, problem], attempts: [...olympic.attempts, ...restored].sort((a, b) => a.at.localeCompare(b.at)) },
       }
     }
     case 'removeProblem': {

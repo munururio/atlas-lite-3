@@ -30,7 +30,7 @@ export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
     const problem = validateProblem(entry, 'pessoal', KNOWN_SKILLS)
     if (typeof problem !== 'string' && !ids.has(problem.id)) {
       ids.add(problem.id)
-      personal.push(problem)
+      personal.push({ ...problem, review: { status: 'a-reclassificar' } })
     }
   }
   const attempts: Attempt[] = []
