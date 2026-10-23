@@ -1,4 +1,5 @@
 import { isTimestamp, knowledgeFrom } from '../curriculum/knowledge'
+import { ATTEMPT_LABEL, validateProblem, type AttemptResult } from '../curriculum/olympic'
 import type { SchoolExam } from '../data/exams'
 import { catalogItems } from '../data/courseCatalog'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
@@ -71,6 +72,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isOptionalText = (value: unknown) => value === undefined || isText(value)
 
+/** Campo ausente (backup de versão antiga) vale o padrão; `null` ou outro tipo é arquivo estragado. */
+const orDefault = (value: unknown, fallback: unknown) => (value === undefined ? fallback : value)
+
 // ── Exportar ─────────────────────────────────────────────────────────────
 
 export function createBackup(current: BackupData, exportedAt = new Date().toISOString()): BackupFile {
@@ -106,6 +110,32 @@ function checkVersion(version: unknown, area: BackupArea, bad: (detail: string) 
 const STATUSES: StudyStatus[] = ['pending', 'in_progress', 'done']
 const ORIGINS: ModuleOrigin[] = ['course', 'complement', 'catalog']
 const ITEM_TYPES: StudyItemType[] = ['lesson', 'example', 'exercise', 'list', 'review']
+const ATTEMPT_RESULTS = Object.keys(ATTEMPT_LABEL) as AttemptResult[]
+
+/**
+ * O banco olímpico do aparelho esconde (sem apagar) o que não entende. Num backup,
+ * problema ou tentativa malformados recusam o arquivo. Referências que só este app não
+ * conhece (habilidade ou problema que saiu do banco) passam: ficam gravadas como estão,
+ * igual no aparelho de origem, e recusá-las impediria restaurar um backup legítimo.
+ */
+function checkOlympic(problems: unknown[], attempts: unknown[], bad: (detail: string) => never) {
+  problems.forEach((entry, i) => {
+    const own = isRecord(entry) ? [entry.skills, entry.requires].flatMap((v) => (Array.isArray(v) ? v.filter(isText) : [])) : []
+    const problem = validateProblem(entry, 'pessoal', new Set(own))
+    if (typeof problem === 'string') bad(`o problema ${i + 1} dos desafios está inválido (${problem})`)
+  })
+  attempts.forEach((a, i) => {
+    const valid =
+      isRecord(a) &&
+      isText(a.id) &&
+      isText(a.problemId) &&
+      isTimestamp(a.at) &&
+      ATTEMPT_RESULTS.includes(a.result as AttemptResult) &&
+      (a.minutes === undefined || (typeof a.minutes === 'number' && a.minutes > 0)) &&
+      isOptionalText(a.notes)
+    if (!valid) bad(`a tentativa ${i + 1} dos desafios está inválida`)
+  })
+}
 
 /**
  * O carregador do progresso confia no que ele mesmo gravou; um arquivo pode vir de
@@ -120,7 +150,7 @@ function readState(raw: Record<string, unknown>): AtlasState {
     if ((catalogVersion as number) > CATALOG_VERSION) fail(newer(AREA_NAME.state))
   }
 
-  const records = raw.records ?? {}
+  const records = orDefault(raw.records, {})
   if (!isRecord(records)) bad('os registros das atividades estão inválidos')
   for (const [id, record] of Object.entries(records as Record<string, unknown>)) {
     if (!isRecord(record) || !isText(record.itemId) || !STATUSES.includes(record.status as StudyStatus) || !isText(record.updatedAt)) {
@@ -131,7 +161,7 @@ function readState(raw: Record<string, unknown>): AtlasState {
     if (!isOptionalText(r.notes)) bad(`a anotação da atividade "${id}" não é texto`)
   }
 
-  const reviews = raw.reviews ?? []
+  const reviews = orDefault(raw.reviews, [])
   if (!Array.isArray(reviews)) bad('as revisões não são uma lista')
   ;(reviews as unknown[]).forEach((review, i) => {
     if (!isRecord(review) || !isText(review.id) || !isText(review.itemId) || !isTimestamp(review.dueAt) || !isOptionalText(review.reviewedAt)) {
@@ -139,13 +169,13 @@ function readState(raw: Record<string, unknown>): AtlasState {
     }
   })
 
-  const origins = raw.moduleOrigins ?? {}
+  const origins = orDefault(raw.moduleOrigins, {})
   if (!isRecord(origins)) bad('as origens dos módulos estão inválidas')
   for (const [id, origin] of Object.entries(origins as Record<string, unknown>)) {
     if (!ORIGINS.includes(origin as ModuleOrigin)) bad(`a origem do módulo "${id}" é desconhecida`)
   }
 
-  const modules = raw.customModules ?? []
+  const modules = orDefault(raw.customModules, [])
   if (!Array.isArray(modules)) bad('os módulos criados por você não são uma lista')
   ;(modules as unknown[]).forEach((m, i) => {
     const valid =
@@ -157,7 +187,7 @@ function readState(raw: Record<string, unknown>): AtlasState {
     if (!valid) bad(`o módulo ${i + 1} criado por você está inválido`)
   })
 
-  const items = raw.customItems ?? []
+  const items = orDefault(raw.customItems, [])
   if (!Array.isArray(items)) bad('as atividades criadas por você não são uma lista')
   ;(items as unknown[]).forEach((item, i) => {
     const valid = isRecord(item) && [item.id, item.moduleId, item.title].every(isText) && ITEM_TYPES.includes(item.type as StudyItemType)
@@ -175,15 +205,21 @@ function readState(raw: Record<string, unknown>): AtlasState {
     if (!isRecord(postponed) || !Object.values(postponed).every(isText)) bad('as atividades adiadas estão inválidas')
   }
 
-  // o ponto de partida e o banco olímpico já são lidos com cuidado, item por item
+  // o ponto de partida já é lido com cuidado, item por item
   if (raw.knowledge !== undefined && !isRecord(raw.knowledge)) bad('o ponto de partida está inválido')
   const { olympic } = raw
-  if (olympic !== undefined && !(isRecord(olympic) && Array.isArray(olympic.problems) && Array.isArray(olympic.attempts))) {
-    bad('os problemas e as tentativas de desafios estão inválidos')
+  if (olympic !== undefined) {
+    if (!(isRecord(olympic) && Array.isArray(olympic.problems) && Array.isArray(olympic.attempts))) {
+      bad('os problemas e as tentativas de desafios estão inválidos')
+    }
+    const { problems, attempts } = olympic as { problems: unknown[]; attempts: unknown[] }
+    checkOlympic(problems, attempts, bad)
   }
 
   return migrateCatalogIds(fromSaved(raw as Partial<AtlasState>), catalogItems)
 }
+
+const EXAM_KEYS = ['version', 'created', 'imported', 'prep']
 
 /** O carregador da agenda descarta o que não entende; num backup, isso é arquivo estragado. */
 function readExams(raw: Record<string, unknown>, calendar: SchoolExam[]): ExamState {
@@ -202,6 +238,21 @@ function readExams(raw: Record<string, unknown>, calendar: SchoolExam[]): ExamSt
   const prep = lost(raw.prep, exams.prep?.length ?? 0)
   if (prep === 1) bad('1 preparação está inválida ou repetida')
   if (prep > 1) bad(`${prep} preparações estão inválidas ou repetidas`)
+
+  // Mesmas quantidades não bastam: um campo inválido some de dentro de um item que fica.
+  // Com as contagens iguais, cada item lido tem de ser igual ao do arquivo.
+  const extra = Object.keys(raw).filter((key) => !EXAM_KEYS.includes(key))
+  if (extra.length) bad(`campo desconhecido: ${extra.join(', ')}`)
+  const same = (a: unknown, b: unknown) => canonical(a) === canonical(b)
+  ;(Array.isArray(raw.created) ? raw.created : []).forEach((entry, i) => {
+    if (!same(entry, exams.created[i])) bad(`a prova ${i + 1} criada no app tem campos inválidos`)
+  })
+  for (const [id, change] of Object.entries(isRecord(raw.imported) ? raw.imported : {})) {
+    if (!same(change, exams.imported[id])) bad(`a alteração na prova "${id}" do calendário tem campos inválidos`)
+  }
+  ;(Array.isArray(raw.prep) ? raw.prep : []).forEach((entry, i) => {
+    if (!same(entry, exams.prep?.[i])) bad(`a preparação ${i + 1} tem campos inválidos`)
+  })
   // o mesmo ajuste que a agenda faz ao abrir, com o calendário atual
   return reconcile(exams, calendar)
 }

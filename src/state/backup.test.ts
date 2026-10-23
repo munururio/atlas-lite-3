@@ -200,6 +200,58 @@ describe('arquivo inválido é recusado com o motivo', () => {
   })
 })
 
+describe('revisão do PR #19: nada é aceito pela metade', () => {
+  const state = (patch: (s: Record<string, any>) => void) => fileWith((f) => patch(f.data['atlas.state.v1']))
+  const exams = (patch: (e: Record<string, any>) => void) => fileWith((f) => patch(f.data['atlas.exams.v1']))
+  const personal = { id: 'meu-1', source: { competition: 'Olimpíada Modelo', year: 2004, number: '11' }, url: 'https://example.org/p', skills: ['cnt.pfc'], requires: [], difficulty: 3, origin: 'pessoal' }
+
+  it('null nas coleções do progresso é recusado (só o campo ausente vale o padrão)', () => {
+    expect(reasonOf(state((s) => (s.customModules = null)))).toMatch(/progresso.*módulos criados/)
+    expect(reasonOf(state((s) => (s.customItems = null)))).toMatch(/progresso.*atividades criadas/)
+    expect(reasonOf(state((s) => (s.records = null)))).toMatch(/progresso.*registros/)
+    expect(reasonOf(state((s) => (s.reviews = null)))).toMatch(/progresso.*revisões/)
+    expect(reasonOf(state((s) => (s.moduleOrigins = null)))).toMatch(/progresso.*origens/)
+    // ausente (backup de uma versão antiga) continua valendo o padrão
+    const read = readBackup(state((s) => delete s.customModules), calendar)
+    expect(read.ok && read.data.state.customModules).toEqual([])
+  })
+
+  it('problema ou tentativa de desafio malformados são recusados', () => {
+    expect(reasonOf(state((s) => (s.olympic.problems = [{}])))).toMatch(/progresso.*problema 1/)
+    expect(reasonOf(state((s) => (s.olympic.problems = [{ ...personal, url: 'http://inseguro' }])))).toMatch(/progresso.*problema 1.*https/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].result = 'talvez')))).toMatch(/progresso.*tentativa 1/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].at = 'ontem')))).toMatch(/progresso.*tentativa 1/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].minutes = -5)))).toMatch(/progresso.*tentativa 1/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].notes = 7)))).toMatch(/progresso.*tentativa 1/)
+  })
+
+  it('desafios válidos passam inteiros, inclusive os que o catálogo atual não conhece mais', () => {
+    const text = state((s) => {
+      s.olympic.problems = [personal, { ...personal, id: 'meu-2', skills: ['habilidade.que.saiu'] }]
+      s.olympic.attempts.push({ id: 'a-2', problemId: 'problema-que-saiu-do-banco', at, result: 'sozinho' })
+    })
+    const read = readBackup(text, calendar)
+    if (!read.ok) throw new Error(read.reason)
+    expect(read.data.state.olympic).toEqual(JSON.parse(text).data['atlas.state.v1'].olympic)
+  })
+
+  it('campo de prova que o carregador descartaria é recusado', () => {
+    expect(reasonOf(exams((e) => (e.created[0].notes = 42)))).toMatch(/agenda.*prova 1 criada/)
+    expect(reasonOf(exams((e) => (e.created[0].done = 'sim')))).toMatch(/agenda.*prova 1 criada/)
+    expect(reasonOf(exams((e) => (e.created[0].sala = '12')))).toMatch(/agenda.*prova 1 criada/)
+    expect(reasonOf(exams((e) => (e.imported[fisica.id].done = 'sim')))).toMatch(new RegExp(`agenda.*${fisica.id}`))
+    expect(reasonOf(exams((e) => (e.imported[quimica.id].edits.type = 'oral')))).toMatch(new RegExp(`agenda.*${quimica.id}`))
+    expect(reasonOf(exams((e) => (e.imported[fisica.id].snapshot = { subject: 'Física' })))).toMatch(new RegExp(`agenda.*${fisica.id}`))
+    expect(reasonOf(exams((e) => (e.prep[0].hora = '10h')))).toMatch(/agenda.*preparação 1/)
+    expect(reasonOf(exams((e) => (e.extra = true)))).toMatch(/agenda.*extra/)
+  })
+
+  it('agenda que o próprio app grava continua aceita (ex.: lista de preparações vazia)', () => {
+    const read = readBackup(exams((e) => (e.prep = [])), calendar)
+    expect(read.ok).toBe(true)
+  })
+})
+
 describe('versões', () => {
   it('versão antiga é migrada: progresso da v0.2, com ids posicionais', () => {
     const legacy = {
