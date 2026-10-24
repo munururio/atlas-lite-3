@@ -119,6 +119,8 @@ export function BackupSettings() {
       write(storage)
     } catch (error) {
       toast(error instanceof BackupError ? error.message : 'Não deu para gravar neste aparelho. Nada foi alterado.')
+      // se a volta falhou, a cópia com os dados de antes precisa aparecer na seção
+      if (storage) setUndo(readUndo(storage))
       return false
     }
     reloadAll()

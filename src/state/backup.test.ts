@@ -364,6 +364,101 @@ describe('restaurar guarda a versão atual para desfazer', () => {
   })
 })
 
+/** localStorage com cota, em caracteres, como o do navegador (a troca de um valor conta só a diferença). */
+class QuotaStorage extends MemoryStorage {
+  quota = Infinity
+  used() {
+    return [...this.data].reduce((sum, [k, v]) => sum + k.length + v.length, 0)
+  }
+  setItem(key: string, value: string) {
+    const current = this.data.get(key)
+    const next = this.used() - (current === undefined ? 0 : key.length + current.length) + key.length + value.length
+    if (next > this.quota) throw new Error('QuotaExceededError')
+    super.setItem(key, value)
+  }
+}
+
+describe('revisão do PR #19 (2ª rodada)', () => {
+  const pad = (n: number) => 'x'.repeat(n)
+
+  it('cota estourada no meio: libera as gravações parciais antes de repor, e o progresso antigo fica', () => {
+    const storage = new QuotaStorage()
+    const old = JSON.stringify({ ...initialState, anotacoes: pad(4000) })
+    storage.setItem(STATE_STORAGE_KEY, old)
+    // cabem o progresso antigo e a cópia dele, mais um pouco: o progresso e a agenda novos
+    // entram, as preferências novas não; repor o progresso antigo antes de liberar a agenda nova não caberia
+    storage.quota = 2 * storage.used() + 1000
+    const data = { state: initialState, exams: { ...initialExamState, pad: pad(3000) }, settings: { ...initialSettings, pad: pad(3000) } } as unknown as BackupData
+
+    expect(() => restoreBackup(storage, data, at)).toThrow(/Os dados de antes foram mantidos/)
+    expect(storage.getItem(STATE_STORAGE_KEY)).toBe(old)
+    expect(storage.getItem(EXAMS_STORAGE_KEY)).toBeNull()
+    expect(storage.getItem(SETTINGS_STORAGE_KEY)).toBeNull()
+    // tudo reposto: a cópia de desfazer volta a ser a de antes (aqui, nenhuma)
+    expect(storage.getItem(UNDO_STORAGE_KEY)).toBeNull()
+  })
+
+  it('se nem a reposição der certo, a cópia de recuperação fica guardada e a mensagem não diz que deu', () => {
+    const old = JSON.stringify({ ...initialState, anotacoes: 'progresso antigo' })
+    const storage = new (class extends MemoryStorage {
+      setItem(key: string, value: string) {
+        // a agenda nova não cabe; e, depois disso, repor o progresso antigo também falha
+        if (key === EXAMS_STORAGE_KEY || (key === STATE_STORAGE_KEY && value === old)) throw new Error('QuotaExceededError')
+        super.setItem(key, value)
+      }
+    })()
+    storage.data.set(STATE_STORAGE_KEY, old)
+
+    let message = ''
+    try {
+      restoreBackup(storage, usedData(), at)
+    } catch (error) {
+      message = (error as Error).message
+    }
+    expect(message).toMatch(/Voltar a esta cópia/)
+    expect(message).not.toMatch(/mantidos/)
+    const copy = readUndo(storage)
+    expect(copy?.saved[STATE_STORAGE_KEY]).toBe(old)
+
+    // com espaço de novo, a cópia devolve o progresso antigo
+    const later = new MemoryStorage()
+    later.data = new Map(storage.data)
+    expect(undoRestore(later, at)).toBe(true)
+    expect(later.getItem(STATE_STORAGE_KEY)).toBe(old)
+  })
+
+  const state = (patch: (s: Record<string, any>) => void) => fileWith((f) => patch(f.data['atlas.state.v1']))
+  const module = (patch: Record<string, unknown>) => state((s) => Object.assign(s.customModules[0], patch))
+
+  it('campos opcionais de módulo criado por você são conferidos, elemento por elemento', () => {
+    expect(reasonOf(module({ prerequisiteInfo: [null] }))).toMatch(/progresso.*módulo 1/)
+    expect(reasonOf(module({ prerequisiteInfo: [{ moduleId: 'mod-1', source: 'outra', reason: '' }] }))).toMatch(/progresso.*módulo 1/)
+    expect(reasonOf(module({ prerequisiteInfo: [{ moduleId: 'mod-1', source: 'course' }] }))).toMatch(/progresso.*módulo 1/)
+    expect(reasonOf(module({ prerequisiteInfo: 'mod-1' }))).toMatch(/progresso.*módulo 1/)
+    for (const patch of [{ url: 42 }, { coursePage: 'dez' }, { originalCourseOrder: '1' }, { family: 3 }, { custom: 'sim' }]) {
+      expect(reasonOf(module(patch)), JSON.stringify(patch)).toMatch(/progresso.*módulo 1/)
+    }
+    const ok = readBackup(module({ prerequisiteInfo: [{ moduleId: 'mod-1', source: 'inferred', reason: 'base' }], coursePage: 3, family: 'EXT' }), calendar)
+    expect(ok.ok).toBe(true)
+  })
+
+  it('autoavaliação, marcas e datas do ponto de partida são conferidas', () => {
+    const knowledge = (patch: (k: Record<string, any>) => void) => state((s) => patch(s.knowledge))
+    expect(reasonOf(knowledge((k) => (k.declared['cnt.pfc'] = { level: 'domino', at: 'ontem' })))).toMatch(/progresso.*autoavaliação.*cnt\.pfc/)
+    expect(reasonOf(knowledge((k) => (k.declared['cnt.pfc'].level = 'mestre')))).toMatch(/progresso.*autoavaliação.*cnt\.pfc/)
+    expect(reasonOf(knowledge((k) => (k.declared = [])))).toMatch(/progresso.*autoavaliação/)
+    expect(reasonOf(knowledge((k) => (k.flags['cnt.pfc'] = { difficulty: 'sim' })))).toMatch(/progresso.*marcas.*cnt\.pfc/)
+    expect(reasonOf(knowledge((k) => (k.flags['cnt.pfc'] = { favorita: true })))).toMatch(/progresso.*marcas.*cnt\.pfc/)
+    expect(reasonOf(knowledge((k) => (k.watchedModules = { 'mod-1': 'ontem' })))).toMatch(/progresso.*mod-1/)
+    expect(reasonOf(knowledge((k) => (k.keepUnPractice = 'nao')))).toMatch(/progresso.*ponto de partida/)
+    expect(reasonOf(knowledge((k) => (k.onboardedAt = 'ontem')))).toMatch(/progresso.*ponto de partida/)
+    expect(reasonOf(knowledge((k) => (k.extra = 1)))).toMatch(/progresso.*ponto de partida.*extra/)
+    // de antes de existirem as aulas vistas e a opção do curso: campos ausentes continuam valendo o padrão
+    const old = readBackup(knowledge((k) => (delete k.watchedModules, delete k.keepUnPractice)), calendar)
+    expect(old.ok).toBe(true)
+  })
+})
+
 describe('conferir backup', () => {
   it('compara cada área com o aparelho', () => {
     const data = usedData()

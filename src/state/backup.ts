@@ -1,4 +1,4 @@
-import { isTimestamp, knowledgeFrom } from '../curriculum/knowledge'
+import { DECLARED_LEVELS, isTimestamp, knowledgeFrom, type DeclaredLevel } from '../curriculum/knowledge'
 import { ATTEMPT_LABEL, validateProblem, type AttemptResult } from '../curriculum/olympic'
 import type { SchoolExam } from '../data/exams'
 import { catalogItems } from '../data/courseCatalog'
@@ -71,6 +71,8 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 
 const isText = (value: unknown): value is string => typeof value === 'string'
 const isOptionalText = (value: unknown) => value === undefined || isText(value)
+const isOptionalNumber = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isFinite(value))
+const isOptionalBoolean = (value: unknown) => value === undefined || typeof value === 'boolean'
 
 /** Campo ausente (backup de versão antiga) vale o padrão; `null` ou outro tipo é arquivo estragado. */
 const orDefault = (value: unknown, fallback: unknown) => (value === undefined ? fallback : value)
@@ -111,6 +113,43 @@ const STATUSES: StudyStatus[] = ['pending', 'in_progress', 'done']
 const ORIGINS: ModuleOrigin[] = ['course', 'complement', 'catalog']
 const ITEM_TYPES: StudyItemType[] = ['lesson', 'example', 'exercise', 'list', 'review']
 const ATTEMPT_RESULTS = Object.keys(ATTEMPT_LABEL) as AttemptResult[]
+const PREREQUISITE_SOURCES = ['course', 'inferred']
+const KNOWLEDGE_KEYS = ['declared', 'flags', 'watchedModules', 'keepUnPractice', 'onboardedAt']
+const SKILL_FLAGS = ['difficulty', 'deepen']
+
+/** O ponto de partida é lido por `knowledgeFrom`, que esconde em silêncio o que não entende. */
+function checkKnowledge(raw: unknown, bad: (detail: string) => never) {
+  if (!isRecord(raw)) bad('o ponto de partida está inválido')
+  const knowledge = raw as Record<string, unknown>
+  const extra = Object.keys(knowledge).filter((key) => !KNOWLEDGE_KEYS.includes(key))
+  if (extra.length) bad(`o ponto de partida tem campo desconhecido: ${extra.join(', ')}`)
+
+  // ausentes (ponto de partida de uma versão antiga) valem o padrão
+  const declared = orDefault(knowledge.declared, {})
+  if (!isRecord(declared)) bad('a autoavaliação não é um objeto')
+  for (const [id, entry] of Object.entries(declared as Record<string, unknown>)) {
+    const valid =
+      isRecord(entry) &&
+      DECLARED_LEVELS.includes(entry.level as DeclaredLevel) &&
+      isTimestamp(entry.at) &&
+      Object.keys(entry).every((key) => key === 'level' || key === 'at')
+    if (!valid) bad(`a autoavaliação de "${id}" está inválida`)
+  }
+  const flags = orDefault(knowledge.flags, {})
+  if (!isRecord(flags)) bad('as marcas das habilidades não são um objeto')
+  for (const [id, entry] of Object.entries(flags as Record<string, unknown>)) {
+    // o app só grava marcas ligadas; marca vazia ou desligada é apagada
+    const valid = isRecord(entry) && Object.keys(entry).length > 0 && Object.entries(entry).every(([key, value]) => SKILL_FLAGS.includes(key) && value === true)
+    if (!valid) bad(`as marcas da habilidade "${id}" estão inválidas`)
+  }
+  const watched = orDefault(knowledge.watchedModules, {})
+  if (!isRecord(watched)) bad('os módulos marcados como vistos não são um objeto')
+  for (const [id, at] of Object.entries(watched as Record<string, unknown>)) {
+    if (!isTimestamp(at)) bad(`o módulo "${id}" marcado como visto tem data inválida`)
+  }
+  if (!isOptionalBoolean(knowledge.keepUnPractice)) bad('o ponto de partida está inválido (keepUnPractice)')
+  if (knowledge.onboardedAt !== undefined && !isTimestamp(knowledge.onboardedAt)) bad('o ponto de partida está inválido (onboardedAt)')
+}
 
 /**
  * O banco olímpico do aparelho esconde (sem apagar) o que não entende. Num backup,
@@ -183,7 +222,18 @@ function readState(raw: Record<string, unknown>): AtlasState {
       [m.id, m.code, m.title, m.areaId].every(isText) &&
       ORIGINS.includes(m.origin as ModuleOrigin) &&
       Array.isArray(m.prerequisites) &&
-      m.prerequisites.every(isText)
+      m.prerequisites.every(isText) &&
+      // os opcionais também: a página do módulo lê cada um sem conferir
+      isOptionalNumber(m.originalCourseOrder) &&
+      isOptionalNumber(m.coursePage) &&
+      isOptionalText(m.family) &&
+      isOptionalText(m.url) &&
+      isOptionalBoolean(m.custom) &&
+      (m.prerequisiteInfo === undefined ||
+        (Array.isArray(m.prerequisiteInfo) &&
+          m.prerequisiteInfo.every(
+            (p: unknown) => isRecord(p) && isText(p.moduleId) && PREREQUISITE_SOURCES.includes(p.source as string) && isText(p.reason),
+          )))
     if (!valid) bad(`o módulo ${i + 1} criado por você está inválido`)
   })
 
@@ -205,8 +255,7 @@ function readState(raw: Record<string, unknown>): AtlasState {
     if (!isRecord(postponed) || !Object.values(postponed).every(isText)) bad('as atividades adiadas estão inválidas')
   }
 
-  // o ponto de partida já é lido com cuidado, item por item
-  if (raw.knowledge !== undefined && !isRecord(raw.knowledge)) bad('o ponto de partida está inválido')
+  if (raw.knowledge !== undefined) checkKnowledge(raw.knowledge, bad)
   const { olympic } = raw
   if (olympic !== undefined) {
     if (!(isRecord(olympic) && Array.isArray(olympic.problems) && Array.isArray(olympic.attempts))) {
@@ -379,6 +428,11 @@ const put = (storage: KeyValueStorage, key: string, value: string | null) =>
  * Grava as três chaves de uma vez. Antes, guarda o que havia nelas para desfazer;
  * sem espaço para essa cópia, não grava nada. Se uma gravação falhar no meio,
  * tudo volta ao que estava: nenhuma área fica pela metade.
+ *
+ * Para voltar, primeiro apaga o que já foi gravado e só depois repõe o que havia.
+ * Assim o espaço ocupado volta a ser o de logo depois da cópia, que já coube: só
+ * a cota não impede a volta. Se ela falhar mesmo assim (outra aba gravando, erro
+ * do navegador), a cópia para desfazer, que tem tudo o que havia, não é apagada.
  */
 function replaceKeys(storage: KeyValueStorage, next: Record<BackupKey, string | null>, savedAt: string) {
   const previous = Object.fromEntries(BACKUP_KEYS.map((key) => [key, storage.getItem(key)])) as Record<BackupKey, string | null>
@@ -388,15 +442,40 @@ function replaceKeys(storage: KeyValueStorage, next: Record<BackupKey, string | 
   } catch {
     fail('Não deu para guardar neste aparelho a cópia para desfazer (armazenamento cheio ou bloqueado). Nada foi alterado.')
   }
+  // só as chaves gravadas mudaram: a que falhou e as seguintes continuam como estavam
+  const written: BackupKey[] = []
   try {
-    for (const key of BACKUP_KEYS) put(storage, key, next[key])
+    for (const key of BACKUP_KEYS) {
+      put(storage, key, next[key])
+      written.push(key)
+    }
   } catch {
-    for (const key of [...BACKUP_KEYS, UNDO_STORAGE_KEY]) {
+    let restored = true
+    for (const key of written) {
       try {
-        put(storage, key, key === UNDO_STORAGE_KEY ? previousUndo : previous[key as BackupKey])
+        storage.removeItem(key)
       } catch {
-        // segue com as outras chaves
+        // a reposição abaixo confere
       }
+    }
+    for (const key of written) {
+      try {
+        put(storage, key, previous[key])
+        if (storage.getItem(key) !== previous[key]) restored = false
+      } catch {
+        restored = false
+      }
+    }
+    if (!restored) {
+      fail(
+        'Não deu para gravar o backup neste aparelho (armazenamento cheio ou bloqueado), e parte dos dados de antes não voltou ao lugar. ' +
+          'Eles estão guardados na cópia para desfazer, neste navegador: libere espaço e use "Voltar a esta cópia". Não apague os dados do navegador antes disso.',
+      )
+    }
+    try {
+      put(storage, UNDO_STORAGE_KEY, previousUndo)
+    } catch {
+      // fica a cópia desta tentativa, que é igual ao que voltou para o aparelho
     }
     fail('Não deu para gravar o backup neste aparelho (armazenamento cheio ou bloqueado). Os dados de antes foram mantidos.')
   }
