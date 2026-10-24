@@ -442,6 +442,20 @@ describe('revisão do PR #19 (2ª rodada)', () => {
     expect(ok.ok).toBe(true)
   })
 
+  it('link de módulo criado por você precisa ser http ou https (vira href na tela)', () => {
+    for (const url of ['javascript:alert(1)', 'não é link', 'data:text/html,oi', 'ftp://example.org/m', '']) {
+      expect(reasonOf(module({ url })), url).toMatch(/progresso.*módulo 1 criado.*url/)
+    }
+    expect(reasonOf(module({ url: 42 }))).toMatch(/progresso.*módulo 1 criado.*url/)
+    // o módulo como o app grava desde a v0.1 (sem url) e com links válidos
+    expect(readBackup(module({}), calendar).ok).toBe(true)
+    for (const url of ['https://example.org/modulo', 'http://example.org/modulo']) {
+      const read = readBackup(module({ url }), calendar)
+      if (!read.ok) throw new Error(read.reason)
+      expect(read.data.state.customModules[0].url).toBe(url)
+    }
+  })
+
   it('campos opcionais de atividade criada por você são conferidos, elemento por elemento', () => {
     const item = (patch: Record<string, unknown>) => state((s) => Object.assign(s.customItems[0], patch))
     const cases: Array<[Record<string, unknown>, string]> = [

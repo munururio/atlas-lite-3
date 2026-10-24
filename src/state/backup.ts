@@ -85,6 +85,24 @@ const isWebLink = (value: unknown) => {
   }
 }
 
+const PREREQUISITE_SOURCES = ['course', 'inferred']
+
+/**
+ * Campos opcionais de um módulo criado por você. O formulário grava só os obrigatórios
+ * (desde a v0.1), mas a página do módulo lê estes sem conferir quando existem.
+ */
+const MODULE_OPTIONAL: Record<string, (value: unknown) => boolean> = {
+  originalCourseOrder: isOptionalNumber,
+  coursePage: isOptionalNumber,
+  family: isOptionalText,
+  url: isWebLink,
+  custom: isOptionalBoolean,
+  prerequisiteInfo: (value) =>
+    value === undefined ||
+    (Array.isArray(value) &&
+      value.every((p: unknown) => isRecord(p) && isText(p.moduleId) && PREREQUISITE_SOURCES.includes(p.source as string) && isText(p.reason))),
+}
+
 /**
  * Campos opcionais de uma atividade criada por você. O app grava só os obrigatórios
  * (desde a v0.1), mas as telas leem estes sem conferir quando existem.
@@ -140,7 +158,6 @@ const STATUSES: StudyStatus[] = ['pending', 'in_progress', 'done']
 const ORIGINS: ModuleOrigin[] = ['course', 'complement', 'catalog']
 const ITEM_TYPES: StudyItemType[] = ['lesson', 'example', 'exercise', 'list', 'review']
 const ATTEMPT_RESULTS = Object.keys(ATTEMPT_LABEL) as AttemptResult[]
-const PREREQUISITE_SOURCES = ['course', 'inferred']
 const KNOWLEDGE_KEYS = ['declared', 'flags', 'watchedModules', 'keepUnPractice', 'onboardedAt']
 const SKILL_FLAGS = ['difficulty', 'deepen']
 
@@ -249,19 +266,10 @@ function readState(raw: Record<string, unknown>): AtlasState {
       [m.id, m.code, m.title, m.areaId].every(isText) &&
       ORIGINS.includes(m.origin as ModuleOrigin) &&
       Array.isArray(m.prerequisites) &&
-      m.prerequisites.every(isText) &&
-      // os opcionais também: a página do módulo lê cada um sem conferir
-      isOptionalNumber(m.originalCourseOrder) &&
-      isOptionalNumber(m.coursePage) &&
-      isOptionalText(m.family) &&
-      isOptionalText(m.url) &&
-      isOptionalBoolean(m.custom) &&
-      (m.prerequisiteInfo === undefined ||
-        (Array.isArray(m.prerequisiteInfo) &&
-          m.prerequisiteInfo.every(
-            (p: unknown) => isRecord(p) && isText(p.moduleId) && PREREQUISITE_SOURCES.includes(p.source as string) && isText(p.reason),
-          )))
+      m.prerequisites.every(isText)
     if (!valid) bad(`o módulo ${i + 1} criado por você está inválido`)
+    const wrong = Object.keys(MODULE_OPTIONAL).filter((field) => !MODULE_OPTIONAL[field]((m as Record<string, unknown>)[field]))
+    if (wrong.length) bad(`o módulo ${i + 1} criado por você está inválido (${wrong.join(', ')})`)
   })
 
   const items = orDefault(raw.customItems, [])
