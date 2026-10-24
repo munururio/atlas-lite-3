@@ -165,10 +165,10 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
   if (['links', 'format', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
-  // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
-  if (raw.review !== undefined && (!isRecord(raw.review) || raw.review.status !== 'a-reclassificar' || Object.keys(raw.review).some(key => key !== 'status'))) return 'review incompatível com o legado: use validateProblemV2 para preservar os metadados v2'
   const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
+  // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
+  if (raw.review !== undefined && (!isRecord(raw.review) || raw.review.status !== 'a-reclassificar' || Object.keys(raw.review).some(key => key !== 'status'))) return `${id}: review incompatível com o legado: use validateProblemV2 para preservar os metadados v2`
   if (!isRecord(source)) return `${id}: falta a fonte`
   const competition = typeof source.competition === 'string' ? source.competition.trim() : ''
   const year = source.year

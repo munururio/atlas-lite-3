@@ -277,7 +277,8 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
   it('não troca em silêncio uma revisão já presente por a-reclassificar', () => {
     const raw = { ...problem('pessoal-com-review'), review: { status: 'ia', from: 'gabarito', at: '2026-10-20' } }
     const before = structuredClone(raw)
-    expect(validateProblem(raw, 'pessoal', known)).toMatch(/review.*v2/)
+    expect(validateProblem(raw, 'pessoal', known)).toBe(`${raw.id}: review incompatível com o legado: use validateProblemV2 para preservar os metadados v2`)
+    expect(validateProblem({ ...raw, id: '' }, 'pessoal', known)).toBe('falta o id')
     expect(raw).toEqual(before)
   })
 
