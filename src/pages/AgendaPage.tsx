@@ -1,6 +1,7 @@
 import { CalendarPlus, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { BackupSettings } from '../components/BackupSettings'
 import { ExamSheet } from '../components/ExamSheet'
 import { MonthCalendar } from '../components/MonthCalendar'
 import { PrepSettings } from '../components/PrepSettings'
@@ -186,7 +187,13 @@ export default function AgendaPage() {
               </div>
             )}
           </section>
-          <PrepSettings />
+          <section aria-labelledby="settings-heading" className="space-y-6">
+            <h2 id="settings-heading" className="px-1 font-display text-[19px] font-medium text-ink">
+              Ajustes
+            </h2>
+            <PrepSettings />
+            <BackupSettings />
+          </section>
         </div>
       </div>
 
