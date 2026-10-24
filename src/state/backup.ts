@@ -3,7 +3,7 @@ import { ATTEMPT_LABEL, validateProblem, type AttemptResult } from '../curriculu
 import type { SchoolExam } from '../data/exams'
 import { catalogItems } from '../data/courseCatalog'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
-import { toDateKey } from '../lib/dateKey'
+import { isDateKey, toDateKey } from '../lib/dateKey'
 import { reconcile, sanitizeExamState, type ExamState } from './agenda'
 import { EXAMS_STORAGE_KEY, type KeyValueStorage } from './examStore'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
@@ -73,6 +73,33 @@ const isText = (value: unknown): value is string => typeof value === 'string'
 const isOptionalText = (value: unknown) => value === undefined || isText(value)
 const isOptionalNumber = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isFinite(value))
 const isOptionalBoolean = (value: unknown) => value === undefined || typeof value === 'boolean'
+const isMinutes = (value: unknown) => value === undefined || (typeof value === 'number' && Number.isFinite(value) && value >= 0)
+/** Link que vira `href` na tela: só http(s). */
+const isWebLink = (value: unknown) => {
+  if (value === undefined) return true
+  if (!isText(value)) return false
+  try {
+    return ['http:', 'https:'].includes(new URL(value).protocol)
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Campos opcionais de uma atividade criada por você. O app grava só os obrigatórios
+ * (desde a v0.1), mas as telas leem estes sem conferir quando existem.
+ */
+const ITEM_OPTIONAL: Record<string, (value: unknown) => boolean> = {
+  originalCourseOrder: isOptionalNumber,
+  reference: isOptionalText,
+  url: isWebLink,
+  courseDate: (value) => value === undefined || isDateKey(value),
+  coursePage: isOptionalNumber,
+  questions: (value) => value === undefined || (Array.isArray(value) && value.every(isText)),
+  estimatedMinutes: isMinutes,
+  durationMinutes: isMinutes,
+  custom: isOptionalBoolean,
+}
 
 /** Campo ausente (backup de versão antiga) vale o padrão; `null` ou outro tipo é arquivo estragado. */
 const orDefault = (value: unknown, fallback: unknown) => (value === undefined ? fallback : value)
@@ -242,6 +269,8 @@ function readState(raw: Record<string, unknown>): AtlasState {
   ;(items as unknown[]).forEach((item, i) => {
     const valid = isRecord(item) && [item.id, item.moduleId, item.title].every(isText) && ITEM_TYPES.includes(item.type as StudyItemType)
     if (!valid) bad(`a atividade ${i + 1} criada por você está inválida`)
+    const wrong = Object.keys(ITEM_OPTIONAL).filter((field) => !ITEM_OPTIONAL[field]((item as Record<string, unknown>)[field]))
+    if (wrong.length) bad(`a atividade ${i + 1} criada por você está inválida (${wrong.join(', ')})`)
   })
 
   if (raw.settings !== undefined && !isRecord(raw.settings)) bad('as configurações estão inválidas')

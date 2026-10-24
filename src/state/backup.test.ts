@@ -442,6 +442,45 @@ describe('revisão do PR #19 (2ª rodada)', () => {
     expect(ok.ok).toBe(true)
   })
 
+  it('campos opcionais de atividade criada por você são conferidos, elemento por elemento', () => {
+    const item = (patch: Record<string, unknown>) => state((s) => Object.assign(s.customItems[0], patch))
+    const cases: Array<[Record<string, unknown>, string]> = [
+      [{ questions: 'Q1' }, 'questions'],
+      [{ questions: ['Q1', null] }, 'questions'],
+      [{ questions: [3] }, 'questions'],
+      [{ url: 42 }, 'url'],
+      [{ url: 'javascript:alert(1)' }, 'url'],
+      [{ url: 'não é link' }, 'url'],
+      [{ reference: ['Curso'] }, 'reference'],
+      [{ courseDate: '17/07/2026' }, 'courseDate'],
+      [{ coursePage: 'dez' }, 'coursePage'],
+      [{ originalCourseOrder: '1' }, 'originalCourseOrder'],
+      [{ estimatedMinutes: '20' }, 'estimatedMinutes'],
+      [{ estimatedMinutes: -5 }, 'estimatedMinutes'],
+      [{ durationMinutes: Number.NaN }, 'durationMinutes'],
+      [{ custom: 'sim' }, 'custom'],
+    ]
+    for (const [patch, field] of cases) {
+      expect(reasonOf(item(patch)), JSON.stringify(patch)).toMatch(new RegExp(`progresso.*atividade 1 criada.*${field}`))
+    }
+    // a atividade como o app grava desde a v0.1, e com todos os opcionais válidos
+    expect(readBackup(item({}), calendar).ok).toBe(true)
+    const full = item({
+      questions: ['Q1', 'Q2'],
+      url: 'https://example.org/aula',
+      reference: 'Material · Item 3',
+      courseDate: '2026-07-17',
+      coursePage: 12,
+      originalCourseOrder: 4,
+      estimatedMinutes: 20,
+      durationMinutes: 0,
+      custom: true,
+    })
+    const read = readBackup(full, calendar)
+    if (!read.ok) throw new Error(read.reason)
+    expect(read.data.state.customItems[0]).toEqual(JSON.parse(full).data['atlas.state.v1'].customItems[0])
+  })
+
   it('autoavaliação, marcas e datas do ponto de partida são conferidas', () => {
     const knowledge = (patch: (k: Record<string, any>) => void) => state((s) => patch(s.knowledge))
     expect(reasonOf(knowledge((k) => (k.declared['cnt.pfc'] = { level: 'domino', at: 'ontem' })))).toMatch(/progresso.*autoavaliação.*cnt\.pfc/)
