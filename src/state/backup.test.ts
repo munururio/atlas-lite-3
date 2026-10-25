@@ -319,6 +319,7 @@ describe('restaurar guarda a versão atual para desfazer', () => {
 
   // As versões dos itens não voltam: desfazer é uma mudança, e os itens que ela mexe
   // ganham versão nova (sync/items.test.ts confere isso).
+  const asJson = (value: unknown) => JSON.parse(JSON.stringify(value))
   it('desfazer volta cada chave ao conteúdo exato de antes, e guarda o backup para refazer', () => {
     const content = (text: string | null | undefined) => (text == null ? null : withoutVersions(JSON.parse(text)))
     const storage = device()
@@ -328,7 +329,10 @@ describe('restaurar guarda a versão atual para desfazer', () => {
     const restored = new Map(storage.data)
 
     expect(undoRestore(storage, '2026-10-21T14:00:00.000Z')).toBe(true)
-    for (const key of BACKUP_KEYS) expect(content(storage.getItem(key)), key).toEqual(content(before.get(key)))
+    // a agenda não existia antes: volta vazia, com as provas restauradas como lápides
+    const empty = { [STATE_STORAGE_KEY]: initialState, [EXAMS_STORAGE_KEY]: initialExamState, [SETTINGS_STORAGE_KEY]: initialSettings }
+    for (const key of BACKUP_KEYS) expect(content(storage.getItem(key)), key).toEqual(content(before.get(key)) ?? asJson(empty[key]))
+    expect(Object.values(JSON.parse(storage.getItem(EXAMS_STORAGE_KEY)!).sync.items).every((v) => (v as { deleted?: boolean }).deleted)).toBe(true)
     expect(readUndo(storage)?.savedAt).toBe('2026-10-21T14:00:00.000Z')
 
     // desfazer o desfazer: o backup volta

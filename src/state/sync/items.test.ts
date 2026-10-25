@@ -22,6 +22,7 @@ import {
   stampVersions,
   versionsOnLoad,
   withoutVersions,
+  withVersions,
   type Clock,
   type ItemVersions,
   type SyncItem,
@@ -185,6 +186,18 @@ describe('estado → itens → estado', () => {
     const items = atlasStateToItems(used)
     ;(items.find((i) => i.kind === 'record')!.data as { notes: string }).notes = 'outra'
     expect(used.records[L].notes).toBe('revisar o 5º postulado')
+  })
+
+  it('ids repetidos nunca colidem com um id que já existe na lista', () => {
+    const reviews = [{ id: 'r', itemId: L, dueAt: at }, { id: 'r#2', itemId: X, dueAt: at }, { id: 'r', itemId: 'i-1', dueAt: at }, { id: 'r#3', itemId: 'mod-8', dueAt: at }]
+    const state = asSaved({ ...initialState, reviews }) as AtlasState
+    const items = atlasStateToItems(state)
+    expect(items.map((i) => i.id)).toEqual(['r', 'r#2', 'r#4', 'r#3'])
+    expect(itemsToAtlasState(items)).toEqual(state)
+    // uma versão para cada revisão: nenhuma sobrescreve outra
+    const clock = testClock()
+    expect(Object.keys(initialVersions(items, clock))).toHaveLength(4)
+    expect(Object.keys(stampVersions({}, items, clock))).toHaveLength(4)
   })
 
   it('dado estragado não some na ida e volta', () => {
@@ -533,15 +546,91 @@ describe('gravação: versões junto com o estado, numa gravação só', () => {
       expect(storage.getItem(STATE_STORAGE_KEY)).toBe(stored)
     })
 
-    it('apagar o progresso continua apagando a chave; o relógio do aparelho não volta', async () => {
+    it('apagar o progresso grava o estado vazio com uma lápide para cada item, e elas continuam ao reabrir', async () => {
       const storage = new MemoryStorage()
       storage.data.set(STATE_STORAGE_KEY, JSON.stringify(used))
       const app = await openApp(storage)
+      const before = saved(storage, STATE_STORAGE_KEY).sync.items as ItemVersions
       app.dispatch({ type: 'reset' })
-      expect(storage.getItem(STATE_STORAGE_KEY)).toBeNull()
-      app.dispatch({ type: 'setNotes', itemId: L, notes: 'de novo' })
-      expect(saved(storage, STATE_STORAGE_KEY).sync.items[`record:${L}`].rev).toBeGreaterThan(1)
+
+      const stored = saved(storage, STATE_STORAGE_KEY)
+      expect(withoutVersions(stored)).toEqual(asSaved(initialState))
+      expect(Object.keys(stored.sync.items)).toEqual(Object.keys(before))
+      for (const [key, v] of Object.entries(stored.sync.items as ItemVersions)) {
+        expect(v, key).toMatchObject({ deleted: true, rev: 2, base: null })
+        expect(v.hash).toBeUndefined()
+      }
+
+      // reabrir: o progresso continua vazio e as lápides continuam lá, sem nova gravação
+      storage.writes = []
+      const reopened = await openApp(storage)
+      expect(reopened.getState()).toEqual(asSaved(initialState))
+      expect(storage.writes).toEqual([])
+      expect(saved(storage, STATE_STORAGE_KEY).sync.items).toEqual(stored.sync.items)
+
+      // recriar um item apagado: versão nova, maior que a lápide
+      reopened.dispatch({ type: 'setNotes', itemId: L, notes: 'de novo' })
+      const after = saved(storage, STATE_STORAGE_KEY).sync.items as ItemVersions
+      expect(after[`record:${L}`]).toMatchObject({ rev: 3 })
+      expect(after[`record:${L}`].deleted).toBeUndefined()
+      expect(after[`review:rv-L`]).toEqual(stored.sync.items['review:rv-L'])
     })
+
+    it('o relógio conhece as versões lidas ao abrir, mesmo sem mudança', async () => {
+      const storage = new MemoryStorage()
+      const clock = testClock()
+      const versions = { ...initialVersions(atlasStateToItems(used), clock) }
+      versions[`record:${L}`] = { ...versions[`record:${L}`], rev: 100 }
+      versions['record:apagado'] = { rev: 150, device: 'doutro0001', base: null, deleted: true, schema: 1 }
+      storage.data.set(STATE_STORAGE_KEY, JSON.stringify(withVersions(used, versions)))
+      // sem a chave do aparelho (perdida ou nunca gravada)
+      await openApp(storage)
+      expect(storage.writes).not.toContain(STATE_STORAGE_KEY)
+      const settings = createSettingsStore(storage)
+      settings.dispatch({ type: 'setPreference', key: 'dailyMinutes', value: 90 })
+      expect(saved(storage, SETTINGS_STORAGE_KEY).sync.items['prefs:planner'].rev).toBe(151)
+    })
+  })
+})
+
+describe('relógio de Lamport entre áreas', () => {
+  function examsWithRevs(revs: Record<string, number>) {
+    const versions = { ...initialVersions(examStateToItems(usedExams), testClock()) }
+    for (const [key, rev] of Object.entries(revs)) versions[key] = versions[key] ? { ...versions[key], rev } : { rev, device: 'doutro0001', base: null, deleted: true, schema: 1 }
+    return JSON.stringify(withVersions(usedExams, versions))
+  }
+
+  it('abrir a agenda sem mudança nenhuma anota a maior versão, lápides incluídas', () => {
+    const storage = new MemoryStorage()
+    storage.data.set(EXAMS_STORAGE_KEY, examsWithRevs({ 'exam:local-1': 100, 'exam:local-velha': 120 }))
+    createExamStore(storage, calendar)
+    expect(storage.writes).not.toContain(EXAMS_STORAGE_KEY)
+    const settings = createSettingsStore(storage)
+    settings.dispatch({ type: 'setPreference', key: 'dailyMinutes', value: 90 })
+    expect(saved(storage, SETTINGS_STORAGE_KEY).sync.items['prefs:planner'].rev).toBe(121)
+  })
+
+  it('reler a agenda que outra aba gravou também anota a maior versão', () => {
+    const storage = new MemoryStorage()
+    storage.data.set(EXAMS_STORAGE_KEY, examsWithRevs({}))
+    const exams = createExamStore(storage, calendar)
+    const settings = createSettingsStore(storage)
+    // outra aba grava a agenda com versões altas, e a chave do aparelho fica para trás
+    storage.data.set(EXAMS_STORAGE_KEY, examsWithRevs({ 'exam:local-1': 300 }))
+    exams.reload()
+    settings.dispatch({ type: 'setPreference', key: 'dailyMinutes', value: 90 })
+    expect(saved(storage, SETTINGS_STORAGE_KEY).sync.items['prefs:planner'].rev).toBe(301)
+  })
+
+  it('reler as preferências também anota a maior versão', () => {
+    const storage = new MemoryStorage()
+    const settings = createSettingsStore(storage)
+    const exams = createExamStore(storage, calendar)
+    const planner = { 'prefs:planner': { rev: 500, device: 'doutro0001', base: null, schema: 1, hash: hashData(usedSettings.planner) } }
+    storage.data.set(SETTINGS_STORAGE_KEY, JSON.stringify(withVersions(usedSettings, planner)))
+    settings.reload()
+    exams.dispatch({ type: 'setDone', id: 't3-fisica', done: true })
+    expect(saved(storage, EXAMS_STORAGE_KEY).sync.items['examChange:t3-fisica'].rev).toBe(501)
   })
 })
 
@@ -576,6 +665,35 @@ describe('aparelho', () => {
 
 describe('backup e versões', () => {
   const data: BackupData = { state: used, exams: usedExams, settings: usedSettings }
+
+  it('desfazer uma importação num aparelho vazio: as três chaves ficam vazias, com lápides para tudo o que veio', () => {
+    const storage = new MemoryStorage()
+    restoreBackup(storage, data, at)
+    const restored = Object.fromEntries(BACKUP_KEYS.map((key) => [key, saved(storage, key).sync.items as ItemVersions]))
+    expect(undoRestore(storage, at)).toBe(true)
+
+    const empty = { [STATE_STORAGE_KEY]: initialState, [EXAMS_STORAGE_KEY]: { version: 1, created: [], imported: {} }, [SETTINGS_STORAGE_KEY]: { version: 1, planner: {} } }
+    for (const key of BACKUP_KEYS) {
+      const stored = saved(storage, key)
+      expect(withoutVersions(stored), key).toEqual(asSaved(empty[key]))
+      expect(Object.keys(stored.sync.items), key).toEqual(Object.keys(restored[key]))
+      for (const [item, v] of Object.entries(stored.sync.items as ItemVersions)) {
+        expect(v.deleted, item).toBe(true)
+        expect(v.rev, item).toBeGreaterThan(restored[key][item].rev)
+      }
+    }
+    // o app lê as três áreas vazias, e as lápides seguem gravadas depois da próxima ação
+    const exams = createExamStore(storage, calendar)
+    expect(exams.getState()).toEqual(empty[EXAMS_STORAGE_KEY])
+    exams.dispatch({ type: 'setDone', id: 't3-fisica', done: true })
+    expect(saved(storage, EXAMS_STORAGE_KEY).sync.items['exam:local-1'].deleted).toBe(true)
+    expect(createSettingsStore(storage).getState()).toEqual(empty[SETTINGS_STORAGE_KEY])
+
+    // refazer: os itens voltam, com versão nova
+    undoRestore(storage, at)
+    expect(withoutVersions(saved(storage, SETTINGS_STORAGE_KEY))).toEqual(usedSettings)
+    expect(saved(storage, SETTINGS_STORAGE_KEY).sync.items['prefs:planner'].deleted).toBeUndefined()
+  })
 
   it('o arquivo não leva versões nem o id do aparelho', () => {
     const storage = new MemoryStorage()

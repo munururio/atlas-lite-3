@@ -13,7 +13,7 @@ import {
   type PrepRecord,
 } from './agenda'
 import { deviceClock } from './sync/device'
-import { examStateToItems, readVersions, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
+import { examStateToItems, observeVersions, readVersions, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /**
  * Chave própria da agenda. O progresso de matemática (`atlas.state.v1`) fica
@@ -49,7 +49,8 @@ function load(storage: KeyValueStorage | undefined): Saved {
 /** Estado e versões numa gravação só. */
 function persist(storage: KeyValueStorage | undefined, state: ExamState, versions: ItemVersions) {
   try {
-    if (state === initialExamState) storage?.removeItem(EXAMS_STORAGE_KEY)
+    // sem nenhum item nem lápide, não há o que guardar
+    if (state === initialExamState && !Object.keys(versions).length) storage?.removeItem(EXAMS_STORAGE_KEY)
     else storage?.setItem(EXAMS_STORAGE_KEY, JSON.stringify(withVersions(state, versions)))
   } catch {
     // modo privado ou cota cheia: segue em memória
@@ -72,7 +73,11 @@ export function createExamStore(storage: KeyValueStorage | undefined, imported: 
   const read = (current?: ItemVersions) => {
     const { state: loaded, versions: saved } = load(storage)
     const reconciled = reconcile(loaded, imported)
-    if (current) return { state: reconciled, versions: saved ?? current }
+    if (current) {
+      const versions = saved ?? current
+      observeVersions(versions, clock)
+      return { state: reconciled, versions }
+    }
     const versions = versionsOnLoad('exams', saved, examStateToItems(reconciled), clock)
     if (reconciled !== loaded || versions !== saved) persist(storage, reconciled, versions)
     return { state: reconciled, versions }

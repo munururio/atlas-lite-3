@@ -18,7 +18,7 @@ import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
 import { deviceClock } from './sync/device'
-import { atlasStateToItems, readVersions, stampVersions, versionsOnLoad, withoutVersions, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
+import { atlasStateToItems, observeVersions, readVersions, stampVersions, versionsOnLoad, withoutVersions, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /** Ajustes do plano semanal feitos por você. */
 export interface PlannerState {
@@ -358,6 +358,7 @@ function load(current?: ItemVersions): Loaded {
         ? (saved ?? current)
         : stampVersions(saved ?? current, atlasStateToItems(migrated), clock)
       : versionsOnLoad('state', saved, atlasStateToItems(migrated), clock)
+    observeVersions(versions, clock)
     // grava já migrado, para a migração não rodar de novo sobre dados mais novos;
     // ao reler, só se o catálogo migrou (como antes): nada de gravar de volta o que a outra aba gravou
     if (migrated !== loaded || (!current && versions !== saved)) persist(migrated, versions)
@@ -370,7 +371,8 @@ function load(current?: ItemVersions): Loaded {
 /** Estado e versões numa gravação só. */
 function persist(state: AtlasState, versions: ItemVersions) {
   try {
-    if (state === initialState) localStorage.removeItem(STATE_STORAGE_KEY)
+    // sem nenhum item nem lápide, não há o que guardar
+    if (state === initialState && !Object.keys(versions).length) localStorage.removeItem(STATE_STORAGE_KEY)
     else localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(withVersions(state, versions)))
   } catch {
     // modo privado ou cota cheia: o app segue funcionando em memória
@@ -396,8 +398,8 @@ export function getState(): AtlasState {
 export function dispatch(action: Action) {
   const next = reducer(state, action)
   if (next === state) return
-  // "Apagar progresso" apaga a chave inteira, com as versões
-  versions = next === initialState ? {} : stampVersions(versions, atlasStateToItems(next), clock)
+  // "Apagar progresso" também é versionado: cada item vira lápide, gravada com o estado vazio
+  versions = stampVersions(versions, atlasStateToItems(next), clock)
   state = next
   persist(state, versions)
   emit()

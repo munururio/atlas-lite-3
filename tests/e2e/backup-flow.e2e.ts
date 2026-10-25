@@ -146,7 +146,11 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
   // desfazer volta ao aparelho limpo; e dá para refazer
   await page.getByRole('button', { name: 'Voltar a esta cópia' }).click()
   await page.getByRole('button', { name: 'Voltar à cópia' }).click()
-  expect(await page.evaluate(() => localStorage.getItem('atlas.state.v1')), 'desfazer: volta ao que havia antes').toBeNull()
+  // antes não havia progresso: ele volta vazio, com uma lápide para cada item que o backup trouxe (PR-S1)
+  expect(await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('atlas.state.v1') ?? 'null')
+    return !!s && !Object.keys(s.records).length && Object.keys(s.sync.items).length > 0 && Object.values(s.sync.items).every((v) => (v as { deleted?: boolean }).deleted)
+  }), 'desfazer: volta ao que havia antes').toBe(true)
   expect(await screens(page), 'desfazer: Hoje e Trilha de antes da restauração').toEqual(cleared)
   await page.goto('/#/agenda')
   await page.getByRole('button', { name: 'Voltar a esta cópia' }).click()

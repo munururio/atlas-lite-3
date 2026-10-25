@@ -4,11 +4,11 @@ import type { SchoolExam } from '../data/exams'
 import { catalogItems } from '../data/courseCatalog'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
 import { isDateKey, toDateKey } from '../lib/dateKey'
-import { reconcile, sanitizeExamState, type ExamState } from './agenda'
+import { initialExamState, reconcile, sanitizeExamState, type ExamState } from './agenda'
 import { EXAMS_STORAGE_KEY, type KeyValueStorage } from './examStore'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
-import { sanitizeSettings, SETTINGS_STORAGE_KEY, type SettingsState } from './settingsStore'
-import { fromSaved, STATE_STORAGE_KEY, type AtlasState } from './store'
+import { initialSettings, sanitizeSettings, SETTINGS_STORAGE_KEY, type SettingsState } from './settingsStore'
+import { fromSaved, initialState, STATE_STORAGE_KEY, type AtlasState } from './store'
 import { deviceClock } from './sync/device'
 import { AREA_ITEMS, readVersions, stampVersions, withoutVersions, withVersions, SYNC_FIELD, type Clock, type SyncItem } from './sync/items'
 
@@ -525,6 +525,9 @@ function replaceKeys(storage: KeyValueStorage, next: Record<BackupKey, string | 
 
 const AREA_OF: Record<BackupKey, BackupArea> = { [STATE_STORAGE_KEY]: 'state', [EXAMS_STORAGE_KEY]: 'exams', [SETTINGS_STORAGE_KEY]: 'settings' }
 
+/** Estado vazio de cada área: o que o app lê quando a chave não existe. */
+const EMPTY_OF: Record<BackupArea, object> = { state: initialState, exams: initialExamState, settings: initialSettings }
+
 /** O que o app lê de um JSON salvo, para saber quais itens ele tem. */
 const ITEMS_OF_SAVED: Record<BackupArea, (saved: Record<string, unknown>) => SyncItem[]> = {
   state: (saved) => AREA_ITEMS.state(migrateCatalogIds(fromSaved(saved as Partial<AtlasState>), catalogItems)),
@@ -535,18 +538,11 @@ const ITEMS_OF_SAVED: Record<BackupArea, (saved: Record<string, unknown>) => Syn
 /**
  * O texto a gravar numa chave: o conteúdo de `next` com as versões de agora atualizadas.
  * Item que mudou em relação ao que o aparelho tem ganha versão nova; os outros ficam
- * como estavam. Sem item nenhum dos dois lados, o texto vai exatamente como está; texto
+ * como estavam; o que sumiu vira lápide (inclusive quando a chave não existia antes, ao
+ * desfazer). Sem item nenhum dos dois lados, o texto vai exatamente como está; texto
  * ilegível (cópia para desfazer estragada) também.
  */
 function withCurrentVersions(storage: KeyValueStorage, key: BackupKey, next: string | null, clock: Clock): string | null {
-  if (next === null) return null
-  let saved: unknown
-  try {
-    saved = JSON.parse(next)
-  } catch {
-    return next
-  }
-  if (!isRecord(saved)) return next
   let current: unknown
   try {
     current = JSON.parse(storage.getItem(key) ?? 'null')
@@ -554,6 +550,19 @@ function withCurrentVersions(storage: KeyValueStorage, key: BackupKey, next: str
     current = null
   }
   const previous = (isRecord(current) && readVersions(current[SYNC_FIELD])) || {}
+  // Chave que não existia: volta ao estado vazio da área. Se o aparelho tem itens nela,
+  // eles viram lápides, gravadas com o estado vazio; sem nenhum, a chave é apagada.
+  if (next === null) {
+    const versions = stampVersions(previous, [], clock)
+    return Object.keys(versions).length ? JSON.stringify(withVersions(EMPTY_OF[AREA_OF[key]], versions)) : null
+  }
+  let saved: unknown
+  try {
+    saved = JSON.parse(next)
+  } catch {
+    return next
+  }
+  if (!isRecord(saved)) return next
   const content = withoutVersions(saved)
   let items: SyncItem[]
   try {

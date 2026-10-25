@@ -131,15 +131,25 @@ const fromData = <T>(data: ItemData): T => clone((Object.keys(data).length === 1
 
 /**
  * Itens de uma lista, na ordem dela. Id repetido ou ausente (dado estragado) ganha um
- * sufixo, para nenhum elemento se perder; o elemento continua inteiro em `data`.
+ * sufixo, para nenhum elemento se perder; o elemento continua inteiro em `data`. Os ids
+ * que já existem na lista ficam reservados: um sufixo gerado nunca coincide com eles.
  */
 function listItems(kind: ItemKind, list: unknown, idOf: (entry: unknown) => unknown = (e) => (isRecord(e) ? e.id : undefined)): SyncItem[] {
   if (!Array.isArray(list)) return []
+  const ids = list.map((entry) => {
+    const raw = idOf(entry)
+    return typeof raw === 'string' && raw ? raw : undefined
+  })
+  const reserved = new Set(ids.filter((id): id is string => id !== undefined))
   const used = new Set<string>()
   return list.map((entry, index) => {
-    const raw = idOf(entry)
-    let id = typeof raw === 'string' && raw ? raw : `#${index}`
-    if (used.has(id)) id = `${id}#${index}`
+    let id = ids[index]
+    if (id === undefined || used.has(id)) {
+      const prefix = id ?? ''
+      let n = index
+      while (reserved.has(`${prefix}#${n}`) || used.has(`${prefix}#${n}`)) n++
+      id = `${prefix}#${n}`
+    }
     used.add(id)
     return { kind, id, data: toData(entry) }
   })
@@ -298,6 +308,15 @@ function baseOf(key: string, previous: ItemVersion | undefined, published: (edit
 const maxRev = (versions: ItemVersions) => Object.values(versions).reduce((max, v) => Math.max(max, v.rev), 0)
 
 /**
+ * Anota no relógio a maior versão de uma chave (plano E4: a próxima versão supera tudo o
+ * que o aparelho já viu). Vale para versões lidas sem mudança e para as relidas de outra aba.
+ */
+export function observeVersions(versions: ItemVersions, clock: Clock) {
+  const known = maxRev(versions)
+  if (known > clock.seen()) clock.observe(known)
+}
+
+/**
  * Versões depois de uma gravação. Item com o mesmo conteúdo e formato mantém a versão;
  * item novo ou mudado ganha uma versão nova deste aparelho; item que sumiu vira lápide.
  * Todas as versões novas de uma gravação têm o mesmo `rev`, maior que todos os já vistos.
@@ -309,6 +328,8 @@ export function stampVersions(
   clock: Clock,
   published: (editId: string) => boolean = () => false,
 ): ItemVersions {
+  // o relógio passa a conhecer as versões lidas, mesmo sem mudança (lápides incluídas)
+  observeVersions(previous, clock)
   let rev = 0
   const nextRev = () => rev || (rev = Math.max(clock.seen(), maxRev(previous)) + 1)
   const next: ItemVersions = {}

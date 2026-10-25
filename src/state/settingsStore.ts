@@ -2,7 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { PlannerPreferences } from '../planner/types'
 import type { KeyValueStorage } from './examStore'
 import { deviceClock } from './sync/device'
-import { readVersions, settingsToItems, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
+import { observeVersions, readVersions, settingsToItems, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /**
  * Preferências que você ajusta no app. Chave própria: "Apagar progresso de
@@ -113,6 +113,7 @@ export function createSettingsStore(storage: KeyValueStorage | undefined): Setti
       const loaded = load()
       state = loaded.state
       versions = loaded.versions ?? versions
+      observeVersions(versions, clock)
       emit()
     },
   }
