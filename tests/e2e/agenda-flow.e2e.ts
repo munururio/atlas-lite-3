@@ -17,6 +17,11 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
   const math = JSON.stringify({ version: 1, catalogVersion: 2, records: { 'mod-1.aula-3': { itemId: 'mod-1.aula-3', status: 'done', updatedAt: TODAY.toISOString() } }, reviews: [], moduleOrigins: {}, customModules: [], customItems: [], settings: {} })
   await page.evaluate((m) => { localStorage.clear(); localStorage.setItem('atlas.state.v1', m) }, math)
   await page.reload()
+  // ao abrir, o app só acrescenta a versão de cada item (PR-S1); o conteúdo fica igual
+  const mathOpened = await page.evaluate(() => localStorage.getItem('atlas.state.v1') ?? '')
+  const { sync, ...mathContent } = JSON.parse(mathOpened)
+  expect(mathContent, 'migração das versões preserva o progresso').toEqual(JSON.parse(math))
+  expect(Object.keys(sync.items), 'migração das versões: um item por atividade').toEqual(['record:mod-1.aula-3'])
   await expect(page.getByText('Nenhuma prova marcada.').first(), 'Hoje: sem provas, mostra estado discreto').toBeVisible()
   await expect(page.getByText('Habilidade em foco').first(), 'Hoje: habilidade em foco do caminho (progresso guardado; conferido no fim)').toBeVisible()
 
@@ -69,7 +74,7 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
   const stored = await page.evaluate(() => ({ exams: JSON.parse(localStorage.getItem('atlas.exams.v1') ?? 'null'), math: localStorage.getItem('atlas.state.v1') }))
   expect(stored.exams.created, 'agenda salva em atlas.exams.v1').toHaveLength(3)
   expect(stored.exams.created.find((e: { subject: string }) => e.subject === 'Física').done, 'agenda salva em atlas.exams.v1').toBeTruthy()
-  expect(stored.math, 'progresso de matemática intocado').toBe(math)
+  expect(stored.math, 'progresso de matemática intocado').toBe(mathOpened)
 
   // Hoje mostra as próximas
   await page.goto('/#/')

@@ -23,6 +23,7 @@ import {
 import { createExamStore, EXAMS_STORAGE_KEY, type KeyValueStorage } from './examStore'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
 import { createSettingsStore, initialSettings, settingsReducer, SETTINGS_STORAGE_KEY } from './settingsStore'
+import { withoutVersions } from './sync/items'
 import { fromSaved, initialState, reducer, STATE_STORAGE_KEY, type Action, type AtlasState } from './store'
 
 class MemoryStorage implements KeyValueStorage {
@@ -135,7 +136,8 @@ describe('exportar e importar', () => {
     restoreBackup(android, read.data, at)
 
     expect(loadAll(android)).toEqual(before)
-    for (const key of BACKUP_KEYS) expect(JSON.parse(android.getItem(key)!), key).toEqual(JSON.parse(pc.getItem(key)!))
+    // as versões dos itens são de cada aparelho; o conteúdo gravado é o mesmo
+    for (const key of BACKUP_KEYS) expect(withoutVersions(JSON.parse(android.getItem(key)!)), key).toEqual(withoutVersions(JSON.parse(pc.getItem(key)!)))
   })
 
   it('o estado inicial (nada marcado) também vai e volta', () => {
@@ -315,7 +317,10 @@ describe('restaurar guarda a versão atual para desfazer', () => {
     })
   })
 
-  it('desfazer volta cada chave ao texto exato de antes, e guarda o backup para refazer', () => {
+  // As versões dos itens não voltam: desfazer é uma mudança, e os itens que ela mexe
+  // ganham versão nova (sync/items.test.ts confere isso).
+  it('desfazer volta cada chave ao conteúdo exato de antes, e guarda o backup para refazer', () => {
+    const content = (text: string | null | undefined) => (text == null ? null : withoutVersions(JSON.parse(text)))
     const storage = device()
     const before = new Map(storage.data)
     const data = usedData()
@@ -323,12 +328,12 @@ describe('restaurar guarda a versão atual para desfazer', () => {
     const restored = new Map(storage.data)
 
     expect(undoRestore(storage, '2026-10-21T14:00:00.000Z')).toBe(true)
-    for (const key of BACKUP_KEYS) expect(storage.getItem(key), key).toBe(before.get(key) ?? null)
+    for (const key of BACKUP_KEYS) expect(content(storage.getItem(key)), key).toEqual(content(before.get(key)))
     expect(readUndo(storage)?.savedAt).toBe('2026-10-21T14:00:00.000Z')
 
     // desfazer o desfazer: o backup volta
     undoRestore(storage, at)
-    for (const key of BACKUP_KEYS) expect(storage.getItem(key), key).toBe(restored.get(key))
+    for (const key of BACKUP_KEYS) expect(content(storage.getItem(key)), key).toEqual(content(restored.get(key)))
   })
 
   it('sem cópia guardada, desfazer não faz nada', () => {

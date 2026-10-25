@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { KeyValueStorage } from './examStore'
 import { createSettingsStore, initialSettings, sanitizeSettings, SETTINGS_STORAGE_KEY, settingsReducer } from './settingsStore'
+import { DEVICE_STORAGE_KEY } from './sync/device'
 
 class MemoryStorage implements KeyValueStorage {
   data = new Map<string, string>()
@@ -40,6 +41,7 @@ describe('preferências do planejamento', () => {
     const storage = new MemoryStorage()
     createSettingsStore(storage).dispatch({ type: 'setPreference', key: 'schoolDailyMinutes', value: 45 })
     expect(createSettingsStore(storage).getState().planner).toEqual({ schoolDailyMinutes: 45 })
-    expect([...storage.data.keys()]).toEqual([SETTINGS_STORAGE_KEY])
+    // além da chave do aparelho (id e relógio das versões, ver sync/device.ts), só a das preferências
+    expect([...storage.data.keys()].filter((key) => key !== DEVICE_STORAGE_KEY)).toEqual([SETTINGS_STORAGE_KEY])
   })
 })

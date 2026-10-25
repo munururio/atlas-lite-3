@@ -34,8 +34,13 @@ const seed = {
 }
 const KEYS = Object.keys(seed)
 
+/** O conteúdo das três chaves, sem as versões dos itens (são de cada aparelho, e não vão no backup). */
 const stored = (page: Page) =>
-  page.evaluate((keys) => Object.fromEntries(keys.map((k) => [k, JSON.parse(localStorage.getItem(k) ?? 'null')])), KEYS)
+  page.evaluate((keys) => Object.fromEntries(keys.map((k) => {
+    const value = JSON.parse(localStorage.getItem(k) ?? 'null')
+    if (value) delete value.sync
+    return [k, value]
+  })), KEYS)
 
 /** O texto das telas que o backup precisa reproduzir. */
 async function screens(page: Page) {
@@ -126,6 +131,7 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
   expect(await screens(page), 'mesmo Hoje e mesma Trilha depois de recarregar').toEqual(before)
 
   // arquivo inválido ou de versão futura: recusado com o motivo
+  const rawBefore = await page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), KEYS)
   await page.goto('/#/agenda')
   await pickFile(page, 'Restaurar', { name: 'outro.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"outro"}') })
   await expect(page.getByRole('heading', { name: 'Arquivo recusado' }), 'arquivo de outro app recusado').toBeVisible()
@@ -135,7 +141,7 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
   await pickFile(page, 'Restaurar', { name: 'futuro.json', mimeType: 'application/json', buffer: future })
   await expect(page.getByText(/versão mais nova do Atlas/), 'versão futura recusada').toBeVisible()
   await page.getByRole('dialog').getByRole('button', { name: 'Fechar', exact: true }).last().click()
-  expect(await stored(page), 'arquivo recusado não muda nada').toEqual(saved)
+  expect(await page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), KEYS), 'arquivo recusado não muda nada').toEqual(rawBefore)
 
   // desfazer volta ao aparelho limpo; e dá para refazer
   await page.getByRole('button', { name: 'Voltar a esta cópia' }).click()

@@ -17,6 +17,8 @@ import { unansweredGroups } from '../curriculum/onboarding'
 import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
+import { deviceClock } from './sync/device'
+import { atlasStateToItems, readVersions, stampVersions, versionsOnLoad, withoutVersions, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /** Ajustes do plano semanal feitos por você. */
 export interface PlannerState {
@@ -308,38 +310,74 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
 
 /**
  * O progresso salvo (versão 1, já lido do JSON) como estado do app: o que falta vem do
- * estado inicial. As migrações ficam com quem lê (`migrateCatalogIds`).
+ * estado inicial. As versões dos itens (`sync`) ficam fora do estado. As migrações ficam
+ * com quem lê (`migrateCatalogIds`).
  */
 export function fromSaved(saved: Partial<AtlasState>): AtlasState {
-  return { ...initialState, ...saved, catalogVersion: saved.catalogVersion }
+  return { ...initialState, ...withoutVersions(saved), catalogVersion: saved.catalogVersion }
 }
 
-function load(): AtlasState {
+function browserStorage(): Storage | undefined {
   try {
-    const raw = localStorage.getItem(STATE_STORAGE_KEY)
-    if (!raw) return initialState
-    const parsed = JSON.parse(raw) as Partial<AtlasState>
-    if (parsed?.version !== 1) return initialState
-    const loaded = fromSaved(parsed)
-    const migrated = migrateCatalogIds(loaded, catalogItems)
-    // grava já migrado, para a migração não rodar de novo sobre dados mais novos
-    if (migrated !== loaded) persist(migrated)
-    return migrated
+    return typeof window === 'undefined' ? undefined : window.localStorage
   } catch {
-    return initialState
+    return undefined
   }
 }
 
-function persist(state: AtlasState) {
+const clock = deviceClock(browserStorage())
+
+interface Loaded {
+  state: AtlasState
+  /** versão de cada item, gravada junto com o estado (ver sync/items.ts) */
+  versions: ItemVersions
+}
+
+const EMPTY: Loaded = { state: initialState, versions: {} }
+
+/**
+ * Lê o progresso salvo. Ao abrir (`current` ausente), confere as versões com o conteúdo
+ * e faz a migração. Ao reler (outra aba gravou), usa as versões que vieram com o estado;
+ * se a outra aba gravou sem versões (versão antiga do app), mantém as que já estavam em
+ * memória. Itens que mudaram sem versão nova ganham a deles na próxima gravação.
+ */
+function load(current?: ItemVersions): Loaded {
+  try {
+    const raw = localStorage.getItem(STATE_STORAGE_KEY)
+    if (!raw) {
+      clock.markMigrated('state')
+      return EMPTY
+    }
+    const parsed = JSON.parse(raw) as Partial<AtlasState> & { [SYNC_FIELD]?: unknown }
+    if (parsed?.version !== 1) return EMPTY
+    const saved = readVersions(parsed[SYNC_FIELD])
+    const loaded = fromSaved(parsed)
+    const migrated = migrateCatalogIds(loaded, catalogItems)
+    const versions = current
+      ? migrated === loaded
+        ? (saved ?? current)
+        : stampVersions(saved ?? current, atlasStateToItems(migrated), clock)
+      : versionsOnLoad('state', saved, atlasStateToItems(migrated), clock)
+    // grava já migrado, para a migração não rodar de novo sobre dados mais novos;
+    // ao reler, só se o catálogo migrou (como antes): nada de gravar de volta o que a outra aba gravou
+    if (migrated !== loaded || (!current && versions !== saved)) persist(migrated, versions)
+    return { state: migrated, versions }
+  } catch {
+    return EMPTY
+  }
+}
+
+/** Estado e versões numa gravação só. */
+function persist(state: AtlasState, versions: ItemVersions) {
   try {
     if (state === initialState) localStorage.removeItem(STATE_STORAGE_KEY)
-    else localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(state))
+    else localStorage.setItem(STATE_STORAGE_KEY, JSON.stringify(withVersions(state, versions)))
   } catch {
     // modo privado ou cota cheia: o app segue funcionando em memória
   }
 }
 
-let state: AtlasState = load()
+let { state, versions } = load()
 const listeners = new Set<() => void>()
 
 function emit() {
@@ -358,14 +396,16 @@ export function getState(): AtlasState {
 export function dispatch(action: Action) {
   const next = reducer(state, action)
   if (next === state) return
+  // "Apagar progresso" apaga a chave inteira, com as versões
+  versions = next === initialState ? {} : stampVersions(versions, atlasStateToItems(next), clock)
   state = next
-  persist(state)
+  persist(state, versions)
   emit()
 }
 
 /** Relê o armazenamento (outra aba gravou, ou um backup foi restaurado). */
 export function reloadState() {
-  state = load()
+  ;({ state, versions } = load(versions))
   emit()
 }
 
