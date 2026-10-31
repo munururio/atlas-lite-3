@@ -4,11 +4,13 @@ import type { SchoolExam } from '../data/exams'
 import { catalogItems } from '../data/courseCatalog'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
 import { isDateKey, toDateKey } from '../lib/dateKey'
-import { reconcile, sanitizeExamState, type ExamState } from './agenda'
+import { initialExamState, reconcile, sanitizeExamState, type ExamState } from './agenda'
 import { EXAMS_STORAGE_KEY, type KeyValueStorage } from './examStore'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
-import { sanitizeSettings, SETTINGS_STORAGE_KEY, type SettingsState } from './settingsStore'
-import { fromSaved, STATE_STORAGE_KEY, type AtlasState } from './store'
+import { initialSettings, sanitizeSettings, SETTINGS_STORAGE_KEY, type SettingsState } from './settingsStore'
+import { fromSaved, initialState, STATE_STORAGE_KEY, type AtlasState } from './store'
+import { deviceClock } from './sync/device'
+import { AREA_ITEMS, readVersions, stampVersions, withoutVersions, withVersions, SYNC_FIELD, type Clock, type SyncItem } from './sync/items'
 
 /*
  * Backup externo: um arquivo JSON com as três chaves do aparelho.
@@ -19,6 +21,9 @@ import { fromSaved, STATE_STORAGE_KEY, type AtlasState } from './store'
  *    Versão mais nova que a deste app também é recusada; nunca "consertada" no chute.
  *  • Restaurar guarda antes, numa chave própria, o texto exato de cada chave, para
  *    desfazer. Essa cópia fica no navegador: não protege contra limpar os dados dele.
+ *  • O arquivo não leva as versões dos itens (sync/items.ts): elas são de cada aparelho.
+ *    Restaurar, e desfazer, é uma mudança como outra qualquer: os itens que mudaram
+ *    ganham uma versão nova deste aparelho, e os outros mantêm a que tinham.
  */
 
 /** Formato do arquivo. Ao mudar, converta aqui os backups no formato anterior antes de ler. */
@@ -518,9 +523,74 @@ function replaceKeys(storage: KeyValueStorage, next: Record<BackupKey, string | 
   }
 }
 
+const AREA_OF: Record<BackupKey, BackupArea> = { [STATE_STORAGE_KEY]: 'state', [EXAMS_STORAGE_KEY]: 'exams', [SETTINGS_STORAGE_KEY]: 'settings' }
+
+/** Estado vazio de cada área: o que o app lê quando a chave não existe. */
+const EMPTY_OF: Record<BackupArea, object> = { state: initialState, exams: initialExamState, settings: initialSettings }
+
+/** O que o app lê de um JSON salvo, para saber quais itens ele tem. */
+const ITEMS_OF_SAVED: Record<BackupArea, (saved: Record<string, unknown>) => SyncItem[]> = {
+  state: (saved) => AREA_ITEMS.state(migrateCatalogIds(fromSaved(saved as Partial<AtlasState>), catalogItems)),
+  exams: (saved) => AREA_ITEMS.exams(sanitizeExamState(saved)),
+  settings: (saved) => AREA_ITEMS.settings(sanitizeSettings(saved)),
+}
+
+/**
+ * O texto a gravar numa chave: o conteúdo de `next` com as versões de agora atualizadas.
+ * Item que mudou em relação ao que o aparelho tem ganha versão nova; os outros ficam
+ * como estavam; o que sumiu vira lápide (inclusive quando a chave não existia antes, ao
+ * desfazer). Sem item nenhum dos dois lados, o texto vai exatamente como está; texto
+ * ilegível (cópia para desfazer estragada) também.
+ */
+function withCurrentVersions(storage: KeyValueStorage, key: BackupKey, next: string | null, clock: Clock): string | null {
+  let current: unknown
+  try {
+    current = JSON.parse(storage.getItem(key) ?? 'null')
+  } catch {
+    current = null
+  }
+  const previous = (isRecord(current) && readVersions(current[SYNC_FIELD])) || {}
+  // Chave que não existia: volta ao estado vazio da área. Se o aparelho tem itens nela,
+  // eles viram lápides, gravadas com o estado vazio; sem nenhum, a chave é apagada.
+  if (next === null) {
+    const versions = stampVersions(previous, [], clock)
+    return Object.keys(versions).length ? JSON.stringify(withVersions(EMPTY_OF[AREA_OF[key]], versions)) : null
+  }
+  let saved: unknown
+  try {
+    saved = JSON.parse(next)
+  } catch {
+    return next
+  }
+  if (!isRecord(saved)) return next
+  const content = withoutVersions(saved)
+  let items: SyncItem[]
+  try {
+    items = ITEMS_OF_SAVED[AREA_OF[key]](content)
+  } catch {
+    return next
+  }
+  const versions = stampVersions(previous, items, clock)
+  if (!Object.keys(versions).length && !(SYNC_FIELD in saved)) return next
+  return JSON.stringify(withVersions(content, versions))
+}
+
+/**
+ * Grava as três chaves com as versões atualizadas. O relógio do aparelho só avança
+ * se a gravação der certo: falhando, nada muda.
+ */
+function replaceVersioned(storage: KeyValueStorage, texts: Record<BackupKey, string | null>, savedAt: string) {
+  const device = deviceClock(storage)
+  let seen = device.seen()
+  const clock: Clock = { device: device.device, seen: () => seen, observe: (rev) => void (seen = Math.max(seen, rev)) }
+  const next = Object.fromEntries(BACKUP_KEYS.map((key) => [key, withCurrentVersions(storage, key, texts[key], clock)])) as Record<BackupKey, string | null>
+  replaceKeys(storage, next, savedAt)
+  device.observe(seen)
+}
+
 /** Substitui as três áreas do aparelho pelas do backup. Lança `BackupError`. */
 export function restoreBackup(storage: KeyValueStorage, data: BackupData, savedAt = new Date().toISOString()) {
-  replaceKeys(
+  replaceVersioned(
     storage,
     {
       [STATE_STORAGE_KEY]: JSON.stringify(data.state),
@@ -538,6 +608,6 @@ export function restoreBackup(storage: KeyValueStorage, data: BackupData, savedA
 export function undoRestore(storage: KeyValueStorage, savedAt = new Date().toISOString()): boolean {
   const copy = readUndo(storage)
   if (!copy) return false
-  replaceKeys(storage, copy.saved, savedAt)
+  replaceVersioned(storage, copy.saved, savedAt)
   return true
 }

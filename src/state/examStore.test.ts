@@ -149,6 +149,8 @@ describe('várias abas abertas', () => {
         removeItem: (key) => shared.removeItem(key),
         setItem: (key, value) => {
           shared.setItem(key, value)
+          // o app só relê a agenda quando muda a chave dela (a do aparelho não conta)
+          if (key !== EXAMS_STORAGE_KEY) return
           // trava do teste: sem ela, um laço de gravações nunca terminaria
           if (++writes > 50) return
           tabs.forEach((other, i) => i !== index && other.reload())

@@ -1,6 +1,8 @@
 import { useSyncExternalStore } from 'react'
 import type { PlannerPreferences } from '../planner/types'
 import type { KeyValueStorage } from './examStore'
+import { deviceClock } from './sync/device'
+import { observeVersions, readVersions, settingsToItems, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /**
  * Preferências que você ajusta no app. Chave própria: "Apagar progresso de
@@ -67,27 +69,40 @@ export interface SettingsStore {
 
 export function createSettingsStore(storage: KeyValueStorage | undefined): SettingsStore {
   const listeners = new Set<() => void>()
-  const read = () => {
+  const clock = deviceClock(storage)
+  const load = (): { state: SettingsState; versions: ItemVersions | undefined } => {
     try {
       const raw = storage?.getItem(SETTINGS_STORAGE_KEY)
-      return raw ? sanitizeSettings(JSON.parse(raw)) : initialSettings
+      if (!raw) return { state: initialSettings, versions: {} }
+      const parsed: unknown = JSON.parse(raw)
+      const state = sanitizeSettings(parsed)
+      return { state, versions: state === initialSettings ? {} : readVersions((parsed as Record<string, unknown>)[SYNC_FIELD]) }
     } catch {
-      return initialSettings
+      return { state: initialSettings, versions: {} }
     }
   }
-  let state = read()
+  const save = () => {
+    try {
+      storage?.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(withVersions(state, versions)))
+    } catch {
+      // modo privado ou cota cheia: segue em memória
+    }
+  }
+  // Ao abrir, confere as versões e grava a migração. Ao reler (outra aba gravou), usa as
+  // versões que vieram com o estado, ou as de memória se a outra aba gravou sem elas.
+  const opened = load()
+  let state = opened.state
+  let versions = versionsOnLoad('settings', opened.versions, settingsToItems(state), clock)
+  if (versions !== opened.versions) save()
   const emit = () => listeners.forEach((listener) => listener())
   return {
     getState: () => state,
     dispatch(action) {
       const next = settingsReducer(state, action)
       if (next === state) return
+      versions = stampVersions(versions, settingsToItems(next), clock)
       state = next
-      try {
-        storage?.setItem(SETTINGS_STORAGE_KEY, JSON.stringify(state))
-      } catch {
-        // modo privado ou cota cheia: segue em memória
-      }
+      save()
       emit()
     },
     subscribe(listener) {
@@ -95,7 +110,10 @@ export function createSettingsStore(storage: KeyValueStorage | undefined): Setti
       return () => listeners.delete(listener)
     },
     reload() {
-      state = read()
+      const loaded = load()
+      state = loaded.state
+      versions = loaded.versions ?? versions
+      observeVersions(versions, clock)
       emit()
     },
   }

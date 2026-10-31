@@ -12,6 +12,8 @@ import {
   type ExamState,
   type PrepRecord,
 } from './agenda'
+import { deviceClock } from './sync/device'
+import { examStateToItems, observeVersions, readVersions, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /**
  * Chave própria da agenda. O progresso de matemática (`atlas.state.v1`) fica
@@ -24,20 +26,32 @@ export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'
 /** Calendário escolar lido de src/data/schoolCalendar2026.json. */
 export const schoolCalendar = parseSchoolCalendar(calendarFile)
 
-function load(storage: KeyValueStorage | undefined): ExamState {
+interface Saved {
+  state: ExamState
+  /** `undefined`: salvo antes do PR-S1, sem versões */
+  versions: ItemVersions | undefined
+}
+
+function load(storage: KeyValueStorage | undefined): Saved {
   try {
     const raw = storage?.getItem(EXAMS_STORAGE_KEY)
-    if (!raw) return initialExamState
-    return sanitizeExamState(JSON.parse(raw))
+    if (!raw) return { state: initialExamState, versions: {} }
+    const parsed: unknown = JSON.parse(raw)
+    const state = sanitizeExamState(parsed)
+    // versão desconhecida: o carregador ignora o conteúdo, e as versões vão junto
+    const versions = state === initialExamState ? {} : readVersions((parsed as Record<string, unknown>)[SYNC_FIELD])
+    return { state, versions }
   } catch {
-    return initialExamState
+    return { state: initialExamState, versions: {} }
   }
 }
 
-function persist(storage: KeyValueStorage | undefined, state: ExamState) {
+/** Estado e versões numa gravação só. */
+function persist(storage: KeyValueStorage | undefined, state: ExamState, versions: ItemVersions) {
   try {
-    if (state === initialExamState) storage?.removeItem(EXAMS_STORAGE_KEY)
-    else storage?.setItem(EXAMS_STORAGE_KEY, JSON.stringify(state))
+    // sem nenhum item nem lápide, não há o que guardar
+    if (state === initialExamState && !Object.keys(versions).length) storage?.removeItem(EXAMS_STORAGE_KEY)
+    else storage?.setItem(EXAMS_STORAGE_KEY, JSON.stringify(withVersions(state, versions)))
   } catch {
     // modo privado ou cota cheia: segue em memória
   }
@@ -53,13 +67,22 @@ export interface ExamStore {
 
 export function createExamStore(storage: KeyValueStorage | undefined, imported: SchoolExam[]): ExamStore {
   const listeners = new Set<() => void>()
-  const read = (writeBack: boolean) => {
-    const loaded = load(storage)
+  const clock = deviceClock(storage)
+  // Ao abrir, confere as versões e migra. Ao reler, só em memória: o ajuste do `reconcile`
+  // ganha versão na próxima gravação desta aba.
+  const read = (current?: ItemVersions) => {
+    const { state: loaded, versions: saved } = load(storage)
     const reconciled = reconcile(loaded, imported)
-    if (writeBack && reconciled !== loaded) persist(storage, reconciled)
-    return reconciled
+    if (current) {
+      const versions = saved ?? current
+      observeVersions(versions, clock)
+      return { state: reconciled, versions }
+    }
+    const versions = versionsOnLoad('exams', saved, examStateToItems(reconciled), clock)
+    if (reconciled !== loaded || versions !== saved) persist(storage, reconciled, versions)
+    return { state: reconciled, versions }
   }
-  let state = read(true)
+  let { state, versions } = read()
   const emit = () => listeners.forEach((listener) => listener())
 
   return {
@@ -67,8 +90,9 @@ export function createExamStore(storage: KeyValueStorage | undefined, imported: 
     dispatch(action) {
       const next = examReducer(state, action, imported)
       if (next === state) return
+      versions = stampVersions(versions, examStateToItems(next), clock)
       state = next
-      persist(storage, state)
+      persist(storage, state, versions)
       emit()
     },
     subscribe(listener) {
@@ -78,7 +102,7 @@ export function createExamStore(storage: KeyValueStorage | undefined, imported: 
     // Outra aba gravou: ajusta só em memória. Regravar aqui faria abas com versões
     // diferentes do JSON reescreverem o snapshot uma da outra sem parar.
     reload() {
-      state = read(false)
+      ;({ state, versions } = read(versions))
       emit()
     },
   }
