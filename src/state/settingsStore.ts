@@ -2,6 +2,7 @@ import { useSyncExternalStore } from 'react'
 import type { PlannerPreferences } from '../planner/types'
 import type { KeyValueStorage } from './examStore'
 import { deviceClock } from './sync/device'
+import { publishedEdits } from './sync/history'
 import { observeVersions, readVersions, settingsToItems, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /**
@@ -70,6 +71,7 @@ export interface SettingsStore {
 export function createSettingsStore(storage: KeyValueStorage | undefined): SettingsStore {
   const listeners = new Set<() => void>()
   const clock = deviceClock(storage)
+  const published = publishedEdits(storage)
   const load = (): { state: SettingsState; versions: ItemVersions | undefined } => {
     try {
       const raw = storage?.getItem(SETTINGS_STORAGE_KEY)
@@ -92,7 +94,7 @@ export function createSettingsStore(storage: KeyValueStorage | undefined): Setti
   // versões que vieram com o estado, ou as de memória se a outra aba gravou sem elas.
   const opened = load()
   let state = opened.state
-  let versions = versionsOnLoad('settings', opened.versions, settingsToItems(state), clock)
+  let versions = versionsOnLoad('settings', opened.versions, settingsToItems(state), clock, published)
   if (versions !== opened.versions) save()
   const emit = () => listeners.forEach((listener) => listener())
   return {
@@ -100,7 +102,7 @@ export function createSettingsStore(storage: KeyValueStorage | undefined): Setti
     dispatch(action) {
       const next = settingsReducer(state, action)
       if (next === state) return
-      versions = stampVersions(versions, settingsToItems(next), clock)
+      versions = stampVersions(versions, settingsToItems(next), clock, published)
       state = next
       save()
       emit()

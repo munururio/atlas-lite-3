@@ -13,6 +13,7 @@ import {
   type PrepRecord,
 } from './agenda'
 import { deviceClock } from './sync/device'
+import { publishedEdits } from './sync/history'
 import { examStateToItems, observeVersions, readVersions, stampVersions, versionsOnLoad, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /**
@@ -68,6 +69,7 @@ export interface ExamStore {
 export function createExamStore(storage: KeyValueStorage | undefined, imported: SchoolExam[]): ExamStore {
   const listeners = new Set<() => void>()
   const clock = deviceClock(storage)
+  const published = publishedEdits(storage)
   // Ao abrir, confere as versões e migra. Ao reler, só em memória: o ajuste do `reconcile`
   // ganha versão na próxima gravação desta aba.
   const read = (current?: ItemVersions) => {
@@ -78,7 +80,7 @@ export function createExamStore(storage: KeyValueStorage | undefined, imported: 
       observeVersions(versions, clock)
       return { state: reconciled, versions }
     }
-    const versions = versionsOnLoad('exams', saved, examStateToItems(reconciled), clock)
+    const versions = versionsOnLoad('exams', saved, examStateToItems(reconciled), clock, published)
     if (reconciled !== loaded || versions !== saved) persist(storage, reconciled, versions)
     return { state: reconciled, versions }
   }
@@ -90,7 +92,7 @@ export function createExamStore(storage: KeyValueStorage | undefined, imported: 
     dispatch(action) {
       const next = examReducer(state, action, imported)
       if (next === state) return
-      versions = stampVersions(versions, examStateToItems(next), clock)
+      versions = stampVersions(versions, examStateToItems(next), clock, published)
       state = next
       persist(storage, state, versions)
       emit()

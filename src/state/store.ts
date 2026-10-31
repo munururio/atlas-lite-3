@@ -18,6 +18,7 @@ import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
 import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
 import { deviceClock } from './sync/device'
+import { publishedEdits } from './sync/history'
 import { atlasStateToItems, observeVersions, readVersions, stampVersions, versionsOnLoad, withoutVersions, withVersions, SYNC_FIELD, type ItemVersions } from './sync/items'
 
 /** Ajustes do plano semanal feitos por você. */
@@ -326,6 +327,8 @@ function browserStorage(): Storage | undefined {
 }
 
 const clock = deviceClock(browserStorage())
+/** edições já no histórico compartilhado: a próxima versão de um item tem a dele como base */
+const published = publishedEdits(browserStorage())
 
 interface Loaded {
   state: AtlasState
@@ -356,8 +359,8 @@ function load(current?: ItemVersions): Loaded {
     const versions = current
       ? migrated === loaded
         ? (saved ?? current)
-        : stampVersions(saved ?? current, atlasStateToItems(migrated), clock)
-      : versionsOnLoad('state', saved, atlasStateToItems(migrated), clock)
+        : stampVersions(saved ?? current, atlasStateToItems(migrated), clock, published)
+      : versionsOnLoad('state', saved, atlasStateToItems(migrated), clock, published)
     observeVersions(versions, clock)
     // grava já migrado, para a migração não rodar de novo sobre dados mais novos;
     // ao reler, só se o catálogo migrou (como antes): nada de gravar de volta o que a outra aba gravou
@@ -399,7 +402,7 @@ export function dispatch(action: Action) {
   const next = reducer(state, action)
   if (next === state) return
   // "Apagar progresso" também é versionado: cada item vira lápide, gravada com o estado vazio
-  versions = stampVersions(versions, atlasStateToItems(next), clock)
+  versions = stampVersions(versions, atlasStateToItems(next), clock, published)
   state = next
   persist(state, versions)
   emit()

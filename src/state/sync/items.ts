@@ -297,7 +297,8 @@ export interface Clock {
 /**
  * Edição de base da nova versão de um item. Mudanças no mesmo item antes de sincronizar
  * viram uma edição só (plano E3): enquanto a versão anterior não está no histórico
- * compartilhado (`published`), a nova herda a base dela. Sem rede, nada está publicado.
+ * compartilhado (`published`, ver `history.ts`), a nova herda a base dela. Sem
+ * sincronização, nada está publicado.
  */
 function baseOf(key: string, previous: ItemVersion | undefined, published: (editId: string) => boolean): string | null {
   if (!previous) return null
@@ -400,12 +401,18 @@ export function readVersions(raw: unknown): ItemVersions | undefined {
  * salvas, é a migração: `rev` 1 na primeira vez desta área neste aparelho; depois disso
  * (versões perdidas por uma aba antiga), versões novas, para nunca repetir um `rev`.
  */
-export function versionsOnLoad(area: SyncArea, saved: ItemVersions | undefined, items: SyncItem[], clock: Clock & Migrations): ItemVersions {
+export function versionsOnLoad(
+  area: SyncArea,
+  saved: ItemVersions | undefined,
+  items: SyncItem[],
+  clock: Clock & Migrations,
+  published: (editId: string) => boolean = () => false,
+): ItemVersions {
   if (saved) {
     clock.markMigrated(area)
-    return stampVersions(saved, items, clock)
+    return stampVersions(saved, items, clock, published)
   }
-  if (clock.migrated(area)) return stampVersions({}, items, clock)
+  if (clock.migrated(area)) return stampVersions({}, items, clock, published)
   const versions = initialVersions(items, clock)
   clock.markMigrated(area)
   return versions

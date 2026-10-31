@@ -10,6 +10,7 @@ import { CATALOG_VERSION, migrateCatalogIds } from './migrations'
 import { initialSettings, sanitizeSettings, SETTINGS_STORAGE_KEY, type SettingsState } from './settingsStore'
 import { fromSaved, initialState, STATE_STORAGE_KEY, type AtlasState } from './store'
 import { deviceClock } from './sync/device'
+import { publishedEdits } from './sync/history'
 import { AREA_ITEMS, readVersions, stampVersions, withoutVersions, withVersions, SYNC_FIELD, type Clock, type SyncItem } from './sync/items'
 
 /*
@@ -543,6 +544,7 @@ const ITEMS_OF_SAVED: Record<BackupArea, (saved: Record<string, unknown>) => Syn
  * ilegível (cópia para desfazer estragada) também.
  */
 function withCurrentVersions(storage: KeyValueStorage, key: BackupKey, next: string | null, clock: Clock): string | null {
+  const published = publishedEdits(storage)
   let current: unknown
   try {
     current = JSON.parse(storage.getItem(key) ?? 'null')
@@ -553,7 +555,7 @@ function withCurrentVersions(storage: KeyValueStorage, key: BackupKey, next: str
   // Chave que não existia: volta ao estado vazio da área. Se o aparelho tem itens nela,
   // eles viram lápides, gravadas com o estado vazio; sem nenhum, a chave é apagada.
   if (next === null) {
-    const versions = stampVersions(previous, [], clock)
+    const versions = stampVersions(previous, [], clock, published)
     return Object.keys(versions).length ? JSON.stringify(withVersions(EMPTY_OF[AREA_OF[key]], versions)) : null
   }
   let saved: unknown
@@ -570,7 +572,7 @@ function withCurrentVersions(storage: KeyValueStorage, key: BackupKey, next: str
   } catch {
     return next
   }
-  const versions = stampVersions(previous, items, clock)
+  const versions = stampVersions(previous, items, clock, published)
   if (!Object.keys(versions).length && !(SYNC_FIELD in saved)) return next
   return JSON.stringify(withVersions(content, versions))
 }
