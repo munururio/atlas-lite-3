@@ -795,6 +795,54 @@ describe('motor: outros comportamentos', () => {
     expect(B.engine.conflicts()).toEqual([])
   })
 
+  it('mudança durante o preparo do lote: a versão velha não é enviada (revisão do PR #22)', async () => {
+    const server = new SimServer()
+    const A = new Device(server, 'daaaaaaaa1')
+    // a edição das preferências vai sem confirmação, e a consulta ainda não a mostra
+    A.link.hidden = () => true
+    A.minutes(100)
+    A.link.loseConfirmations = 1
+    expect((await A.sync()).status).toBe('offline')
+    A.minutes(110) // base: a enviada sem confirmação; o envio vai perguntar ao servidor
+    A.createExam('x') // preparada antes, no mesmo lote
+    // enquanto o motor pergunta ao servidor, a prova é apagada (nunca foi publicada)
+    server.onCall = (op) => {
+      if (op === 'get' && 'x' in A.examSubjects()) A.removeExam('x')
+    }
+    expectOk(await A.sync())
+    server.onCall = undefined
+    expect([...server.docs.keys()].filter((id) => id.startsWith('exam:'))).toEqual([])
+    expect(A.examSubjects()).toEqual({})
+    expect(A.engine.status()).toMatchObject({ pending: 0, conflicts: 0 })
+    A.link.hidden = () => false
+    const B = new Device(server, 'dbbbbbbbb1')
+    await syncAll([A, B])
+    expect(B.examSubjects()).toEqual({})
+    expect(B.dailyMinutes).toBe(110)
+    expectConverged([A, B], server)
+  })
+
+  it('resolver é recusado quando a atual tem um formato mais novo (revisão do PR #22)', async () => {
+    const server = new SimServer()
+    const B = new Device(server, 'dbbbbbbbb1')
+    B.minutes(100)
+    expectOk(await B.sync())
+    const h0 = [...server.docs.keys()][0]
+    // outro aparelho, já atualizado, edita sobre h0 com schema 2; B edita offline sobre h0
+    const fields = toFields({ kind: 'prefs', id: 'planner', rev: 9, device: 'dcccccccc1', base: h0, merges: [], deleted: false, schema: 2, data: { novo: true } })
+    server.plant('prefs:planner:9:dcccccccc1', fields, server.time + 1)
+    B.link.online = false
+    B.minutes(120)
+    B.link.online = true
+    expectOk(await B.sync())
+    const [conflict] = B.engine.conflicts()
+    expect(conflict.current.editId).toBe('prefs:planner:9:dcccccccc1')
+    const loser = conflict.others[0].editId
+    expect(() => B.engine.resolve(prefsKey, loser, 'keep')).toThrow(/app mais novo/)
+    expect(() => B.engine.resolve(prefsKey, loser, 'restore')).toThrow(/app mais novo/)
+    expect(B.engine.status().pending).toBe(0)
+  })
+
   it('item criado e apagado antes de sincronizar não vira edição', async () => {
     const server = new SimServer()
     const A = new Device(server, 'daaaaaaaa1')

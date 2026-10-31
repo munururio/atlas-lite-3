@@ -607,32 +607,36 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
     notify([area])
   }
 
-  /** Edição a enviar para uma versão pendente, ou `undefined` se ela mudou nesse meio-tempo. */
-  async function prepare(key: string, area: SyncArea, id: string): Promise<(HistoryEdit & { data: ItemData }) | undefined> {
-    const current = () => {
-      const read = readArea(storage, area, clock, published)
-      const version = read?.local.versions[key]
-      return read && version && editId(key, version) === id ? { read, version } : undefined
-    }
-    // relê: a página pode ter gravado de novo enquanto o envio anterior esperava
-    const before = current()
-    if (!before) return undefined
-    const base = await resolveBase(before.version.base)
-    const now = current()
-    if (!now) return undefined
-    let { version } = now
-    if (base !== version.base) {
-      // a base enviada antes não chegou: a versão local passa a citar a base dela
-      const versions = { ...now.read.local.versions, [key]: { ...version, base } }
-      writeArea(storage, { ...now.read.local, versions })
-      notify([area])
-      version = versions[key]
-    }
-    const local = readSyncLocal(storage)
-    if (!isPending(key, version, local)) return undefined
+  /**
+   * Primeira fase do preparo (com espera): se a base da versão foi enviada sem confirmação,
+   * pergunta ao servidor e, se ela não chegou, a versão local passa a citar a base dela.
+   */
+  async function settleBase(key: string, area: SyncArea, id: string) {
+    const read = readArea(storage, area, clock, published)
+    const version = read?.local.versions[key]
+    if (!version || editId(key, version) !== id) return
+    const base = await resolveBase(version.base)
+    // relê: a página pode ter gravado enquanto o servidor respondia
+    const now = readArea(storage, area, clock, published)
+    const current = now?.local.versions[key]
+    if (!now || !current || editId(key, current) !== id || base === current.base) return
+    writeArea(storage, { ...now.local, versions: { ...now.local.versions, [key]: { ...current, base } } })
+    notify([area])
+  }
+
+  /**
+   * Segunda fase (sem espera): a edição a enviar, montada do que está gravado agora, ou
+   * `undefined` se a versão mudou (sai na próxima rodada) ou se a base dela ainda está
+   * enviada sem confirmação.
+   */
+  function build(key: string, area: SyncArea, id: string, local: SyncLocal): (HistoryEdit & { data: ItemData }) | undefined {
+    const read = readArea(storage, area, clock, published)
+    const version = read?.local.versions[key]
+    if (!read || !version || editId(key, version) !== id || !isPending(key, version, local)) return undefined
+    if (version.base !== null && !local.edits[version.base] && local.sent[version.base]) return undefined
     const kind = key.slice(0, key.indexOf(':')) as ItemKind
     const itemId = key.slice(kind.length + 1)
-    const item = version.deleted ? undefined : now.read.local.items.find((it) => it.kind === kind && it.id === itemId)
+    const item = version.deleted ? undefined : read.local.items.find((it) => it.kind === kind && it.id === itemId)
     return {
       kind,
       id: itemId,
@@ -674,13 +678,18 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
         }
       }
       for (let start = 0; start < pending.length; start += batchSize) {
+        const entries = pending.slice(start, start + batchSize)
+        for (const { key, area, id } of entries) await settleBase(key, area, id)
+        // Daqui até a criação, sem `await`: o que vai é exatamente o que está gravado agora,
+        // e as edições ficam anotadas como enviadas antes de qualquer outra mudança da página
+        // (que passa a citá-las como base). Versão que mudou durante a espera não vai.
         const batch: { key: string; area: SyncArea; id: string; edit: HistoryEdit & { data: ItemData } }[] = []
-        for (const entry of pending.slice(start, start + batchSize)) {
-          const edit = await prepare(entry.key, entry.area, entry.id)
+        const current = readSyncLocal(storage)
+        for (const entry of entries) {
+          const edit = build(entry.key, entry.area, entry.id, current)
           if (edit) batch.push({ ...entry, edit })
         }
         if (!batch.length) continue
-        // anotadas antes de enviar: se o navegador fechar agora, a próxima edição do item já as cita
         updateSyncLocal(storage, (l) => batch.forEach(({ key, id, edit }) => (l.sent[id] = { key, base: edit.base })))
         const results = await Promise.allSettled(batch.map(({ edit }) => server.create(docIdOf(edit), toFields(edit))))
         const confirmed: (HistoryEdit & { data: ItemData })[] = []
@@ -811,7 +820,9 @@ export function createSyncEngine(options: SyncEngineOptions): SyncEngine {
       if (resolving.length >= MAX_MERGES) throw new Error('Sincronize antes de resolver mais conflitos deste item.')
       const lost = local.edits[loser]
       if (choice === 'restore' && !lost.deleted && !lost.data) throw new Error('O conteúdo dessa versão não está neste aparelho. Use "verificar sincronização" e tente de novo.')
-      if (lost.schema > ITEM_SCHEMA[lost.kind]) throw new Error('Essa versão foi feita por um app mais novo. Atualize o app neste aparelho.')
+      // a atual também: com formato mais novo, o app não a aplicou e não sabe mantê-la
+      const newer = [lost, local.edits[head.current]].some((edit) => edit.schema > ITEM_SCHEMA[edit.kind])
+      if (newer) throw new Error('Esse conflito tem uma versão feita por um app mais novo. Atualize o app neste aparelho.')
       const area = areaOf(lost.kind, lost.id)
       // o estado precisa estar em dia com o histórico antes de resolver
       apply()
