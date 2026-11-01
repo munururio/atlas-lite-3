@@ -12,7 +12,7 @@ import type {
 } from '../data/types'
 import { catalogItems } from '../data/courseCatalog'
 import { knowledgeFrom, type DeclaredLevel, type KnowledgeState } from '../curriculum/knowledge'
-import type { Attempt, OlympicProblem } from '../curriculum/olympic'
+import { amendAttempt, finalizeAttempt, moreHelp, type Attempt, type HelpLevel, type InProgress, type MissingPiece, type OlympicProblem } from '../curriculum/olympic'
 import { unansweredGroups } from '../curriculum/onboarding'
 import { addDays, startOfDay } from '../lib/date'
 import { uid } from '../lib/text'
@@ -44,8 +44,15 @@ export interface AtlasState {
   planner?: PlannerState
   /** ponto de partida e autoavaliação por habilidade (ver curriculum/knowledge.ts) */
   knowledge?: KnowledgeState
-  /** banco olímpico: problemas que você cadastrou e as suas tentativas (validados na leitura) */
-  olympic?: { problems: OlympicProblem[]; attempts: Attempt[] }
+  /** banco olímpico: problemas que você cadastrou, as suas tentativas e os problemas em andamento (validados na leitura) */
+  olympic?: OlympicState
+}
+
+export interface OlympicState {
+  problems: OlympicProblem[]
+  attempts: Attempt[]
+  /** problema → andamento (pausado ou com ajuda pedida); ausente quando não há nenhum */
+  inProgress?: Record<string, InProgress>
 }
 
 export type Action =
@@ -74,11 +81,21 @@ export type Action =
   | { type: 'setModuleWatched'; moduleId: string; watched: boolean }
   | { type: 'setKeepUnPractice'; value: boolean }
   | { type: 'completeOnboarding' }
-  /** `attempts`: ao desfazer a remoção, as tentativas voltam junto */
-  | { type: 'addProblem'; problem: OlympicProblem; attempts?: Attempt[] }
+  /** `attempts` e `inProgress`: ao desfazer a remoção, as tentativas e o andamento voltam junto */
+  | { type: 'addProblem'; problem: OlympicProblem; attempts?: Attempt[]; inProgress?: InProgress }
   | { type: 'removeProblem'; problemId: string }
+  /** o 1º toque: grava a tentativa (com a ajuda do andamento) e encerra o andamento */
   | { type: 'recordAttempt'; attempt: Attempt }
-  | { type: 'removeAttempt'; attemptId: string }
+  /** desfazer o registro; `inProgress` devolve o andamento que ele encerrou */
+  | { type: 'removeAttempt'; attemptId: string; inProgress?: InProgress }
+  /** o 2º toque, opcional: `null` apaga a resposta */
+  | { type: 'amendAttempt'; attemptId: string; missing?: MissingPiece | null; techniques?: string[] | null; help?: HelpLevel | null }
+  /** "Pausar": o problema continua em andamento na próxima sessão */
+  | { type: 'pauseProblem'; problemId: string }
+  /** "Pedir dica": anota a ajuda vista no andamento do problema */
+  | { type: 'useHelp'; problemId: string; help: HelpLevel }
+  /** desfazer uma pausa: devolve o andamento de antes (`null`: não havia) */
+  | { type: 'restoreInProgress'; problemId: string; previous: InProgress | null }
   | { type: 'reset' }
 
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
@@ -116,6 +133,14 @@ function patchRecord(state: AtlasState, itemId: string, patch: Partial<StudyReco
 function withoutItems(state: AtlasState, itemIds: Set<string>): AtlasState {
   const records = Object.fromEntries(Object.entries(state.records).filter(([id]) => !itemIds.has(id)))
   return { ...state, records, reviews: state.reviews.filter((r) => !itemIds.has(r.itemId)) }
+}
+
+const olympicFrom = (state: AtlasState): OlympicState => state.olympic ?? { problems: [], attempts: [] }
+
+/** Grava o banco olímpico; sem andamento nenhum, a chave `inProgress` não fica vazia no estado. */
+function withOlympic(state: AtlasState, olympic: OlympicState): AtlasState {
+  const { inProgress, ...rest } = olympic
+  return { ...state, olympic: inProgress && Object.keys(inProgress).length ? { ...rest, inProgress } : rest }
 }
 
 export function reducer(state: AtlasState, action: Action): AtlasState {
@@ -272,34 +297,87 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
       return { ...state, knowledge: { ...knowledge, onboardedAt: now() } }
     }
     case 'addProblem': {
-      const olympic = state.olympic ?? { problems: [], attempts: [] }
+      const olympic = olympicFrom(state)
       if (olympic.problems.some((p) => p.id === action.problem.id)) return state
       // O desfazer pode devolver um objeto da leitura: o marcador não é dado persistido.
       const problem = { ...action.problem }
       if (problem.review?.status === 'a-reclassificar') delete problem.review
       const restored = (action.attempts ?? []).filter((a) => a.problemId === action.problem.id && !olympic.attempts.some((x) => x.id === a.id))
-      return {
-        ...state,
-        olympic: { problems: [...olympic.problems, problem], attempts: [...olympic.attempts, ...restored].sort((a, b) => a.at.localeCompare(b.at)) },
-      }
+      const open = olympic.inProgress?.[problem.id] ?? action.inProgress
+      return withOlympic(state, {
+        ...olympic,
+        problems: [...olympic.problems, problem],
+        attempts: [...olympic.attempts, ...restored].sort((a, b) => a.at.localeCompare(b.at)),
+        inProgress: open ? { ...olympic.inProgress, [problem.id]: open } : olympic.inProgress,
+      })
     }
     case 'removeProblem': {
-      const olympic = state.olympic ?? { problems: [], attempts: [] }
-      return {
-        ...state,
-        olympic: {
-          problems: olympic.problems.filter((p) => p.id !== action.problemId),
-          attempts: olympic.attempts.filter((a) => a.problemId !== action.problemId),
-        },
-      }
+      const olympic = olympicFrom(state)
+      return withOlympic(state, {
+        problems: olympic.problems.filter((p) => p.id !== action.problemId),
+        attempts: olympic.attempts.filter((a) => a.problemId !== action.problemId),
+        inProgress: olympic.inProgress && withoutKey(olympic.inProgress, action.problemId),
+      })
     }
     case 'recordAttempt': {
-      const olympic = state.olympic ?? { problems: [], attempts: [] }
-      return { ...state, olympic: { ...olympic, attempts: [...olympic.attempts, action.attempt] } }
+      const olympic = olympicFrom(state)
+      if (olympic.attempts.some((a) => a.id === action.attempt.id)) return state
+      const { problemId } = action.attempt
+      const attempt = finalizeAttempt(action.attempt, olympic.inProgress?.[problemId])
+      return withOlympic(state, {
+        ...olympic,
+        attempts: [...olympic.attempts, attempt],
+        inProgress: olympic.inProgress && withoutKey(olympic.inProgress, problemId),
+      })
     }
     case 'removeAttempt': {
-      const olympic = state.olympic ?? { problems: [], attempts: [] }
-      return { ...state, olympic: { ...olympic, attempts: olympic.attempts.filter((a) => a.id !== action.attemptId) } }
+      const olympic = olympicFrom(state)
+      const removed = olympic.attempts.find((a) => a.id === action.attemptId)
+      if (!removed) return state
+      // o andamento volta só se nenhum outro começou depois (outra aba, outro toque)
+      const restore = action.inProgress && !olympic.inProgress?.[removed.problemId]
+      return withOlympic(state, {
+        ...olympic,
+        attempts: olympic.attempts.filter((a) => a.id !== action.attemptId),
+        inProgress: restore ? { ...olympic.inProgress, [removed.problemId]: action.inProgress! } : olympic.inProgress,
+      })
+    }
+    case 'amendAttempt': {
+      const olympic = olympicFrom(state)
+      const { type: _type, attemptId, ...patch } = action
+      let changed = false
+      const attempts = olympic.attempts.map((a) => {
+        if (a.id !== attemptId) return a
+        const next = amendAttempt(a, patch)
+        changed = JSON.stringify(next) !== JSON.stringify(a)
+        return changed ? next : a
+      })
+      return changed ? withOlympic(state, { ...olympic, attempts }) : state
+    }
+    case 'pauseProblem': {
+      const olympic = olympicFrom(state)
+      const open = olympic.inProgress?.[action.problemId]
+      return withOlympic(state, {
+        ...olympic,
+        inProgress: { ...olympic.inProgress, [action.problemId]: { ...open, pauses: [...(open?.pauses ?? []), now()] } },
+      })
+    }
+    case 'useHelp': {
+      const olympic = olympicFrom(state)
+      const open = olympic.inProgress?.[action.problemId]
+      const help = moreHelp(open?.help, action.help)
+      if (open?.help === help) return state
+      return withOlympic(state, {
+        ...olympic,
+        inProgress: { ...olympic.inProgress, [action.problemId]: { pauses: open?.pauses ?? [], help: help! } },
+      })
+    }
+    case 'restoreInProgress': {
+      const olympic = olympicFrom(state)
+      const inProgress = action.previous
+        ? { ...olympic.inProgress, [action.problemId]: action.previous }
+        : olympic.inProgress && withoutKey(olympic.inProgress, action.problemId)
+      return withOlympic(state, { ...olympic, inProgress })
     }
     case 'reset':
       return initialState

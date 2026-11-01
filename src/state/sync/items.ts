@@ -1,6 +1,6 @@
 import type { CreatedExam, ImportedChange } from '../../data/exams'
 import type { Module, ModuleOrigin, Review, Settings, StudyItem, StudyRecord } from '../../data/types'
-import type { Attempt, OlympicProblem } from '../../curriculum/olympic'
+import type { Attempt, InProgress, OlympicProblem } from '../../curriculum/olympic'
 import type { KnowledgeState } from '../../curriculum/knowledge'
 import type { ExamState, PrepRecord } from '../agenda'
 import { CATALOG_VERSION } from '../migrations'
@@ -44,8 +44,16 @@ export const ITEM_KINDS = [
 
 export type ItemKind = (typeof ITEM_KINDS)[number]
 
-/** Formato do conteúdo de cada tipo. Ao mudar um formato, suba o número e migre. */
-export const ITEM_SCHEMA: Record<ItemKind, number> = Object.fromEntries(ITEM_KINDS.map((kind) => [kind, 1])) as Record<ItemKind, number>
+/**
+ * Formato do conteúdo de cada tipo. Ao mudar um formato, suba o número e migre.
+ *  • `attempt` 2: novo registro da tentativa (PR-P1): resultados `caminho`, `ideia` e
+ *    `nao-comecei`, e os campos `help`, `missing` e `techniques`. O formato 1 cabe
+ *    inteiro no 2 (as tentativas antigas são lidas como estão, sem conversão).
+ */
+export const ITEM_SCHEMA: Record<ItemKind, number> = {
+  ...(Object.fromEntries(ITEM_KINDS.map((kind) => [kind, 1])) as Record<ItemKind, number>),
+  attempt: 2,
+}
 
 export type ItemData = Record<string, unknown>
 
@@ -197,7 +205,11 @@ export function atlasStateToItems(state: AtlasState): SyncItem[] {
     if (canonical(rest) !== canonical(DEFAULT_KNOWLEDGE_PREFS)) items.push({ kind: 'prefs', id: PREFS.knowledge, data: clone(rest) })
   }
   if (isRecord(state.olympic)) {
-    items.push(...listItems('problem', state.olympic.problems), ...listItems('attempt', state.olympic.attempts))
+    items.push(
+      ...listItems('problem', state.olympic.problems),
+      ...listItems('attempt', state.olympic.attempts),
+      ...mapItems('inProgress', state.olympic.inProgress),
+    )
   }
   if (typeof state.focusModuleId === 'string') items.push({ kind: 'prefs', id: PREFS.focus, data: { moduleId: state.focusModuleId } })
   if (isRecord(state.settings) && !isEmpty(state.settings)) items.push({ kind: 'prefs', id: PREFS.settings, data: clone(state.settings) })
@@ -241,8 +253,9 @@ export function itemsToAtlasState(items: SyncItem[]): AtlasState {
       ...clone(prefs.get(PREFS.knowledge)),
     } as KnowledgeState
   }
-  if (groups.has('problem') || groups.has('attempt')) {
+  if (groups.has('problem') || groups.has('attempt') || groups.has('inProgress')) {
     state.olympic = { problems: list<OlympicProblem>('problem'), attempts: list<Attempt>('attempt') }
+    if (groups.has('inProgress')) state.olympic.inProgress = map<InProgress>('inProgress')
   }
   return state
 }

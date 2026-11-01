@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
 import { initialState, type AtlasState } from '../state/store'
+import { challengeActivityId } from './compose'
 import { plannerInputFrom } from './fromApp'
 import { generateWeeklyPlan } from './plan'
 
@@ -90,5 +91,13 @@ describe('motor com o caminho do Atlas e o material real do curso', () => {
     const after = planFor(state, [], '2026-10-21')
     expect(after.sessions[0].tasks[0]).toMatchObject({ itemId: 'mod-1.resumo', source: 'review', done: true })
     expect(after.sessions[0].plannedMinutes).toBe(before.sessions[0].plannedMinutes)
+  })
+
+  it('desafio pausado hoje conta como feito na sessão de hoje; pausado ontem, não', () => {
+    const problemId = 'p-1'
+    const input = (pauses: string[]) =>
+      plannerInputFrom({ today: MON, catalog, exams: [], state: { ...initialState, olympic: { problems: [], attempts: [], inProgress: { [problemId]: { pauses } } } } })
+    expect(input(['2026-10-19T09:00:00']).progress[challengeActivityId(problemId)]).toEqual({ status: 'done', completedOn: MON })
+    expect(input(['2026-10-18T09:00:00']).progress[challengeActivityId(problemId)]).toBeUndefined()
   })
 })

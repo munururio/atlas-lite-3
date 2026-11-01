@@ -1,12 +1,12 @@
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
-import { AttemptButtons, DifficultyDots, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
 import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
-import { ATTEMPT_LABEL, challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges } from '../curriculum/olympic'
+import { attemptLabel, attemptMeaning, challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges, type AttemptMeaning } from '../curriculum/olympic'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
@@ -17,6 +17,14 @@ import { dispatch, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
 
 const PRACTICE_PREVIEW = 6
+
+/** Como cada sentido de tentativa aparece em "Domínio demonstrado" (plano D2). */
+const MEANING_COUNT: Array<[AttemptMeaning, string]> = [
+  ['independente', 'sozinho'],
+  ['estrategia', 'achou o caminho'],
+  ['apoio', 'com apoio'],
+  ['sem-evidencia', 'sem evidência'],
+]
 
 const day = (iso: string) => {
   const date = new Date(iso)
@@ -81,6 +89,13 @@ export default function SkillPage() {
     .filter((c) => c.attempts.length && c.problem.id !== next?.problem.id)
     .sort((a, b) => lastAt(b).localeCompare(lastAt(a)))
     .slice(0, 3)
+  // tentativas desde a declaração (como o estágio), contadas pelo sentido novo
+  const since = status.declared?.at ?? ''
+  const counted = challenges.flatMap((c) => c.attempts).filter((a) => a.at >= since)
+  const meaningLine = MEANING_COUNT.map(([meaning, label]) => [counted.filter((a) => attemptMeaning(a) === meaning).length, label] as const)
+    .filter(([n]) => n > 0)
+    .map(([n, label]) => `${n} ${label}`)
+    .join(' · ')
 
   const byModule = materials.moduleIds.map((moduleId) => ({
     module: catalog.moduleById.get(moduleId)!,
@@ -202,12 +217,13 @@ export default function SkillPage() {
             )}
           </p>
         )}
+        <AttemptFollowUp />
         {attempted.length > 0 && (
           <ul className="mt-3 space-y-1 px-1" aria-label="Desafios já tentados">
             {attempted.map((c) => (
               <li key={c.problem.id} className="flex flex-wrap items-center justify-between gap-x-3">
                 <span className="min-w-0 text-[13px] text-mute">
-                  {problemLabel(c.problem)} <span className="text-faint">· {ATTEMPT_LABEL[c.attempts.at(-1)!.result]}</span>
+                  {problemLabel(c.problem)} <span className="text-faint">· {attemptLabel(c.attempts.at(-1)!)}</span>
                 </span>
                 <SolutionLink problem={c.problem} />
               </li>
@@ -238,15 +254,7 @@ export default function SkillPage() {
             )}
           </Row>
           <Row label="Domínio demonstrado">
-            {status.challenges.sozinho + status.challenges.comDica + status.challenges.naoResolvi ? (
-              [
-                status.challenges.sozinho && `${status.challenges.sozinho} sozinho`,
-                status.challenges.comDica && `${status.challenges.comDica} com dica`,
-                status.challenges.naoResolvi && `${status.challenges.naoResolvi} sem resolver`,
-              ]
-                .filter(Boolean)
-                .join(' · ')
-            ) : (
+            {meaningLine || (
               <span className="text-faint">nenhum problema olímpico registrado</span>
             )}
           </Row>

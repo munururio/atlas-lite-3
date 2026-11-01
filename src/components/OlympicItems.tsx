@@ -1,17 +1,37 @@
-import { ExternalLink } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
-import { ATTEMPT_LABEL, DIFFICULTY_LABEL, problemLabel, validateProblem, type Attempt, type AttemptResult, type OlympicProblem } from '../curriculum/olympic'
+import { ExternalLink, Lightbulb, Pause } from 'lucide-react'
+import { useState, useSyncExternalStore, type FormEvent } from 'react'
+import {
+  ATTEMPT_LABEL,
+  ATTEMPT_OPTIONS,
+  attemptLabel,
+  cleanTechniques,
+  DIFFICULTY_LABEL,
+  HELP_LABEL,
+  HELP_LEVELS,
+  helpSteps,
+  MAX_TECHNIQUE_LENGTH,
+  MISSING_LABEL,
+  MISSING_PIECES,
+  nextHelp,
+  problemLabel,
+  validateProblem,
+  type Attempt,
+  type AttemptResult,
+  type HelpLevel,
+  type OlympicProblem,
+} from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { uid } from '../lib/text'
-import { dispatch } from '../state/store'
+import { useOlympic } from '../state/olympic'
+import { dispatch, getState, type Action } from '../state/store'
 import { ChoiceGroup, Field, inputClass } from './ModuleForms'
 import { Sheet } from './Sheet'
+import { TogglePill } from './SkillMeta'
 import { toast } from './Toast'
 import { Button } from './ui'
 
 const KNOWN = new Set(SKILLS.map((s) => s.id))
-const RESULTS: AttemptResult[] = ['sozinho', 'com-dica', 'nao-resolvi']
 
 /** Dificuldade dentro do nível olímpico, em pontos. */
 export function DifficultyDots({ value }: { value: OlympicProblem['difficulty'] }) {
@@ -60,28 +80,250 @@ export function SolutionLink({ problem }: { problem: OlympicProblem }) {
   )
 }
 
-/** Registrar uma tentativa: o resultado vira evidência das habilidades do problema. */
+// ── Registro da tentativa (plano D2 e D9) ─────────────────────────────────
+
+/*
+ * A última tentativa registrada nesta aba, para o 2º toque opcional. Fica fora dos
+ * componentes porque, ao resolver sozinho, o próximo desafio da habilidade troca e o
+ * cartão de quem registrou sai da tela; a pergunta opcional continua onde está.
+ */
+let lastRecorded: string | undefined
+const followUpListeners = new Set<() => void>()
+const setLastRecorded = (id: string | undefined) => {
+  lastRecorded = id
+  followUpListeners.forEach((l) => l())
+}
+const subscribeFollowUp = (l: () => void) => {
+  followUpListeners.add(l)
+  return () => followUpListeners.delete(l)
+}
+const useLastRecorded = () => useSyncExternalStore(subscribeFollowUp, () => lastRecorded)
+
+const optionClass =
+  'min-h-11 rounded-2xl border border-line px-3 py-2 text-left text-[13px] leading-tight text-mute transition-colors hover:border-violet/50 hover:text-ink'
+
+const pausesLabel = (n: number) => (n === 1 ? 'pausado 1 vez' : `pausado ${n} vezes`)
+
+/** "Pedir dica": dica 1, dica 2 e, por último, a solução oficial. Sem dica confiável, vai direto à solução. */
+function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel | undefined }) {
+  const [offerSolution, setOfferSolution] = useState(false)
+  const steps = helpSteps(problem)
+  const next = nextHelp(problem, seen)
+  if (!steps.length) return null
+  const shownHints = (problem.hints ?? []).filter((_, i) => seen && HELP_LEVELS.indexOf(seen) >= i)
+  const askHint = () => {
+    if (next === 'solucao') setOfferSolution(true)
+    else if (next) dispatch({ type: 'useHelp', problemId: problem.id, help: next })
+  }
+  const solutionLink = (label: string) => (
+    <a
+      href={problem.solutionUrl}
+      target="_blank"
+      rel="noopener noreferrer"
+      onClick={() => dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })}
+      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
+    >
+      {label}
+      <ExternalLink size={14} aria-hidden />
+      <span className="sr-only"> (abre em nova aba)</span>
+    </a>
+  )
+  return (
+    <div className="space-y-2">
+      {shownHints.map((hint, i) => (
+        <p key={hint} className="rounded-2xl bg-violet/10 px-3 py-2 text-[13px] leading-relaxed text-ink">
+          <span className="text-faint">Dica {i + 1}: </span>
+          {hint}
+        </p>
+      ))}
+      {seen === 'solucao' ? (
+        <div className="flex flex-wrap items-center gap-2">
+          {solutionLink('Abrir a solução oficial')}
+          <span className="text-[12px] text-faint">Com a solução vista, a tentativa conta como com apoio.</span>
+        </div>
+      ) : offerSolution && next === 'solucao' ? (
+        <div className="space-y-2">
+          <p className="text-[12px] leading-relaxed text-faint">
+            {problem.hints?.length ? 'As dicas acabaram: a próxima ajuda é a solução oficial.' : 'Este problema ainda não tem dica conferida: a ajuda é a solução oficial.'}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {solutionLink('Abrir a solução oficial')}
+            <button type="button" onClick={() => setOfferSolution(false)} className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute">
+              Agora não
+            </button>
+          </div>
+        </div>
+      ) : (
+        next && (
+          <button type="button" onClick={askHint} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-mute hover:border-violet/50 hover:text-ink">
+            <Lightbulb size={14} aria-hidden />
+            {next === 'dica-2' ? 'Pedir a dica 2' : 'Pedir dica'}
+          </button>
+        )
+      )}
+    </div>
+  )
+}
+
+/**
+ * Registrar uma tentativa em 1 toque: as cinco opções de D2 e "Pausar". A ajuda pedida
+ * vai junto sozinha; as perguntas depois do toque são opcionais (`AttemptFollowUp`).
+ */
 export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
+  const { inProgress } = useOlympic()
+  const open = inProgress[problem.id]
+  const help = open?.help
+  // cada registro começa uma rodada nova: a oferta da solução não fica aberta de uma para outra
+  const [round, setRound] = useState(0)
   const record = (result: AttemptResult) => {
+    const previous = getState().olympic?.inProgress?.[problem.id]
     const attempt: Attempt = { id: uid('at'), problemId: problem.id, at: new Date().toISOString(), result }
     dispatch({ type: 'recordAttempt', attempt })
-    toast(`${ATTEMPT_LABEL[result]} · registrado`, {
+    const saved = getState().olympic?.attempts.find((a) => a.id === attempt.id) ?? attempt
+    setLastRecorded(attempt.id)
+    setRound((n) => n + 1)
+    toast(`${attemptLabel(saved)} · registrado`, {
       label: 'Desfazer',
-      onAction: () => dispatch({ type: 'removeAttempt', attemptId: attempt.id }),
+      onAction: () => {
+        dispatch({ type: 'removeAttempt', attemptId: attempt.id, inProgress: previous })
+        if (lastRecorded === attempt.id) setLastRecorded(undefined)
+      },
     })
   }
+  const pause = () => {
+    const previous = getState().olympic?.inProgress?.[problem.id] ?? null
+    dispatch({ type: 'pauseProblem', problemId: problem.id })
+    toast('Pausado · continua na próxima sessão', {
+      label: 'Desfazer',
+      onAction: () => dispatch({ type: 'restoreInProgress', problemId: problem.id, previous }),
+    })
+  }
+  // depois de qualquer ajuda, "sozinho" não é verdade: a opção some e "com dica" diz qual
+  const options = ATTEMPT_OPTIONS.filter((result) => !(help && result === 'sozinho'))
   return (
-    <div role="group" aria-label={`Registrar tentativa: ${problemLabel(problem)}`} className="grid grid-cols-3 gap-1.5">
-      {RESULTS.map((result) => (
-        <button
-          key={result}
-          type="button"
-          onClick={() => record(result)}
-          className="min-h-10 rounded-full border border-line px-2 text-[12px] leading-tight text-mute transition-colors hover:border-violet/50 hover:text-ink"
-        >
-          {ATTEMPT_LABEL[result]}
+    <div className="space-y-3">
+      {/* por problema e por rodada: a oferta da solução não passa para o próximo desafio */}
+      <HelpBox key={`${problem.id}:${round}`} problem={problem} seen={help} />
+      {open && open.pauses.length > 0 && (
+        <p className="text-[12px] text-faint">
+          Em andamento · {pausesLabel(open.pauses.length)} · desde {new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(open.pauses[0]))}
+        </p>
+      )}
+      <div role="group" aria-label={`Registrar tentativa: ${problemLabel(problem)}`} className="grid grid-cols-2 gap-1.5">
+        {options.map((result) => (
+          <button key={result} type="button" onClick={() => record(result)} className={optionClass}>
+            {result === 'com-dica' && help ? attemptLabel({ result, help }) : ATTEMPT_LABEL[result]}
+          </button>
+        ))}
+        <button type="button" onClick={pause} className={cn(optionClass, 'inline-flex items-center gap-1.5 text-faint')}>
+          <Pause size={14} aria-hidden />
+          Pausar
         </button>
-      ))}
+      </div>
+    </div>
+  )
+}
+
+/**
+ * O 2º toque, sempre opcional, sobre a última tentativa registrada: "o que faltou?"
+ * quando não foi "sozinho"; "técnicas que usei" depois de "sozinho". Com `problemId`,
+ * só aparece para aquele problema.
+ */
+export function AttemptFollowUp({ problemId }: { problemId?: string }) {
+  const id = useLastRecorded()
+  const { attempts, problems } = useOlympic()
+  const attempt = id ? attempts.find((a) => a.id === id) : undefined
+  const problem = attempt && problems.find((p) => p.id === attempt.problemId)
+  if (!attempt || !problem || (problemId && attempt.problemId !== problemId)) return null
+  return <FollowUpCard key={attempt.id} attempt={attempt} problem={problem} />
+}
+
+const FollowUpHeader = ({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) => (
+  <p className="text-[12px] leading-relaxed text-faint">
+    {problemLabel(problem)} · {attemptLabel(attempt)}
+  </p>
+)
+
+function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) {
+  const [picked, setPicked] = useState<string[]>(attempt.techniques ?? [])
+  const [other, setOther] = useState('')
+  // "que ajuda?" só quando o app não registrou a ajuda pelo "Pedir dica"; fica aberta para corrigir
+  const [askHelp] = useState(attempt.result === 'com-dica' && !attempt.help)
+  const close = () => setLastRecorded(undefined)
+  const amend = (patch: Omit<Extract<Action, { type: 'amendAttempt' }>, 'type' | 'attemptId'>) =>
+    dispatch({ type: 'amendAttempt', attemptId: attempt.id, ...patch })
+
+  if (attempt.result === 'sozinho') {
+    const suggested = cleanTechniques([...(problem.techniques ?? []), ...picked])
+    const toggle = (t: string) => setPicked((list) => (list.includes(t) ? list.filter((x) => x !== t) : [...list, t]))
+    const save = (event: FormEvent) => {
+      event.preventDefault()
+      const techniques = cleanTechniques([...picked, ...other.split(',')])
+      amend({ techniques: techniques.length ? techniques : null })
+      if (techniques.length) toast('Técnicas anotadas')
+      close()
+    }
+    return (
+      <form onSubmit={save} aria-label="Técnicas que usei" className="mt-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
+        <FollowUpHeader attempt={attempt} problem={problem} />
+        <p className="text-[13px] text-mute">
+          Técnicas que usei <span className="text-faint">· opcional</span>
+        </p>
+        {suggested.length > 0 && (
+          <div className="flex flex-wrap gap-2">
+            {suggested.map((t) => (
+              <TogglePill key={t} pressed={picked.includes(t)} onClick={() => toggle(t)}>
+                {t}
+              </TogglePill>
+            ))}
+          </div>
+        )}
+        <Field label="Outra (opcional, separadas por vírgula)">
+          <input value={other} onChange={(e) => setOther(e.target.value)} maxLength={MAX_TECHNIQUE_LENGTH * 2} className={inputClass} />
+        </Field>
+        <p className="text-[12px] leading-relaxed text-faint">Só as técnicas que você marcar contam como suas.</p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="submit" variant="primary">
+            Salvar
+          </Button>
+          <Button onClick={close}>Pular</Button>
+        </div>
+      </form>
+    )
+  }
+
+  return (
+    <div role="group" aria-label="O que faltou" className="mt-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
+      <FollowUpHeader attempt={attempt} problem={problem} />
+      <p className="text-[13px] text-mute">
+        O que faltou? <span className="text-faint">· opcional</span>
+      </p>
+      <div className="flex flex-wrap gap-2">
+        {MISSING_PIECES.map((piece) => (
+          <TogglePill key={piece} pressed={attempt.missing === piece} onClick={() => amend({ missing: attempt.missing === piece ? null : piece })}>
+            {MISSING_LABEL[piece]}
+          </TogglePill>
+        ))}
+      </div>
+      {askHelp && (
+        <>
+          <p className="text-[13px] text-mute">
+            Que ajuda? <span className="text-faint">· opcional</span>
+          </p>
+          <div className="flex flex-wrap gap-2">
+            {HELP_LEVELS.map((level) => (
+              <TogglePill
+                key={level}
+                pressed={attempt.help === level}
+                onClick={() => amend({ help: attempt.help === level ? null : level })}
+              >
+                {level === 'solucao' ? 'parte da solução' : HELP_LABEL[level]}
+              </TogglePill>
+            ))}
+          </div>
+        </>
+      )}
+      <Button onClick={close}>{attempt.missing || (attempt.result === 'com-dica' && attempt.help) ? 'Pronto' : 'Pular'}</Button>
     </div>
   )
 }

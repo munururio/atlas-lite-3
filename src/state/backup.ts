@@ -1,5 +1,5 @@
 import { DECLARED_LEVELS, isTimestamp, knowledgeFrom, type DeclaredLevel } from '../curriculum/knowledge'
-import { ATTEMPT_LABEL, validateProblem, type AttemptResult } from '../curriculum/olympic'
+import { validateAttempt, validateInProgress, validateProblem } from '../curriculum/olympic'
 import type { SchoolExam } from '../data/exams'
 import { catalogItems } from '../data/courseCatalog'
 import type { ModuleOrigin, StudyItemType, StudyStatus } from '../data/types'
@@ -162,7 +162,6 @@ function checkVersion(version: unknown, area: BackupArea, bad: (detail: string) 
 const STATUSES: StudyStatus[] = ['pending', 'in_progress', 'done']
 const ORIGINS: ModuleOrigin[] = ['course', 'complement', 'catalog']
 const ITEM_TYPES: StudyItemType[] = ['lesson', 'example', 'exercise', 'list', 'review']
-const ATTEMPT_RESULTS = Object.keys(ATTEMPT_LABEL) as AttemptResult[]
 const KNOWLEDGE_KEYS = ['declared', 'flags', 'watchedModules', 'keepUnPractice', 'onboardedAt']
 const SKILL_FLAGS = ['difficulty', 'deepen']
 
@@ -206,23 +205,22 @@ function checkKnowledge(raw: unknown, bad: (detail: string) => never) {
  * conhece (habilidade ou problema que saiu do banco) passam: ficam gravadas como estão,
  * igual no aparelho de origem, e recusá-las impediria restaurar um backup legítimo.
  */
-function checkOlympic(problems: unknown[], attempts: unknown[], bad: (detail: string) => never) {
+function checkOlympic(problems: unknown[], attempts: unknown[], inProgress: unknown, bad: (detail: string) => never) {
   problems.forEach((entry, i) => {
     const own = isRecord(entry) ? [entry.skills, entry.requires].flatMap((v) => (Array.isArray(v) ? v.filter(isText) : [])) : []
     const problem = validateProblem(entry, 'pessoal', new Set(own))
     if (typeof problem === 'string') bad(`o problema ${i + 1} dos desafios está inválido (${problem})`)
   })
   attempts.forEach((a, i) => {
-    const valid =
-      isRecord(a) &&
-      isText(a.id) &&
-      isText(a.problemId) &&
-      isTimestamp(a.at) &&
-      ATTEMPT_RESULTS.includes(a.result as AttemptResult) &&
-      (a.minutes === undefined || (typeof a.minutes === 'number' && a.minutes > 0)) &&
-      isOptionalText(a.notes)
-    if (!valid) bad(`a tentativa ${i + 1} dos desafios está inválida`)
+    const attempt = validateAttempt(a)
+    if (typeof attempt === 'string') bad(`a tentativa ${i + 1} dos desafios está inválida (${attempt})`)
   })
+  if (inProgress === undefined) return
+  if (!isRecord(inProgress)) bad('os problemas em andamento estão inválidos')
+  for (const [problemId, entry] of Object.entries(inProgress as Record<string, unknown>)) {
+    const open = validateInProgress(entry)
+    if (typeof open === 'string') bad(`o andamento do problema "${problemId}" está inválido (${open})`)
+  }
 }
 
 /**
@@ -303,8 +301,10 @@ function readState(raw: Record<string, unknown>): AtlasState {
     if (!(isRecord(olympic) && Array.isArray(olympic.problems) && Array.isArray(olympic.attempts))) {
       bad('os problemas e as tentativas de desafios estão inválidos')
     }
-    const { problems, attempts } = olympic as { problems: unknown[]; attempts: unknown[] }
-    checkOlympic(problems, attempts, bad)
+    const extra = Object.keys(olympic as Record<string, unknown>).filter((key) => !['problems', 'attempts', 'inProgress'].includes(key))
+    if (extra.length) bad(`os desafios têm campo desconhecido: ${extra.join(', ')}`)
+    const { problems, attempts, inProgress } = olympic as { problems: unknown[]; attempts: unknown[]; inProgress?: unknown }
+    checkOlympic(problems, attempts, inProgress, bad)
   }
 
   return migrateCatalogIds(fromSaved(raw as Partial<AtlasState>), catalogItems)
