@@ -191,11 +191,13 @@ export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
     })
   }
   const pause = () => {
-    const previous = getState().olympic?.inProgress?.[problem.id] ?? null
     dispatch({ type: 'pauseProblem', problemId: problem.id })
+    const pausedAt = getState().olympic?.inProgress?.[problem.id]?.pauses.at(-1)
+    if (!pausedAt) return
     toast('Pausado · continua na próxima sessão', {
       label: 'Desfazer',
-      onAction: () => dispatch({ type: 'restoreInProgress', problemId: problem.id, previous }),
+      // desfaz só esta pausa: a ajuda vista depois dela continua registrada
+      onAction: () => dispatch({ type: 'undoPause', problemId: problem.id, pausedAt }),
     })
   }
   // depois de qualquer ajuda, "sozinho" não é verdade: a opção some e "com dica" diz qual

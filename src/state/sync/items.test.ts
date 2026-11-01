@@ -375,7 +375,8 @@ describe('cada ação muda exatamente os itens esperados', () => {
     ['pedir a próxima dica', { type: 'useHelp', problemId: 'p-2', help: 'dica-2' }, ['inProgress:p-2']],
     ['pedir uma dica já vista', { type: 'useHelp', problemId: 'p-2', help: 'dica-1' }, []],
     ['pedir dica sem pausar', { type: 'useHelp', problemId: 'ob-1', help: 'solucao' }, ['inProgress:ob-1']],
-    ['desfazer a primeira pausa', { type: 'restoreInProgress', problemId: 'p-2', previous: null }, ['inProgress:p-2']],
+    ['desfazer a pausa (a ajuda vista fica)', { type: 'undoPause', problemId: 'p-2', pausedAt: at }, ['inProgress:p-2']],
+    ['desfazer uma pausa que não existe mais', { type: 'undoPause', problemId: 'p-2', pausedAt: '2026-10-01T00:00:00.000Z' }, []],
   ]
 
   it.each(cases)('%s', (_name, action, expected) => {
@@ -415,7 +416,7 @@ describe('cada ação muda exatamente os itens esperados', () => {
       'loadDemoReviews', 'setModuleOrigin', 'addModule', 'removeModule', 'addItem', 'removeItem', 'revertStatus', 'revertReview',
       'setUnavailable', 'postpone', 'cancelPostpone', 'declareSkills', 'setSkillFlag', 'setModuleWatched', 'setKeepUnPractice',
       'completeOnboarding', 'addProblem', 'removeProblem', 'recordAttempt', 'removeAttempt', 'amendAttempt', 'pauseProblem', 'useHelp',
-      'restoreInProgress', 'reset',
+      'undoPause', 'reset',
     ]
     expect(all.filter((type) => !done[type])).toEqual([])
   })

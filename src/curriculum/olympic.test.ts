@@ -572,16 +572,35 @@ describe('novo registro da tentativa (PR-P1, plano D2 e D9)', () => {
     expect(done.olympic).not.toHaveProperty('inProgress')
   })
 
-  it('desfazer: a pausa volta ao que era; o registro volta e devolve o andamento', () => {
+  it('desfazer: tira só a pausa desfeita; o registro volta e devolve o andamento', () => {
     const paused = run(withProblem(), { type: 'pauseProblem', problemId: 'p' })
+    const first = paused.olympic!.inProgress!.p.pauses[0]
+    vi.setSystemTime(new Date('2026-10-22T10:00:00Z'))
     const twice = run(paused, { type: 'pauseProblem', problemId: 'p' })
-    expect(run(twice, { type: 'restoreInProgress', problemId: 'p', previous: paused.olympic!.inProgress!.p })).toEqual(paused)
-    expect(run(paused, { type: 'restoreInProgress', problemId: 'p', previous: null })).toEqual(withProblem())
+    expect(run(twice, { type: 'undoPause', problemId: 'p', pausedAt: '2026-10-22T10:00:00.000Z' })).toEqual(paused)
+    expect(run(paused, { type: 'undoPause', problemId: 'p', pausedAt: first })).toEqual(withProblem())
+    // pausa já desfeita, ou andamento encerrado por um resultado final: nada a desfazer
+    expect(run(paused, { type: 'undoPause', problemId: 'p', pausedAt: 'outra' })).toBe(paused)
+    const closed = run(paused, record('f', 'ideia'))
+    expect(run(closed, { type: 'undoPause', problemId: 'p', pausedAt: first })).toBe(closed)
     const recorded = run(paused, record('t', 'caminho'))
     expect(run(recorded, { type: 'removeAttempt', attemptId: 't', inProgress: paused.olympic!.inProgress!.p })).toEqual(paused)
     // um andamento novo (outro toque depois do registro) não é sobrescrito
     const again = run(recorded, { type: 'useHelp', problemId: 'p', help: 'dica-1' })
     expect(run(again, { type: 'removeAttempt', attemptId: 't', inProgress: paused.olympic!.inProgress!.p }).olympic!.inProgress).toEqual({ p: { pauses: [], help: 'dica-1' } })
+  })
+
+  it('revisão do PR #23: desfazer a pausa não apaga a ajuda vista depois dela', () => {
+    const paused = run(withProblem(), { type: 'pauseProblem', problemId: 'p' })
+    const pausedAt = paused.olympic!.inProgress!.p.pauses[0]
+    const sawSolution = run(paused, { type: 'useHelp', problemId: 'p', help: 'solucao' })
+    const undone = run(sawSolution, { type: 'undoPause', problemId: 'p', pausedAt })
+    expect(undone.olympic!.inProgress).toEqual({ p: { pauses: [], help: 'solucao' } })
+    expect(olympicOf(undone).inProgress.p).toEqual({ pauses: [], help: 'solucao' })
+    // e "sozinho" depois disso continua sendo "com dica": não vira evidência independente
+    const solo = run(undone, record('t', 'sozinho'))
+    expect(saved(solo, 't')).toMatchObject({ result: 'com-dica', help: 'solucao' })
+    expect(attemptMeaning(saved(solo, 't'))).toBe('apoio')
   })
 
   it('o 2º toque é opcional: "o que faltou?" só quando não foi "sozinho"; "técnicas que usei" só depois de "sozinho"', () => {

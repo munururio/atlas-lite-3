@@ -94,8 +94,8 @@ export type Action =
   | { type: 'pauseProblem'; problemId: string }
   /** "Pedir dica": anota a ajuda vista no andamento do problema */
   | { type: 'useHelp'; problemId: string; help: HelpLevel }
-  /** desfazer uma pausa: devolve o andamento de antes (`null`: não havia) */
-  | { type: 'restoreInProgress'; problemId: string; previous: InProgress | null }
+  /** desfazer uma pausa: tira só aquela pausa; a ajuda vista depois dela fica */
+  | { type: 'undoPause'; problemId: string; pausedAt: string }
   | { type: 'reset' }
 
 /** Intervalos de demonstração; o produto real terá agendamento adaptável. */
@@ -372,11 +372,18 @@ export function reducer(state: AtlasState, action: Action): AtlasState {
         inProgress: { ...olympic.inProgress, [action.problemId]: { pauses: open?.pauses ?? [], help: help! } },
       })
     }
-    case 'restoreInProgress': {
+    case 'undoPause': {
+      // Não volta a um retrato de antes: a ajuda pedida depois da pausa continua valendo,
+      // e um andamento já encerrado (resultado final) não renasce.
       const olympic = olympicFrom(state)
-      const inProgress = action.previous
-        ? { ...olympic.inProgress, [action.problemId]: action.previous }
-        : olympic.inProgress && withoutKey(olympic.inProgress, action.problemId)
+      const open = olympic.inProgress?.[action.problemId]
+      const index = open ? open.pauses.lastIndexOf(action.pausedAt) : -1
+      if (!open || index < 0) return state
+      const pauses = open.pauses.filter((_, i) => i !== index)
+      const inProgress =
+        pauses.length || open.help
+          ? { ...olympic.inProgress, [action.problemId]: { ...open, pauses } }
+          : withoutKey(olympic.inProgress!, action.problemId)
       return withOlympic(state, { ...olympic, inProgress })
     }
     case 'reset':
