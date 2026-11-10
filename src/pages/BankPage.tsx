@@ -159,13 +159,13 @@ export default function BankPage() {
           { label: 'Faixa', value: band, set: setBand, options: OLYMPIC_BANDS.map(v => [v, ({ aquecimento: 'Aquecimento', solido: 'Sólido', forte: 'Forte', profundo: 'Profundo', extremo: 'Extremo' })[v]]) },
           { label: 'Técnica', value: technique, set: setTechnique, options: Object.entries(SOLUTION_TECHNIQUES) },
           { label: 'Tipo', value: type, set: setType, options: Object.entries(PROBLEM_TYPES) },
-        ].map(filter => <label key={filter.label} className="text-sm text-mute">
-          {filter.label}
-          <select className="mt-1 block w-full rounded-xl border border-line bg-surface p-2 text-ink" value={filter.value} onChange={e => filter.set(e.target.value)}>
+        ].map(filter => <div key={filter.label} className="text-sm text-mute">
+          <label htmlFor={`bank-filter-${filter.label}`}>{filter.label}</label>
+          <select id={`bank-filter-${filter.label}`} className="mt-1 block w-full rounded-xl border border-line bg-surface p-2 text-ink" value={filter.value} onChange={e => filter.set(e.target.value)}>
             <option value="">Todos</option>
             {filter.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
-        </label>)}
+        </div>)}
       </div>
       <section className="mt-8" aria-labelledby="atlas-heading">
         <Eyebrow className="px-1">
