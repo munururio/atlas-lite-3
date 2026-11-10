@@ -1,10 +1,10 @@
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AttemptButtons, DifficultyDots, NewProblemSheet, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
-import { ATTEMPT_LABEL, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
+import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
@@ -19,7 +19,7 @@ const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =
   [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
 
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
-  const { attempts } = useOlympic()
+  const { attempts, inProgress } = useOlympic()
   const { status } = useSkills()
   const mine = attempts.filter((a) => a.problemId === problem.id)
   const missing = missingFor(problem, status)
@@ -47,7 +47,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
               onClick={() => {
                 dispatch({ type: 'removeProblem', problemId: problem.id })
                 // desfazer devolve o problema e as tentativas (a evidência delas)
-                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem, attempts: mine }) })
+                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem, attempts: mine, inProgress: inProgress[problem.id] }) })
               }}
               className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute"
             >
@@ -57,12 +57,13 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         </div>
         <div className="mt-3">
           <AttemptButtons problem={problem} />
+          <AttemptFollowUp problemId={problem.id} />
         </div>
         {mine.length > 0 && (
           <ul className="mt-3 space-y-0.5 border-t border-line/70 pt-2 text-[12px] text-faint">
             {mine.map((a) => (
               <li key={a.id}>
-                {day(a.at)} · {ATTEMPT_LABEL[a.result]}
+                {day(a.at)} · {attemptLabel(a)}
               </li>
             ))}
           </ul>

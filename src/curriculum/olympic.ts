@@ -1,4 +1,4 @@
-import { stageIndex, type SkillStage } from './knowledge'
+import { isTimestamp, stageIndex, type SkillStage } from './knowledge'
 import vocab from '../data/bank/vocab.json'
 
 /*
@@ -45,6 +45,12 @@ export interface OlympicProblem {
   /** quando o link foi conferido (obrigatório na seleção do Atlas) */
   verifiedAt?: string
   origin: OlympicOrigin
+  /**
+   * Dicas próprias e confiáveis (até duas: a técnica, depois a observação-chave). Só
+   * vêm da classificação v2 (PR-B2): o validador legado não as aceita, e sem elas
+   * "Pedir dica" vai direto à solução oficial (plano D9).
+   */
+  hints?: string[]
   /** Legado: ainda não passou pela classificação v2. Só é acrescentado na leitura. */
   review?: { status: 'a-reclassificar' }
 }
@@ -114,21 +120,236 @@ export interface OlympicProblemV2 {
   origin: OlympicOrigin
 }
 
-export type AttemptResult = 'sozinho' | 'com-dica' | 'nao-resolvi'
+// ── Registro da tentativa (plano D2 e D9) ─────────────────────────────────
+
+/**
+ * Resultado do 1º toque. As cinco opções de D2, na ordem da tela; "Pausar" não é
+ * resultado (o problema fica em andamento, ver `InProgress`). `nao-resolvi` só existe
+ * em registros antigos: o app não grava mais esse valor, mas lê e preserva o que existe.
+ */
+export type AttemptResult = 'sozinho' | 'caminho' | 'ideia' | 'com-dica' | 'nao-comecei' | 'nao-resolvi'
+
+/** As opções do 1º toque, na ordem de D2. */
+export const ATTEMPT_OPTIONS = ['sozinho', 'caminho', 'ideia', 'com-dica', 'nao-comecei'] as const satisfies readonly AttemptResult[]
+
+/** Todos os valores que podem estar gravados (as opções e o registro antigo). */
+export const ATTEMPT_RESULTS: readonly AttemptResult[] = [...ATTEMPT_OPTIONS, 'nao-resolvi']
+
+/** Ajuda usada, da menor para a maior: dica 1 (a técnica), dica 2 (a observação-chave), solução. */
+export const HELP_LEVELS = ['dica-1', 'dica-2', 'solucao'] as const
+export type HelpLevel = (typeof HELP_LEVELS)[number]
+
+/** O que faltou (2º toque, opcional, só quando não foi "sozinho"). */
+export const MISSING_PIECES = ['teoria', 'ideia', 'conta', 'tempo'] as const
+export type MissingPiece = (typeof MISSING_PIECES)[number]
+
+/** Técnicas que você confirmou depois de "sozinho": no máximo estas, de até este tamanho. */
+export const MAX_TECHNIQUES = 8
+export const MAX_TECHNIQUE_LENGTH = 60
 
 export interface Attempt {
   id: string
   problemId: string
   at: string
   result: AttemptResult
+  /** a maior ajuda usada nesta tentativa (ausente: nenhuma, ou não informada) */
+  help?: HelpLevel
+  /** "o que faltou?" (opcional; nunca em "sozinho") */
+  missing?: MissingPiece
+  /** "técnicas que usei" (opcional; só em "sozinho") */
+  techniques?: string[]
   minutes?: number
   notes?: string
 }
 
+/**
+ * Problema em andamento: pausado, ou com ajuda já pedida, ainda sem resultado final.
+ * Um por problema (item `inProgress` da sincronização, plano E3). O resultado final
+ * vira uma `Attempt`, que leva a ajuda usada, e o andamento some.
+ */
+export interface InProgress {
+  /** cada vez que você pausou (ISO), da mais antiga para a mais recente */
+  pauses: string[]
+  /** a maior ajuda já vista neste problema enquanto ele está em andamento */
+  help?: HelpLevel
+}
+
 export const ATTEMPT_LABEL: Record<AttemptResult, string> = {
   sozinho: 'Resolvi sozinho',
+  caminho: 'Achei o caminho, mas não concluí',
+  ideia: 'Tive uma ideia, mas não fechou',
   'com-dica': 'Resolvi com dica',
-  'nao-resolvi': 'Não resolvi',
+  'nao-comecei': 'Não soube começar',
+  'nao-resolvi': 'Não resolvi (registro antigo)',
+}
+
+export const HELP_LABEL: Record<HelpLevel, string> = { 'dica-1': 'dica 1', 'dica-2': 'dica 2', solucao: 'solução' }
+
+export const MISSING_LABEL: Record<MissingPiece, string> = { teoria: 'Teoria', ideia: 'A ideia', conta: 'A conta', tempo: 'Tempo' }
+
+/**
+ * O que uma tentativa conta (D2), sem depender de quando foi gravada:
+ *  • independente: resolveu sozinho;
+ *  • estratégia: achou o caminho sozinho, mas não concluiu (não é resolução independente);
+ *  • apoio: fronteira com apoio (ideia que não fechou, ou qualquer resultado com ajuda);
+ *  • sem evidência: não soube começar, ou o "não resolvi" antigo.
+ */
+export type AttemptMeaning = 'independente' | 'estrategia' | 'apoio' | 'sem-evidencia'
+
+export function attemptMeaning(attempt: Pick<Attempt, 'result' | 'help'>): AttemptMeaning {
+  switch (attempt.result) {
+    case 'nao-comecei':
+    case 'nao-resolvi':
+      return 'sem-evidencia'
+    case 'ideia':
+    case 'com-dica':
+      return 'apoio'
+    // com ajuda, nem "sozinho" nem "achei o caminho" são seus sem apoio (D9)
+    case 'caminho':
+      return attempt.help ? 'apoio' : 'estrategia'
+    case 'sozinho':
+      return attempt.help ? 'apoio' : 'independente'
+  }
+}
+
+/**
+ * Até a evidência por faixa (PR-P2), o estágio da habilidade segue as regras antigas,
+ * que só conhecem três resultados. Cada tentativa entra nelas pelo sentido novo: só a
+ * resolução independente é "sozinho"; estratégia e apoio são neutros, como o "com dica"
+ * antigo; sem evidência é o "não resolvi" de antes.
+ */
+export function legacyChallengeResult(attempt: Pick<Attempt, 'result' | 'help'>): 'sozinho' | 'com-dica' | 'nao-resolvi' {
+  const meaning = attemptMeaning(attempt)
+  return meaning === 'independente' ? 'sozinho' : meaning === 'sem-evidencia' ? 'nao-resolvi' : 'com-dica'
+}
+
+/** O resultado em texto, com a ajuda quando ela foi registrada: "Resolvi com dica (dica 2)". */
+export function attemptLabel(attempt: Pick<Attempt, 'result' | 'help'>): string {
+  return attempt.help ? `${ATTEMPT_LABEL[attempt.result]} (${HELP_LABEL[attempt.help]})` : ATTEMPT_LABEL[attempt.result]
+}
+
+const helpRank = (help: HelpLevel | undefined) => (help ? HELP_LEVELS.indexOf(help) : -1)
+
+/** A maior das duas ajudas (ver solução depois da dica 1 é ter visto a solução). */
+export const moreHelp = (a: HelpLevel | undefined, b: HelpLevel | undefined): HelpLevel | undefined => (helpRank(b) > helpRank(a) ? b : a)
+
+/**
+ * A ajuda que o problema oferece, em ordem (D9): dica 1 e dica 2 quando há dicas
+ * confiáveis na classificação, depois a solução oficial. Sem dica, vai direto à solução.
+ */
+export function helpSteps(problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>): HelpLevel[] {
+  const hints = (problem.hints ?? []).slice(0, 2).map((_, i) => HELP_LEVELS[i])
+  return problem.solutionUrl ? [...hints, 'solucao'] : hints
+}
+
+/** A próxima ajuda depois da que você já viu, ou nada se não há mais. */
+export function nextHelp(problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>, seen: HelpLevel | undefined): HelpLevel | undefined {
+  return helpSteps(problem).find((step) => helpRank(step) > helpRank(seen))
+}
+
+/** Técnicas digitadas ou marcadas: sem espaços nas pontas, sem repetir, no limite. */
+export function cleanTechniques(values: string[]): string[] {
+  const out: string[] = []
+  for (const value of values) {
+    const t = value.trim().replace(/\s+/g, ' ')
+    if (!t || t.length > MAX_TECHNIQUE_LENGTH || out.some((x) => x.toLowerCase() === t.toLowerCase())) continue
+    out.push(t)
+    if (out.length === MAX_TECHNIQUES) break
+  }
+  return out
+}
+
+/**
+ * Fecha uma tentativa: junta a ajuda já vista no andamento e mantém as regras do
+ * registro. Depois de qualquer ajuda, "resolvi sozinho" é "resolvi com dica"; "o que
+ * faltou?" não cabe em "sozinho" e "técnicas que usei" só cabe nele.
+ */
+export function finalizeAttempt(attempt: Attempt, open?: InProgress): Attempt {
+  const help = moreHelp(attempt.help, open?.help)
+  const result: AttemptResult = attempt.result === 'sozinho' && help ? 'com-dica' : attempt.result
+  const { help: _h, missing, techniques, ...rest } = attempt
+  const tech = result === 'sozinho' && techniques ? cleanTechniques(techniques) : []
+  return {
+    ...rest,
+    result,
+    ...(help && { help }),
+    ...(result !== 'sozinho' && missing && { missing }),
+    ...(tech.length && { techniques: tech }),
+  }
+}
+
+/**
+ * O 2º toque (opcional), sobre uma tentativa já gravada. `null` apaga a resposta;
+ * ausente mantém. O que não cabe no resultado (ver `finalizeAttempt`) é ignorado.
+ */
+export function amendAttempt(
+  attempt: Attempt,
+  patch: { missing?: MissingPiece | null; techniques?: string[] | null; help?: HelpLevel | null },
+): Attempt {
+  const next: Attempt = { ...attempt }
+  if (patch.missing === null) delete next.missing
+  else if (patch.missing) next.missing = patch.missing
+  if (patch.techniques === null) delete next.techniques
+  else if (patch.techniques) next.techniques = patch.techniques
+  // a ajuda informada depois só vale para "com dica" sem ajuda registrada pelo app
+  if (patch.help === null && attempt.result === 'com-dica') delete next.help
+  else if (patch.help && attempt.result === 'com-dica') next.help = patch.help
+  return finalizeAttempt(next)
+}
+
+const isAttemptResult = (value: unknown): value is AttemptResult => ATTEMPT_RESULTS.includes(value as AttemptResult)
+export const isHelpLevel = (value: unknown): value is HelpLevel => HELP_LEVELS.includes(value as HelpLevel)
+export const isMissingPiece = (value: unknown): value is MissingPiece => MISSING_PIECES.includes(value as MissingPiece)
+
+const ATTEMPT_FIELDS = ['id', 'problemId', 'at', 'result', 'help', 'missing', 'techniques', 'minutes', 'notes']
+
+/**
+ * Confere uma tentativa como o app a grava. Devolve a tentativa ou o motivo. Lê os
+ * registros antigos (`sozinho`, `com-dica`, `nao-resolvi`, sem os campos novos) sem
+ * mudar nada neles.
+ */
+export function validateAttempt(raw: unknown): Attempt | string {
+  if (!isRecord(raw)) return 'formato inválido'
+  const extra = Object.keys(raw).find((key) => !ATTEMPT_FIELDS.includes(key))
+  if (extra) return `campo desconhecido (${extra})`
+  const { id, problemId, at, result, help, missing, techniques, minutes, notes } = raw
+  if (typeof id !== 'string' || !id.trim()) return 'falta o id'
+  if (typeof problemId !== 'string' || !problemId.trim()) return 'falta o problema'
+  if (!isTimestamp(at)) return 'data inválida'
+  if (!isAttemptResult(result)) return 'resultado desconhecido'
+  if (help !== undefined && !isHelpLevel(help)) return 'ajuda desconhecida'
+  if (help !== undefined && result === 'sozinho') return '"resolvi sozinho" não tem ajuda'
+  if (missing !== undefined && !isMissingPiece(missing)) return '"o que faltou" desconhecido'
+  if (missing !== undefined && result === 'sozinho') return '"o que faltou" não cabe em "resolvi sozinho"'
+  if (techniques !== undefined) {
+    if (result !== 'sozinho') return '"técnicas que usei" só cabe em "resolvi sozinho"'
+    if (!Array.isArray(techniques) || !techniques.length || techniques.some((t) => typeof t !== 'string') || cleanTechniques(techniques as string[]).length !== techniques.length || (techniques as string[]).some((t) => t !== t.trim()))
+      return 'técnicas inválidas'
+  }
+  if (minutes !== undefined && !(typeof minutes === 'number' && Number.isFinite(minutes) && minutes > 0)) return 'minutos inválidos'
+  if (notes !== undefined && typeof notes !== 'string') return 'anotação inválida'
+  return {
+    id,
+    problemId,
+    at,
+    result,
+    ...(help !== undefined && { help }),
+    ...(missing !== undefined && { missing }),
+    ...(techniques !== undefined && { techniques: [...(techniques as string[])] }),
+    ...(minutes !== undefined && { minutes }),
+    ...(notes !== undefined && { notes }),
+  }
+}
+
+/** Confere um andamento como o app o grava. Devolve o andamento ou o motivo. */
+export function validateInProgress(raw: unknown): InProgress | string {
+  if (!isRecord(raw)) return 'formato inválido'
+  const extra = Object.keys(raw).find((key) => key !== 'pauses' && key !== 'help')
+  if (extra) return `campo desconhecido (${extra})`
+  if (!Array.isArray(raw.pauses) || ![...raw.pauses].every(isTimestamp)) return 'pausas inválidas'
+  if (raw.help !== undefined && !isHelpLevel(raw.help)) return 'ajuda desconhecida'
+  if (!raw.pauses.length && raw.help === undefined) return 'andamento vazio'
+  return { pauses: [...raw.pauses], ...(raw.help !== undefined && { help: raw.help }) }
 }
 
 export const DIFFICULTY_LABEL: Record<OlympicProblem['difficulty'], string> = {
@@ -370,7 +591,7 @@ export function challengesFor(
       return {
         problem,
         attempts: mine,
-        solved: mine.some((a) => a.result === 'sozinho'),
+        solved: mine.some((a) => attemptMeaning(a) === 'independente'),
         missing: [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(stageOf(id))),
       }
     })

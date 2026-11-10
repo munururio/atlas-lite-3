@@ -44,10 +44,13 @@ export function plannerInputFrom(args: {
   const progress: Record<string, PlannerProgress> = Object.fromEntries(
     Object.entries(state.records).map(([id, record]) => [id, { status: record.status, completedOn: day(record.completedAt) }]),
   )
-  // desafio tentado hoje conta como feito na sessão de hoje
-  for (const attempt of olympic.attempts) {
-    if (day(attempt.at) === args.today) progress[challengeActivityId(attempt.problemId)] = { status: 'done', completedOn: args.today }
-  }
+  // desafio tentado hoje conta como feito na sessão de hoje; pausado hoje também
+  // (bater o tempo não é falha, plano D7: ele continua na próxima sessão)
+  const touchedToday = [
+    ...olympic.attempts.filter((attempt) => day(attempt.at) === args.today).map((attempt) => attempt.problemId),
+    ...Object.entries(olympic.inProgress).filter(([, open]) => open.pauses.some((at) => day(at) === args.today)).map(([problemId]) => problemId),
+  ]
+  for (const problemId of touchedToday) progress[challengeActivityId(problemId)] = { status: 'done', completedOn: args.today }
 
   return {
     today: args.today,

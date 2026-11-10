@@ -17,6 +17,7 @@ import {
   itemsToExamState,
   itemsToSettings,
   ITEM_KINDS,
+  ITEM_SCHEMA,
   readVersions,
   settingsToItems,
   stampVersions,
@@ -103,7 +104,9 @@ const used: AtlasState = {
     attempts: [
       { id: 'a-1', problemId: 'ob-1', at, result: 'com-dica', minutes: 25 },
       { id: 'a-2', problemId: 'p-1', at: '2026-10-22T13:00:00.000Z', result: 'sozinho' },
+      { id: 'a-4', problemId: 'p-1', at: '2026-10-23T13:00:00.000Z', result: 'com-dica', help: 'dica-2', missing: 'ideia' },
     ],
+    inProgress: { 'p-2': { pauses: [at], help: 'dica-1' } },
   },
 }
 
@@ -150,6 +153,11 @@ describe('estado → itens → estado', () => {
       { type: 'setKeepUnPractice', value: false },
       { type: 'setUnavailable', date: '2026-10-24', unavailable: true },
       { type: 'recordAttempt', attempt: { id: 'a-9', problemId: 'p-1', at, result: 'nao-resolvi' } },
+      { type: 'useHelp', problemId: 'p-1', help: 'dica-1' },
+      { type: 'pauseProblem', problemId: 'p-1' },
+      { type: 'pauseProblem', problemId: 'p-2' },
+      { type: 'recordAttempt', attempt: { id: 'a-10', problemId: 'p-1', at, result: 'ideia' } },
+      { type: 'amendAttempt', attemptId: 'a-10', missing: 'tempo' },
     ]
     const state = actions.reduce(reducer, initialState)
     expect(itemsToAtlasState(atlasStateToItems(state))).toEqual(asSaved(state))
@@ -171,7 +179,7 @@ describe('estado → itens → estado', () => {
   it('cada pedaço do estado é um item do tipo do plano (E3)', () => {
     const kinds = (items: SyncItem[]) => [...new Set(items.map((i) => `${i.kind}`))].sort()
     expect(kinds(atlasStateToItems(used))).toEqual(
-      ['attempt', 'customItem', 'customModule', 'declared', 'flag', 'moduleOrigin', 'postponed', 'prefs', 'problem', 'record', 'review', 'unavailable', 'watched'].sort(),
+      ['attempt', 'customItem', 'customModule', 'declared', 'flag', 'inProgress', 'moduleOrigin', 'postponed', 'prefs', 'problem', 'record', 'review', 'unavailable', 'watched'].sort(),
     )
     expect(kinds(examStateToItems(usedExams))).toEqual(['exam', 'examChange', 'prep'])
     for (const item of [...atlasStateToItems(used), ...examStateToItems(usedExams), ...settingsToItems(usedSettings)]) {
@@ -218,7 +226,7 @@ describe('versões', () => {
     const versions = initialVersions(items, testClock('dpc000001'))
     expect(Object.keys(versions)).toHaveLength(items.length)
     for (const item of items) {
-      expect(versions[`${item.kind}:${item.id}`]).toEqual({ rev: 1, device: 'dpc000001', base: null, schema: 1, hash: hashData(item.data) })
+      expect(versions[`${item.kind}:${item.id}`]).toEqual({ rev: 1, device: 'dpc000001', base: null, schema: ITEM_SCHEMA[item.kind], hash: hashData(item.data) })
     }
   })
 
@@ -254,7 +262,7 @@ describe('versões', () => {
     const clock = testClock()
     const v0 = initialVersions([{ kind: 'attempt', id: 'a-1', data: { result: 'sozinho' } }], clock)
     const v1 = stampVersions(v0, [], clock)
-    expect(v1['attempt:a-1']).toEqual({ rev: 2, device: 'dteste0001', base: null, deleted: true, schema: 1 })
+    expect(v1['attempt:a-1']).toEqual({ rev: 2, device: 'dteste0001', base: null, deleted: true, schema: ITEM_SCHEMA.attempt })
     expect(stampVersions(v1, [], clock)).toBe(v1)
     const v2 = stampVersions(v1, [{ kind: 'attempt', id: 'a-1', data: { result: 'sozinho' } }], clock)
     expect(v2['attempt:a-1']).toMatchObject({ rev: 3 })
@@ -280,8 +288,13 @@ describe('versões', () => {
   it('formato novo de um tipo conta como mudança', () => {
     const clock = testClock()
     const v0 = initialVersions([{ kind: 'attempt', id: 'a-1', data: {} }], clock)
-    const old = { ...v0, 'attempt:a-1': { ...v0['attempt:a-1'], schema: 0 } }
-    expect(stampVersions(old, [{ kind: 'attempt', id: 'a-1', data: {} }], clock)['attempt:a-1']).toMatchObject({ rev: 2, schema: 1 })
+    const old = { ...v0, 'attempt:a-1': { ...v0['attempt:a-1'], schema: 1 } }
+    expect(stampVersions(old, [{ kind: 'attempt', id: 'a-1', data: {} }], clock)['attempt:a-1']).toMatchObject({ rev: 2, schema: 2 })
+  })
+
+  it('tentativa: o novo registro (PR-P1) é o formato 2; os outros tipos seguem no 1', () => {
+    expect(ITEM_SCHEMA.attempt).toBe(2)
+    expect(ITEM_KINDS.filter((kind) => kind !== 'attempt').every((kind) => ITEM_SCHEMA[kind] === 1)).toBe(true)
   })
 
   it('versões estragadas no armazenamento são descartadas uma a uma', () => {
@@ -352,6 +365,18 @@ describe('cada ação muda exatamente os itens esperados', () => {
     ['apagar problema (com as tentativas dele)', { type: 'removeProblem', problemId: 'ob-1' }, ['attempt:a-1', 'problem:ob-1']],
     ['registrar tentativa', { type: 'recordAttempt', attempt: { id: 'a-3', problemId: 'ob-1', at, result: 'sozinho' } }, ['attempt:a-3']],
     ['apagar tentativa', { type: 'removeAttempt', attemptId: 'a-2' }, ['attempt:a-2']],
+    ['registrar tentativa de um problema em andamento (encerra o andamento)', { type: 'recordAttempt', attempt: { id: 'a-5', problemId: 'p-2', at, result: 'sozinho' } }, ['attempt:a-5', 'inProgress:p-2']],
+    ['desfazer o registro devolve o andamento', { type: 'removeAttempt', attemptId: 'a-2', inProgress: { pauses: [at] } }, ['attempt:a-2', 'inProgress:p-1']],
+    ['dizer o que faltou', { type: 'amendAttempt', attemptId: 'a-1', missing: 'teoria' }, ['attempt:a-1']],
+    ['repetir o que faltou', { type: 'amendAttempt', attemptId: 'a-4', missing: 'ideia' }, []],
+    ['anotar as técnicas de um resolvido sozinho', { type: 'amendAttempt', attemptId: 'a-2', techniques: ['casos'] }, ['attempt:a-2']],
+    ['pausar', { type: 'pauseProblem', problemId: 'ob-1' }, ['inProgress:ob-1']],
+    ['pausar de novo um problema em andamento', { type: 'pauseProblem', problemId: 'p-2' }, ['inProgress:p-2']],
+    ['pedir a próxima dica', { type: 'useHelp', problemId: 'p-2', help: 'dica-2' }, ['inProgress:p-2']],
+    ['pedir uma dica já vista', { type: 'useHelp', problemId: 'p-2', help: 'dica-1' }, []],
+    ['pedir dica sem pausar', { type: 'useHelp', problemId: 'ob-1', help: 'solucao' }, ['inProgress:ob-1']],
+    ['desfazer a pausa (a ajuda vista fica)', { type: 'undoPause', problemId: 'p-2', pausedAt: at }, ['inProgress:p-2']],
+    ['desfazer uma pausa que não existe mais', { type: 'undoPause', problemId: 'p-2', pausedAt: '2026-10-01T00:00:00.000Z' }, []],
   ]
 
   it.each(cases)('%s', (_name, action, expected) => {
@@ -390,7 +415,8 @@ describe('cada ação muda exatamente os itens esperados', () => {
       'setStatus', 'setNotes', 'setResult', 'setCompared', 'focusModule', 'scheduleReview', 'cancelReview', 'answerReview', 'revealSolution',
       'loadDemoReviews', 'setModuleOrigin', 'addModule', 'removeModule', 'addItem', 'removeItem', 'revertStatus', 'revertReview',
       'setUnavailable', 'postpone', 'cancelPostpone', 'declareSkills', 'setSkillFlag', 'setModuleWatched', 'setKeepUnPractice',
-      'completeOnboarding', 'addProblem', 'removeProblem', 'recordAttempt', 'removeAttempt', 'reset',
+      'completeOnboarding', 'addProblem', 'removeProblem', 'recordAttempt', 'removeAttempt', 'amendAttempt', 'pauseProblem', 'useHelp',
+      'undoPause', 'reset',
     ]
     expect(all.filter((type) => !done[type])).toEqual([])
   })
@@ -510,7 +536,7 @@ describe('gravação: versões junto com o estado, numa gravação só', () => {
       const device = saved(storage, DEVICE_STORAGE_KEY).id
       expect(isDeviceId(device)).toBe(true)
       expect(Object.keys(stored.sync.items)).toEqual(atlasStateToItems(used).map((i) => `${i.kind}:${i.id}`))
-      for (const v of Object.values(stored.sync.items)) expect(v).toMatchObject({ rev: 1, device, base: null, schema: 1 })
+      for (const [key, v] of Object.entries(stored.sync.items)) expect(v).toMatchObject({ rev: 1, device, base: null, schema: ITEM_SCHEMA[key.split(':')[0] as keyof typeof ITEM_SCHEMA] })
     })
 
     it('cada ação grava o estado e a versão dos itens que mexeu, numa gravação só', async () => {

@@ -2,7 +2,7 @@ import { useMemo } from 'react'
 import { skillsByItem } from '../curriculum/activities'
 import { knowledgeFrom, skillStatus, type ChallengeEvidence, type KnowledgeState, type SkillStatus } from '../curriculum/knowledge'
 import { materialsBySkill, type SkillMaterials } from '../curriculum/materials'
-import { problemLabel } from '../curriculum/olympic'
+import { legacyChallengeResult, problemLabel } from '../curriculum/olympic'
 import { buildRoadmap, type Roadmap } from '../curriculum/roadmap'
 import { AREAS, SKILLS } from '../curriculum/skills'
 import type { Skill } from '../curriculum/types'
@@ -33,6 +33,7 @@ export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge' 
   const materials = materialsBySkill(SKILLS, catalog.itemsByModule)
   const knowledge = knowledgeFrom(state.knowledge)
   // tentativas de desafios viram evidência das habilidades que o problema treina
+  // (pausar não é tentativa: o andamento não entra aqui)
   const olympic = olympicOf(state)
   const problemById = new Map(olympic.problems.map((p) => [p.id, p]))
   const challenges = new Map<string, ChallengeEvidence[]>()
@@ -40,7 +41,7 @@ export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge' 
     const problem = problemById.get(attempt.problemId)
     if (!problem) continue
     for (const id of problem.skills) {
-      challenges.set(id, [...(challenges.get(id) ?? []), { problemId: problem.id, at: attempt.at, result: attempt.result, label: problemLabel(problem) }])
+      challenges.set(id, [...(challenges.get(id) ?? []), { problemId: problem.id, at: attempt.at, result: legacyChallengeResult(attempt), label: problemLabel(problem) }])
     }
   }
   const status = new Map(

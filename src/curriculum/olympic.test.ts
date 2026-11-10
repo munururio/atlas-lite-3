@@ -4,7 +4,28 @@ import { buildCatalog } from '../state/catalog'
 import { olympicOf } from '../state/olympic'
 import { buildSkillsView } from '../state/skills'
 import { initialState, reducer, type Action, type AtlasState } from '../state/store'
-import { challengeGap, challengesFor, nextChallenge, parseOlympicBank, problemLabel, validateProblem, validateProblemV2, type OlympicProblem, type OlympicProblemV2 } from './olympic'
+import {
+  ATTEMPT_LABEL,
+  ATTEMPT_OPTIONS,
+  attemptLabel,
+  attemptMeaning,
+  challengeGap,
+  challengesFor,
+  legacyChallengeResult,
+  nextChallenge,
+  nextHelp,
+  helpSteps,
+  parseOlympicBank,
+  problemLabel,
+  validateAttempt,
+  validateInProgress,
+  validateProblem,
+  validateProblemV2,
+  type Attempt,
+  type AttemptResult,
+  type OlympicProblem,
+  type OlympicProblemV2,
+} from './olympic'
 import { SKILLS } from './skills'
 
 const known = new Set(SKILLS.map((s) => s.id))
@@ -451,5 +472,223 @@ describe('tentativas viram domínio demonstrado', () => {
     })
     expect(view.problems.filter((p) => p.origin === 'pessoal').map((p) => p.id)).toEqual(['ok'])
     expect(view.attempts.map((a) => a.id)).toEqual(['1'])
+  })
+})
+
+describe('novo registro da tentativa (PR-P1, plano D2 e D9)', () => {
+  const at = (day: number, hour = 10) => `2026-10-${day}T${String(hour).padStart(2, '0')}:00:00.000Z`
+  const withProblem = () => run(initialState, { type: 'addProblem', problem: problem('p', { solutionUrl: 'https://example.org/p-sol.pdf' }) })
+  const record = (id: string, result: AttemptResult, day = 22): Action => ({ type: 'recordAttempt', attempt: { id, problemId: 'p', at: at(day), result } })
+  const saved = (state: AtlasState, id: string) => state.olympic!.attempts.find((a) => a.id === id)!
+
+  it('as cinco opções de D2, na ordem da tela; o "não resolvi" antigo não é mais opção', () => {
+    expect(ATTEMPT_OPTIONS).toEqual(['sozinho', 'caminho', 'ideia', 'com-dica', 'nao-comecei'])
+    expect(ATTEMPT_OPTIONS.map((r) => ATTEMPT_LABEL[r])).toEqual([
+      'Resolvi sozinho',
+      'Achei o caminho, mas não concluí',
+      'Tive uma ideia, mas não fechou',
+      'Resolvi com dica',
+      'Não soube começar',
+    ])
+    expect(ATTEMPT_OPTIONS).not.toContain('nao-resolvi')
+  })
+
+  it('cada opção grava o certo em 1 toque, sem nenhuma pergunta respondida', () => {
+    const meanings: Record<string, string> = { sozinho: 'independente', caminho: 'estrategia', ideia: 'apoio', 'com-dica': 'apoio', 'nao-comecei': 'sem-evidencia' }
+    for (const result of ATTEMPT_OPTIONS) {
+      const state = run(withProblem(), record('t', result))
+      // só o 1º toque: a tentativa está completa e válida, sem "o que faltou" nem técnicas
+      expect(saved(state, 't')).toEqual({ id: 't', problemId: 'p', at: at(22), result })
+      expect(validateAttempt(saved(state, 't'))).toEqual(saved(state, 't'))
+      expect(attemptMeaning(saved(state, 't'))).toBe(meanings[result])
+      expect(olympicOf(state).attempts).toEqual([saved(state, 't')])
+    }
+  })
+
+  it('tentativas antigas são lidas com o novo sentido, sem regravar nada', () => {
+    const old = [
+      { id: '1', problemId: 'p', at: at(20), result: 'sozinho' as const },
+      { id: '2', problemId: 'p', at: at(21), result: 'com-dica' as const, minutes: 30 },
+      { id: '3', problemId: 'p', at: at(22), result: 'nao-resolvi' as const },
+    ]
+    const state: AtlasState = { ...initialState, olympic: { problems: [problem('p')], attempts: old } }
+    const frozen = JSON.stringify(state)
+    const view = olympicOf(state)
+    expect(view.attempts).toEqual(old)
+    expect(view.attempts.map(attemptMeaning)).toEqual(['independente', 'apoio', 'sem-evidencia'])
+    expect(view.attempts.map(attemptLabel)).toEqual(['Resolvi sozinho', 'Resolvi com dica', 'Não resolvi (registro antigo)'])
+    expect(old.map((a) => validateAttempt(a))).toEqual(old)
+    expect(JSON.stringify(state)).toBe(frozen)
+    // e uma ação qualquer não mexe nas tentativas antigas
+    expect(run(state, record('4', 'caminho', 23)).olympic!.attempts.slice(0, 3)).toEqual(old)
+  })
+
+  it('"Pedir dica": dica 1, dica 2 e depois a solução; sem dica confiável, direto à solução', () => {
+    const noHints = problem('a', { solutionUrl: 'https://example.org/a.pdf' })
+    const twoHints = { ...noHints, hints: ['Use uma técnica.', 'Observe algo.'] }
+    expect(helpSteps(noHints)).toEqual(['solucao'])
+    expect(helpSteps(twoHints)).toEqual(['dica-1', 'dica-2', 'solucao'])
+    expect(helpSteps({ ...twoHints, hints: ['Só uma.'] })).toEqual(['dica-1', 'solucao'])
+    expect(helpSteps(problem('b'))).toEqual([])
+    expect([undefined, 'dica-1', 'dica-2', 'solucao'].map((seen) => nextHelp(twoHints, seen as never))).toEqual(['dica-1', 'dica-2', 'solucao', undefined])
+    expect(nextHelp(noHints, undefined)).toBe('solucao')
+  })
+
+  it('a ajuda pedida é registrada na tentativa, a maior delas, e encerra o andamento', () => {
+    const state = run(
+      withProblem(),
+      { type: 'useHelp', problemId: 'p', help: 'dica-2' },
+      { type: 'useHelp', problemId: 'p', help: 'dica-1' },
+      record('t', 'com-dica'),
+    )
+    expect(saved(state, 't')).toMatchObject({ result: 'com-dica', help: 'dica-2' })
+    expect(attemptLabel(saved(state, 't'))).toBe('Resolvi com dica (dica 2)')
+    expect(state.olympic).not.toHaveProperty('inProgress')
+  })
+
+  it('depois de qualquer ajuda, "sozinho" vira "com dica" e "achei o caminho" conta como apoio', () => {
+    const sozinho = run(withProblem(), { type: 'useHelp', problemId: 'p', help: 'dica-1' }, record('t', 'sozinho'))
+    expect(saved(sozinho, 't')).toMatchObject({ result: 'com-dica', help: 'dica-1' })
+    expect(attemptMeaning(saved(sozinho, 't'))).toBe('apoio')
+    const caminho = run(withProblem(), { type: 'useHelp', problemId: 'p', help: 'solucao' }, record('t', 'caminho'))
+    expect(saved(caminho, 't')).toMatchObject({ result: 'caminho', help: 'solucao' })
+    expect(attemptMeaning(saved(caminho, 't'))).toBe('apoio')
+    // a leitura protege também contra dado gravado fora das regras
+    const raw = { ...initialState, olympic: { problems: [problem('p')], attempts: [{ id: 'x', problemId: 'p', at: at(22), result: 'sozinho', help: 'dica-1' } as Attempt] } }
+    expect(olympicOf(raw).attempts[0]).toMatchObject({ result: 'com-dica', help: 'dica-1' })
+  })
+
+  it('"Pausar" não é tentativa: o problema fica em andamento, com as pausas, até o resultado final', () => {
+    let state = run(withProblem(), { type: 'pauseProblem', problemId: 'p' })
+    expect(state.olympic!.attempts).toEqual([])
+    expect(state.olympic!.inProgress).toEqual({ p: { pauses: ['2026-10-21T10:00:00.000Z'] } })
+    vi.setSystemTime(new Date('2026-10-23T10:00:00Z'))
+    state = run(state, { type: 'useHelp', problemId: 'p', help: 'dica-1' }, { type: 'pauseProblem', problemId: 'p' })
+    expect(olympicOf(state).inProgress.p).toEqual({ pauses: ['2026-10-21T10:00:00.000Z', '2026-10-23T10:00:00.000Z'], help: 'dica-1' })
+    // pausar não muda nada na habilidade (nenhuma evidência)
+    expect(buildSkillsView(state, catalog).status.get('cnt.pfc')).toEqual(buildSkillsView(withProblem(), catalog).status.get('cnt.pfc'))
+    const done = run(state, record('t', 'ideia', 24))
+    expect(saved(done, 't')).toMatchObject({ result: 'ideia', help: 'dica-1' })
+    expect(done.olympic).not.toHaveProperty('inProgress')
+  })
+
+  it('desfazer: tira só a pausa desfeita; o registro volta e devolve o andamento', () => {
+    const paused = run(withProblem(), { type: 'pauseProblem', problemId: 'p' })
+    const first = paused.olympic!.inProgress!.p.pauses[0]
+    vi.setSystemTime(new Date('2026-10-22T10:00:00Z'))
+    const twice = run(paused, { type: 'pauseProblem', problemId: 'p' })
+    expect(run(twice, { type: 'undoPause', problemId: 'p', pausedAt: '2026-10-22T10:00:00.000Z' })).toEqual(paused)
+    expect(run(paused, { type: 'undoPause', problemId: 'p', pausedAt: first })).toEqual(withProblem())
+    // pausa já desfeita, ou andamento encerrado por um resultado final: nada a desfazer
+    expect(run(paused, { type: 'undoPause', problemId: 'p', pausedAt: 'outra' })).toBe(paused)
+    const closed = run(paused, record('f', 'ideia'))
+    expect(run(closed, { type: 'undoPause', problemId: 'p', pausedAt: first })).toBe(closed)
+    const recorded = run(paused, record('t', 'caminho'))
+    expect(run(recorded, { type: 'removeAttempt', attemptId: 't', inProgress: paused.olympic!.inProgress!.p })).toEqual(paused)
+    // um andamento novo (outro toque depois do registro) não é sobrescrito
+    const again = run(recorded, { type: 'useHelp', problemId: 'p', help: 'dica-1' })
+    expect(run(again, { type: 'removeAttempt', attemptId: 't', inProgress: paused.olympic!.inProgress!.p }).olympic!.inProgress).toEqual({ p: { pauses: [], help: 'dica-1' } })
+  })
+
+  it('revisão do PR #23: desfazer a pausa não apaga a ajuda vista depois dela', () => {
+    const paused = run(withProblem(), { type: 'pauseProblem', problemId: 'p' })
+    const pausedAt = paused.olympic!.inProgress!.p.pauses[0]
+    const sawSolution = run(paused, { type: 'useHelp', problemId: 'p', help: 'solucao' })
+    const undone = run(sawSolution, { type: 'undoPause', problemId: 'p', pausedAt })
+    expect(undone.olympic!.inProgress).toEqual({ p: { pauses: [], help: 'solucao' } })
+    expect(olympicOf(undone).inProgress.p).toEqual({ pauses: [], help: 'solucao' })
+    // e "sozinho" depois disso continua sendo "com dica": não vira evidência independente
+    const solo = run(undone, record('t', 'sozinho'))
+    expect(saved(solo, 't')).toMatchObject({ result: 'com-dica', help: 'solucao' })
+    expect(attemptMeaning(saved(solo, 't'))).toBe('apoio')
+  })
+
+  it('o 2º toque é opcional: "o que faltou?" só quando não foi "sozinho"; "técnicas que usei" só depois de "sozinho"', () => {
+    const missed = run(withProblem(), record('t', 'ideia'), { type: 'amendAttempt', attemptId: 't', missing: 'ideia' })
+    expect(saved(missed, 't')).toEqual({ id: 't', problemId: 'p', at: at(22), result: 'ideia', missing: 'ideia' })
+    expect(saved(run(missed, { type: 'amendAttempt', attemptId: 't', missing: null }), 't')).not.toHaveProperty('missing')
+    expect(run(missed, { type: 'amendAttempt', attemptId: 't', techniques: ['casos'] })).toBe(missed)
+
+    const solved = run(withProblem(), record('t', 'sozinho'))
+    expect(run(solved, { type: 'amendAttempt', attemptId: 't', missing: 'conta' })).toBe(solved)
+    const tech = run(solved, { type: 'amendAttempt', attemptId: 't', techniques: [' casos ', 'Casos', 'simetria', ''] })
+    expect(saved(tech, 't').techniques).toEqual(['casos', 'simetria'])
+    expect(saved(run(tech, { type: 'amendAttempt', attemptId: 't', techniques: null }), 't')).not.toHaveProperty('techniques')
+
+    // "com dica" sem "Pedir dica" no app: dizer qual ajuda é opcional, e pode ser corrigido
+    const helped = run(withProblem(), record('t', 'com-dica'))
+    expect(saved(helped, 't')).not.toHaveProperty('help')
+    const told = run(helped, { type: 'amendAttempt', attemptId: 't', help: 'solucao' })
+    expect(saved(told, 't').help).toBe('solucao')
+    expect(saved(run(told, { type: 'amendAttempt', attemptId: 't', help: 'dica-1' }), 't').help).toBe('dica-1')
+    expect(run(solved, { type: 'amendAttempt', attemptId: 't', help: 'dica-1' })).toBe(solved)
+  })
+
+  it('até a evidência por faixa (PR-P2), o estágio usa o sentido novo nas regras antigas', () => {
+    expect((['sozinho', 'caminho', 'ideia', 'com-dica', 'nao-comecei', 'nao-resolvi'] as const).map((result) => legacyChallengeResult({ result }))).toEqual([
+      'sozinho', 'com-dica', 'com-dica', 'com-dica', 'nao-resolvi', 'nao-resolvi',
+    ])
+    expect(legacyChallengeResult({ result: 'sozinho', help: 'dica-1' })).toBe('com-dica')
+    const stage = (state: AtlasState) => buildSkillsView(state, catalog).status.get('cnt.pfc')!.stage
+    const base = run(
+      initialState,
+      { type: 'declareSkills', skillIds: ['cnt.pfc'], level: 'uso' },
+      { type: 'addProblem', problem: problem('a') },
+      { type: 'addProblem', problem: problem('b') },
+    )
+    const go = (id: string, problemId: string, result: AttemptResult, day: number): Action => ({ type: 'recordAttempt', attempt: { id, problemId, result, at: at(day) } })
+    // achar o caminho, ou ter uma ideia, não é resolver sozinho nem falhar
+    expect(stage(run(base, go('1', 'a', 'caminho', 22), go('2', 'b', 'caminho', 23)))).toBe(stage(base))
+    const inChallenges = run(base, go('1', 'a', 'sozinho', 22))
+    expect(stage(run(inChallenges, go('2', 'b', 'ideia', 23), go('3', 'b', 'ideia', 24)))).toBe('desafiar')
+    // "não soube começar" continua pesando como o "não resolvi" de antes (a regra muda no PR-P2)
+    expect(stage(run(inChallenges, go('2', 'b', 'nao-comecei', 23), go('3', 'b', 'nao-comecei', 24)))).toBe('consolidar')
+  })
+
+  it('só a resolução independente tira o desafio da frente', () => {
+    const problems = [problem('p')]
+    const ready = () => 'desafiar' as const
+    const attempts = (result: AttemptResult, help?: 'dica-1') => [{ id: 'x', problemId: 'p', at: at(22), result, ...(help && { help }) }]
+    for (const result of ['caminho', 'ideia', 'com-dica', 'nao-comecei'] as const) {
+      expect(nextChallenge(challengesFor('cnt.pfc', problems, attempts(result), ready))?.problem.id).toBe('p')
+    }
+    expect(nextChallenge(challengesFor('cnt.pfc', problems, attempts('sozinho'), ready))).toBeUndefined()
+  })
+
+  it('a validação recusa com o motivo o que o registro não grava', () => {
+    const ok = { id: 't', problemId: 'p', at: at(22), result: 'caminho' }
+    expect(validateAttempt({ ...ok, result: 'talvez' })).toBe('resultado desconhecido')
+    expect(validateAttempt({ ...ok, help: 'dica-3' })).toBe('ajuda desconhecida')
+    expect(validateAttempt({ ...ok, result: 'sozinho', help: 'dica-1' })).toMatch(/sozinho/)
+    expect(validateAttempt({ ...ok, result: 'sozinho', missing: 'conta' })).toMatch(/faltou/)
+    expect(validateAttempt({ ...ok, missing: 'sorte' })).toMatch(/faltou/)
+    expect(validateAttempt({ ...ok, techniques: ['casos'] })).toMatch(/técnicas/)
+    expect(validateAttempt({ ...ok, result: 'sozinho', techniques: ['casos', 'casos'] })).toMatch(/técnicas/)
+    expect(validateAttempt({ ...ok, result: 'sozinho', techniques: [] })).toMatch(/técnicas/)
+    expect(validateAttempt({ ...ok, outro: 1 })).toMatch(/campo desconhecido/)
+    expect(validateInProgress({ pauses: [] })).toBe('andamento vazio')
+    expect(validateInProgress({ pauses: ['ontem'] })).toBe('pausas inválidas')
+    expect(validateInProgress({ pauses: [], help: 'dica-1' })).toEqual({ pauses: [], help: 'dica-1' })
+  })
+
+  it('dado salvo estragado: o campo opcional ruim fica de fora, a tentativa não; andamento de problema desconhecido fica escondido', () => {
+    const state = {
+      olympic: {
+        problems: [problem('p')],
+        attempts: [{ id: 't', problemId: 'p', at: at(22), result: 'ideia', help: 'muita', missing: 'teoria' } as never],
+        inProgress: { p: { pauses: [at(22)] }, sumiu: { pauses: [at(22)] }, ruim: { pauses: 'x' } } as never,
+      },
+    }
+    const view = olympicOf(state)
+    expect(view.attempts).toEqual([{ id: 't', problemId: 'p', at: at(22), result: 'ideia', missing: 'teoria' }])
+    expect(view.inProgress).toEqual({ p: { pauses: [at(22)] } })
+  })
+
+  it('remover um problema leva o andamento junto; desfazer devolve', () => {
+    const paused = run(withProblem(), { type: 'pauseProblem', problemId: 'p' })
+    const removed = run(paused, { type: 'removeProblem', problemId: 'p' })
+    expect(removed.olympic).toEqual({ problems: [], attempts: [] })
+    const back = run(removed, { type: 'addProblem', problem: paused.olympic!.problems[0], inProgress: paused.olympic!.inProgress!.p })
+    expect(back).toEqual(paused)
   })
 })

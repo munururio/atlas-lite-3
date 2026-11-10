@@ -227,6 +227,34 @@ describe('revisão do PR #19: nada é aceito pela metade', () => {
     expect(reasonOf(state((s) => (s.olympic.attempts[0].notes = 7)))).toMatch(/progresso.*tentativa 1/)
   })
 
+  it('novo registro da tentativa (PR-P1): resultados, ajuda, o que faltou, técnicas e andamento vão e voltam', () => {
+    const text = state((s) => {
+      s.olympic.attempts.push(
+        { id: 'a-2', problemId: 'p-1', at, result: 'caminho', missing: 'conta' },
+        { id: 'a-3', problemId: 'p-1', at, result: 'com-dica', help: 'dica-2', missing: 'ideia' },
+        { id: 'a-4', problemId: 'p-1', at, result: 'sozinho', techniques: ['casos', 'simetria'] },
+        { id: 'a-5', problemId: 'p-1', at, result: 'nao-comecei', missing: 'teoria' },
+        { id: 'a-6', problemId: 'p-1', at, result: 'nao-resolvi' },
+      )
+      s.olympic.inProgress = { 'p-2': { pauses: [at], help: 'dica-1' } }
+    })
+    const read = readBackup(text, calendar)
+    if (!read.ok) throw new Error(read.reason)
+    expect(read.data.state.olympic).toEqual(JSON.parse(text).data['atlas.state.v1'].olympic)
+  })
+
+  it('tentativa ou andamento fora do novo registro são recusados, com o motivo', () => {
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].help = 'dica-3')))).toMatch(/tentativa 1.*ajuda desconhecida/)
+    expect(reasonOf(state((s) => Object.assign(s.olympic.attempts[0], { result: 'sozinho', help: 'dica-1' })))).toMatch(/tentativa 1.*sozinho/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].missing = 'sorte')))).toMatch(/tentativa 1.*faltou/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].techniques = ['casos'])))).toMatch(/tentativa 1.*técnicas/)
+    expect(reasonOf(state((s) => (s.olympic.attempts[0].extra = 1)))).toMatch(/tentativa 1.*campo desconhecido/)
+    expect(reasonOf(state((s) => (s.olympic.inProgress = [])))).toMatch(/andamento/)
+    expect(reasonOf(state((s) => (s.olympic.inProgress = { x: { pauses: ['ontem'] } })))).toMatch(/andamento do problema "x".*pausas/)
+    expect(reasonOf(state((s) => (s.olympic.inProgress = { x: { pauses: [] } })))).toMatch(/andamento do problema "x".*vazio/)
+    expect(reasonOf(state((s) => (s.olympic.outro = {})))).toMatch(/desafios têm campo desconhecido: outro/)
+  })
+
   it('desafios válidos passam inteiros, inclusive os que o catálogo atual não conhece mais', () => {
     const text = state((s) => {
       s.olympic.problems = [personal, { ...personal, id: 'meu-2', skills: ['habilidade.que.saiu'] }]
