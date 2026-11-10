@@ -1,4 +1,5 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadBank } from '../state/bank'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import bankFile from '../data/olympicBank.json'
 import { buildCatalog } from '../state/catalog'
 import { olympicOf } from '../state/olympic'
@@ -27,6 +28,8 @@ import {
   type OlympicProblemV2,
 } from './olympic'
 import { SKILLS } from './skills'
+
+beforeAll(() => loadBank())
 
 const known = new Set(SKILLS.map((s) => s.id))
 const catalog = buildCatalog(initialState)

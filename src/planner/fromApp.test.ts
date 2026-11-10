@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadBank } from '../state/bank'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
 import { initialState, type AtlasState } from '../state/store'
 import { challengeActivityId } from './compose'
 import { plannerInputFrom } from './fromApp'
 import { generateWeeklyPlan } from './plan'
+
+beforeAll(() => loadBank())
 
 const catalog = buildCatalog(initialState)
 const MON = '2026-10-19'

@@ -1,3 +1,5 @@
+import { BankStatus } from '../components/BankStatus'
+import { useBank } from '../state/bank'
 import { ArrowRight, ChevronRight } from 'lucide-react'
 import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
@@ -425,6 +427,7 @@ function greetingSeed(today: string): number {
 }
 
 export default function TodayPage() {
+  const bank = useBank()
   const plans = usePlans()
   const [seed] = useState(() => greetingSeed(plans.today))
   const greeting = greetingFor(situationFrom(plans), seed)
@@ -458,16 +461,16 @@ export default function TodayPage() {
               {plans.current.blockedDays.some((d) => d.date === plans.today) ? (
                 <>
                   <SchoolToday plans={plans} />
-                  <PlanCard plans={plans} />
+                  {bank.status === 'ready' ? <PlanCard plans={plans} /> : <BankStatus />}
                 </>
               ) : (
                 <>
-                  <PlanCard plans={plans} />
+                  {bank.status === 'ready' ? <PlanCard plans={plans} /> : <BankStatus />}
                   <SchoolToday plans={plans} />
                 </>
               )}
             </div>
-            <PlanNotices plans={plans} />
+            {bank.status === 'ready' && <PlanNotices plans={plans} />}
           </div>
 
           <aside className="mt-8 space-y-7 lg:mt-[92px]">

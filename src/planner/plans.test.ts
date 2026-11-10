@@ -1,10 +1,13 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { loadBank } from '../state/bank'
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
 import { SKILLS } from '../curriculum/skills'
 import { buildSkillsView } from '../state/skills'
 import { initialState, reducer, type Action, type AtlasState } from '../state/store'
 import { buildPlans } from './plans'
+
+beforeAll(() => loadBank())
 
 const catalog = buildCatalog(initialState)
 const WED = '2026-10-21'
@@ -249,8 +252,8 @@ describe('o plano segue o que você sabe (cenários)', () => {
     const state = doneBefore(ready, lists, 'bem')
     const challenges = tasksOf(state).filter((t) => t.kind === 'desafio' && t.skillId === 'cnt.pfc')
     expect(challenges.length).toBeGreaterThan(0)
-    // só os que pedem nada além de PFC (os outros esperam as habilidades que exigem)
-    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-1', practiceLevel: 3 })
+    // A classificação v2 torna a questão de 2022 a mais acessível para PFC.
+    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-2', practiceLevel: 3 })
     expect(challenges[0].url).toMatch(/^https:\/\/example\.org\/file\/d\//)
     expect(plans(state).current.limitations.map((l) => l.code)).not.toContain('no-challenges')
   })

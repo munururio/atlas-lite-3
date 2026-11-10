@@ -1,3 +1,5 @@
+import { BankStatus } from '../components/BankStatus'
+import { useBank } from '../state/bank'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
@@ -47,6 +49,7 @@ export default function SkillPage() {
   const state = useAtlasState()
   const view = useSkills()
   const olympicView = useOlympic()
+  const bank = useBank()
   const skill = skillById.get(skillId)
   if (!skill) return <NotFoundPage />
 
@@ -186,7 +189,7 @@ export default function SkillPage() {
             <ChevronRight size={15} aria-hidden />
           </Link>
         </div>
-        {next ? (
+        {bank.status !== 'ready' ? <BankStatus /> : next ? (
           <Card className="mt-3 p-4">
             <p className="text-[15px] font-medium text-ink">{problemLabel(next.problem)}</p>
             <div className="mt-1.5">

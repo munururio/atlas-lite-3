@@ -1,4 +1,5 @@
 import { useMemo } from 'react'
+import { useBank } from '../state/bank'
 import type { ExamView } from '../data/exams'
 import { addDaysToKey, dateFromKey, toDateKey } from '../lib/dateKey'
 import { useCatalog, type Catalog } from '../state/catalog'
@@ -74,6 +75,7 @@ export function buildPlans(args: {
 
 /** Planos recalculados a cada mudança de progresso, provas ou ajustes. */
 export function usePlans(): Plans {
+  const bank = useBank()
   const state = useAtlasState()
   const catalog = useCatalog()
   const exams = useExams()
@@ -82,6 +84,6 @@ export function usePlans(): Plans {
   const today = toDateKey()
   return useMemo(
     () => buildPlans({ today, catalog, state, exams, schoolDone, preferences }),
-    [today, catalog, state, exams, schoolDone, preferences],
+    [today, catalog, state, exams, schoolDone, preferences, bank],
   )
 }
