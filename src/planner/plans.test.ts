@@ -226,22 +226,23 @@ describe('o plano segue o que você sabe (cenários)', () => {
   })
 
   it('Cenário F: pronta para desafios e nenhum cadastrado → limitação; sem aulas no lugar', () => {
-    // Ângulos e paralelas: nenhum problema do banco treina essa habilidade
+    // Frações e operações: nenhum problema do banco treina essa habilidade (nem como auxiliar).
+    // Até o lote B4a era Ângulos e paralelas, que agora tem problemas no banco.
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
-    const ready = run(initialState, declare('uso', 'geo.angulos'))
+    const ready = run(initialState, declare('uso', 'fun.fracoes'))
     vi.setSystemTime(new Date(`${WED}T10:00:00`))
-    const lists = buildSkillsView(ready, catalog).materials.get('geo.angulos')!.embasamento.map((i) => i.id)
+    const lists = buildSkillsView(ready, catalog).materials.get('fun.fracoes')!.embasamento.map((i) => i.id)
     expect(lists.length).toBeGreaterThan(0)
     const state = doneBefore(ready, lists, 'bem')
     const p = plans(state)
-    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toMatch(/Ângulos e paralelas/)
-    const angulos = tasksOf(state).filter((t) => t.skillId === 'geo.angulos')
+    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toMatch(/Frações e operações/)
+    const fracoes = tasksOf(state).filter((t) => t.skillId === 'fun.fracoes')
     // você pediu para continuar com o curso (padrão): só prática do curso, marcada — nunca aulas
-    expect(angulos.length).toBeGreaterThan(0)
-    expect(angulos.every((t) => t.substitute && (t.kind === 'fixacao' || t.kind === 'embasamento'))).toBe(true)
+    expect(fracoes.length).toBeGreaterThan(0)
+    expect(fracoes.every((t) => t.substitute && (t.kind === 'fixacao' || t.kind === 'embasamento'))).toBe(true)
     // sem essa preferência: nada no lugar
     const off = run(state, { type: 'setKeepUnPractice', value: false })
-    expect(tasksOf(off).some((t) => t.skillId === 'geo.angulos')).toBe(false)
+    expect(tasksOf(off).some((t) => t.skillId === 'fun.fracoes')).toBe(false)
   })
 
   it('com o banco da Olimpíada Exemplo: PFC pronta para desafios recebe o desafio acessível mais fácil, com link oficial', () => {
@@ -252,8 +253,9 @@ describe('o plano segue o que você sabe (cenários)', () => {
     const state = doneBefore(ready, lists, 'bem')
     const challenges = tasksOf(state).filter((t) => t.kind === 'desafio' && t.skillId === 'cnt.pfc')
     expect(challenges.length).toBeGreaterThan(0)
-    // A classificação v2 torna a questão de 2022 a mais acessível para PFC.
-    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-2', practiceLevel: 3 })
+    // Entre os de PFC em Sólido sem pré-requisito pendente, o motor atual desempata pelo id:
+    // com o lote B4a, o primeiro é a questão 2 da 2ª fase de 2021 (antes era p-2).
+    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-3', practiceLevel: 3 })
     expect(challenges[0].url).toMatch(/^https:\/\/example\.org\/file\/d\//)
     expect(plans(state).current.limitations.map((l) => l.code)).not.toContain('no-challenges')
   })
