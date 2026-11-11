@@ -8,6 +8,7 @@ import { AREAS, SKILLS } from '../curriculum/skills'
 import type { Skill } from '../curriculum/types'
 import { DEFAULT_PREFERENCES } from '../planner/types'
 import { useCatalog, type Catalog } from './catalog'
+import { useBank } from './bank'
 import { olympicOf } from './olympic'
 import { useAtlasState, type AtlasState } from './store'
 
@@ -58,7 +59,8 @@ export function buildSkillsView(state: Pick<AtlasState, 'records' | 'knowledge' 
 export function useSkills(): SkillsView {
   const { records, knowledge, olympic } = useAtlasState()
   const catalog = useCatalog()
-  return useMemo(() => buildSkillsView({ records, knowledge, olympic }, catalog), [records, knowledge, olympic, catalog])
+  const bank = useBank()
+  return useMemo(() => buildSkillsView({ records, knowledge, olympic }, catalog), [records, knowledge, olympic, catalog, bank])
 }
 
 /** Caminho de habilidades proposto pelo Atlas (ver curriculum/roadmap.ts). */

@@ -1,3 +1,4 @@
+import { BankBoundary } from '../components/BankBoundary'
 import { CircleAlert, GraduationCap } from 'lucide-react'
 import { useState } from 'react'
 import { Brand } from '../components/Brand'
@@ -154,6 +155,10 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
 }
 
 export default function WeekPage() {
+  return <BankBoundary fullPage><WeekPageContent /></BankBoundary>
+}
+
+function WeekPageContent() {
   const plans = usePlans()
   const [which, setWhich] = useState<'current' | 'next'>('current')
   const plan = plans[which]

@@ -4,7 +4,6 @@ import {
   finalizeAttempt,
   isHelpLevel,
   isMissingPiece,
-  parseOlympicBank,
   validateAttempt,
   validateInProgress,
   validateProblem,
@@ -13,13 +12,10 @@ import {
   type OlympicProblem,
 } from '../curriculum/olympic'
 import { SKILLS } from '../curriculum/skills'
-import bankFile from '../data/olympicBank.json'
+import { getBankSnapshot, useBank } from './bank'
 import { useAtlasState, type AtlasState } from './store'
 
 const KNOWN_SKILLS = new Set(SKILLS.map((s) => s.id))
-
-/** Seleção do Atlas, lida de src/data/olympicBank.json (só entra o que passa na validação). */
-export const olympicBank = parseOlympicBank(bankFile, KNOWN_SKILLS)
 
 export interface OlympicView {
   /** seleção do Atlas + os seus */
@@ -39,6 +35,7 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
  * estão, e o novo sentido vem de `attemptMeaning` (plano D2).
  */
 export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
+  const olympicBank = getBankSnapshot()
   const saved: Record<string, unknown> = isRecord(state.olympic) ? state.olympic : {}
   const personal: OlympicProblem[] = []
   const ids = new Set(olympicBank.problems.map((p) => p.id))
@@ -78,5 +75,6 @@ export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
 
 export function useOlympic(): OlympicView {
   const { olympic } = useAtlasState()
-  return useMemo(() => olympicOf({ olympic }), [olympic])
+  const bank = useBank()
+  return useMemo(() => olympicOf({ olympic }), [olympic, bank])
 }

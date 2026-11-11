@@ -1,3 +1,7 @@
+import { matchesBankFilters, sourceKey } from '../state/bankFilters'
+import { BankStatus } from '../components/BankStatus'
+import { useBank } from '../state/bank'
+import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum/olympic'
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -8,7 +12,7 @@ import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } f
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
-import { olympicBank, useOlympic } from '../state/olympic'
+import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch } from '../state/store'
 
@@ -20,9 +24,10 @@ const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =
 
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
   const { attempts, inProgress } = useOlympic()
+  const bank = useBank()
   const { status } = useSkills()
   const mine = attempts.filter((a) => a.problemId === problem.id)
-  const missing = missingFor(problem, status)
+  const missing = bank.status === 'ready' ? missingFor(problem, status) : []
   return (
     <li>
       <Card className="p-4">
@@ -104,12 +109,26 @@ function SkillGroup({ skillId, problems, open }: { skillId: string; problems: Ol
 export default function BankPage() {
   const goBack = useGoBack('/trilha')
   const { problems } = useOlympic()
+  const bank = useBank()
+  const [source, setSource] = useState('')
+  const [band, setBand] = useState('')
+  const [technique, setTechnique] = useState('')
+  const [type, setType] = useState('')
+  const classifications = new Map(bank.classifications.map(p => [p.id, p]))
+  const filters = { source, band, technique, type }
+  const hasFilters = Object.values(filters).some(Boolean)
+  const filtered = problems.filter(p => matchesBankFilters(p, classifications.get(p.id), filters))
+  const sourceOptions = new Map<string, string>()
+  for (const p of problems) {
+    const key = sourceKey(p.source.competition)
+    if (!sourceOptions.has(key)) sourceOptions.set(key, p.source.competition.trim())
+  }
   const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(params.get('nova') === '1')
   const skillId = params.get('habilidade') ?? undefined
   const { status } = useSkills()
-  const atlas = problems.filter((p) => p.origin === 'atlas')
-  const personal = problems.filter((p) => p.origin === 'pessoal')
+  const atlas = filtered.filter((p) => p.origin === 'atlas')
+  const personal = filtered.filter((p) => p.origin === 'pessoal')
   // agrupado pela habilidade principal: a área prioritária (combinatória) primeiro, depois as outras na ordem
   // das áreas; dentro, do mais acessível ao mais difícil
   const areaOrder = [...AREAS].sort((a, b) => Number(!!b.priority) - Number(!!a.priority)).map((a) => a.id)
@@ -136,6 +155,22 @@ export default function BankPage() {
         Desafios de olimpíada (nível 3), independentes do curso. Cada um é uma referência à prova original: você resolve lá e registra como foi.
       </p>
 
+      <BankStatus />
+      <div className="mt-6 grid grid-cols-2 gap-3">
+        {[
+          { label: 'Fonte', value: source, set: setSource, options: [...sourceOptions].sort((a, b) => a[1].localeCompare(b[1])) },
+          { label: 'Faixa', value: band, set: setBand, options: OLYMPIC_BANDS.map(v => [v, ({ aquecimento: 'Aquecimento', solido: 'Sólido', forte: 'Forte', profundo: 'Profundo', extremo: 'Extremo' })[v]]) },
+          { label: 'Técnica', value: technique, set: setTechnique, options: Object.entries(SOLUTION_TECHNIQUES) },
+          { label: 'Tipo', value: type, set: setType, options: Object.entries(PROBLEM_TYPES) },
+        ].map(filter => <div key={filter.label} className="text-sm text-mute">
+          <label htmlFor={`bank-filter-${filter.label}`}>{filter.label}</label>
+          <select id={`bank-filter-${filter.label}`} className="mt-1 block w-full rounded-xl border border-line bg-surface p-2 text-ink" value={filter.value} onChange={e => filter.set(e.target.value)}>
+            <option value="">Todos</option>
+            {filter.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+          </select>
+        </div>)}
+      </div>
+      <p className="mt-2 text-[12px] text-faint">Faixa e tipo filtram apenas a seleção do Atlas. Os seus problemas continuam visíveis; fonte e técnica valem para todos.</p>
       <section className="mt-8" aria-labelledby="atlas-heading">
         <Eyebrow className="px-1">
           <span id="atlas-heading">Seleção do Atlas · {atlas.length}</span>
@@ -151,12 +186,12 @@ export default function BankPage() {
               />
             ))}
           </ul>
-        ) : (
+        ) : bank.status === 'ready' ? (
           <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
-            Ainda sem problemas verificados. O Atlas só inclui um problema com a fonte e o link da prova conferidos, e não inventa nenhum.
-            {olympicBank.issues.length > 0 && ` ${olympicBank.issues.length} itens do arquivo foram recusados.`}
+            {hasFilters ? 'Nenhum problema encontrado para os filtros selecionados.' : 'Ainda sem problemas verificados na seleção do Atlas.'}
+            {bank.issues.length > 0 && ` ${bank.issues.length} itens do arquivo foram recusados.`}
           </p>
-        )}
+        ) : null}
       </section>
 
       <section className="mt-8" aria-labelledby="mine-heading">
@@ -172,7 +207,7 @@ export default function BankPage() {
         ) : (
           <EmptyState
             icon={<Trophy size={22} />}
-            title="Nenhum desafio seu"
+            title={source || band || technique || type ? 'Nenhum desafio seu para estes filtros' : 'Nenhum desafio seu'}
             text="Encontrou um bom problema numa prova? Cadastre a fonte, o link e as habilidades que ele treina."
             action={
               <Button variant="secondary" onClick={() => setCreating(true)}>
