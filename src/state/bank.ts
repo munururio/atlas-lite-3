@@ -3,7 +3,7 @@ import { OLYMPIC_BANDS, validateProblemV2, type OlympicProblem, type OlympicProb
 import { SKILLS } from '../curriculum/skills'
 
 // Cada import dinâmico produz um chunk por fonte. Vocabulários não são fontes.
-const sources = { exemplo: () => import('../data/bank/exemplo.json') }
+export const sources = import.meta.glob<{ default: { problems: unknown[] } }>(['../data/bank/*.json', '!../data/bank/vocab.json'])
 const knownSkills = new Set(SKILLS.map(s => s.id))
 export interface BankSnapshot {
   status: 'idle' | 'loading' | 'ready' | 'error'
@@ -46,7 +46,8 @@ export function loadBank(): Promise<void> {
         else { ids.add(problem.id); classifications.push(problem) }
       }
       publish({ status: 'ready', classifications, problems: classifications.map(bankProblem), issues })
-    } catch {
+    } catch (error) {
+      console.error('Falha ao carregar o banco de problemas', error)
       pending = undefined
       publish({ ...snapshot, status: 'error' })
     }

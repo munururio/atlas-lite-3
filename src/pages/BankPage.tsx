@@ -1,3 +1,4 @@
+import { matchesBankFilters, sourceKey } from '../state/bankFilters'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum/olympic'
@@ -23,9 +24,10 @@ const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =
 
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
   const { attempts, inProgress } = useOlympic()
+  const bank = useBank()
   const { status } = useSkills()
   const mine = attempts.filter((a) => a.problemId === problem.id)
-  const missing = missingFor(problem, status)
+  const missing = bank.status === 'ready' ? missingFor(problem, status) : []
   return (
     <li>
       <Card className="p-4">
@@ -113,13 +115,14 @@ export default function BankPage() {
   const [technique, setTechnique] = useState('')
   const [type, setType] = useState('')
   const classifications = new Map(bank.classifications.map(p => [p.id, p]))
-  const filtered = problems.filter(p => {
-    const classification = classifications.get(p.id)
-    return (!source || p.source.competition === source)
-      && (!band || classification?.band === band)
-      && (!technique || (classification?.solutionTechniques ?? p.techniques ?? []).some(t => t === technique))
-      && (!type || classification?.type === type)
-  })
+  const filters = { source, band, technique, type }
+  const hasFilters = Object.values(filters).some(Boolean)
+  const filtered = problems.filter(p => matchesBankFilters(p, classifications.get(p.id), filters))
+  const sourceOptions = new Map<string, string>()
+  for (const p of problems) {
+    const key = sourceKey(p.source.competition)
+    if (!sourceOptions.has(key)) sourceOptions.set(key, p.source.competition.trim())
+  }
   const [params, setParams] = useSearchParams()
   const [creating, setCreating] = useState(params.get('nova') === '1')
   const skillId = params.get('habilidade') ?? undefined
@@ -155,7 +158,7 @@ export default function BankPage() {
       <BankStatus />
       <div className="mt-6 grid grid-cols-2 gap-3">
         {[
-          { label: 'Fonte', value: source, set: setSource, options: [...new Set(problems.map(p => p.source.competition))].sort().map(v => [v, v]) },
+          { label: 'Fonte', value: source, set: setSource, options: [...sourceOptions].sort((a, b) => a[1].localeCompare(b[1])) },
           { label: 'Faixa', value: band, set: setBand, options: OLYMPIC_BANDS.map(v => [v, ({ aquecimento: 'Aquecimento', solido: 'Sólido', forte: 'Forte', profundo: 'Profundo', extremo: 'Extremo' })[v]]) },
           { label: 'Técnica', value: technique, set: setTechnique, options: Object.entries(SOLUTION_TECHNIQUES) },
           { label: 'Tipo', value: type, set: setType, options: Object.entries(PROBLEM_TYPES) },
@@ -167,6 +170,7 @@ export default function BankPage() {
           </select>
         </div>)}
       </div>
+      <p className="mt-2 text-[12px] text-faint">Faixa e tipo filtram apenas a seleção do Atlas. Os seus problemas continuam visíveis; fonte e técnica valem para todos.</p>
       <section className="mt-8" aria-labelledby="atlas-heading">
         <Eyebrow className="px-1">
           <span id="atlas-heading">Seleção do Atlas · {atlas.length}</span>
@@ -182,12 +186,12 @@ export default function BankPage() {
               />
             ))}
           </ul>
-        ) : (
+        ) : bank.status === 'ready' ? (
           <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
-            Nenhum problema encontrado para os filtros selecionados.
+            {hasFilters ? 'Nenhum problema encontrado para os filtros selecionados.' : 'Ainda sem problemas verificados na seleção do Atlas.'}
             {bank.issues.length > 0 && ` ${bank.issues.length} itens do arquivo foram recusados.`}
           </p>
-        )}
+        ) : null}
       </section>
 
       <section className="mt-8" aria-labelledby="mine-heading">

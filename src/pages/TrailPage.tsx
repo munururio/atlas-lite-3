@@ -1,3 +1,4 @@
+import { BankBoundary } from '../components/BankBoundary'
 import { ChevronRight, Plus, Search, SearchX, X } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
@@ -82,9 +83,9 @@ export default function TrailPage() {
       </div>
 
       {view === 'caminho' ? (
-        <RoadmapView />
+        <BankBoundary><RoadmapView /></BankBoundary>
       ) : view === 'habilidades' ? (
-        <SkillsOverview />
+        <BankBoundary><SkillsOverview /></BankBoundary>
       ) : (
         <div className="mt-6">
           <label className="relative block md:max-w-[460px]">

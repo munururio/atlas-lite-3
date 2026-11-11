@@ -450,7 +450,7 @@ export default function TodayPage() {
                   greeting.length > 32 ? 'text-[24px]' : 'text-[30px]',
                 )}
               >
-                {greeting}
+                {bank.status === 'ready' ? greeting : 'Seu treino de hoje'}
               </h1>
             </div>
             <div className="mt-4">
@@ -470,14 +470,15 @@ export default function TodayPage() {
                 </>
               )}
             </div>
+            {bank.status === 'error' && <ButtonLink to="/trilha?ver=materiais" variant="secondary" className="mt-3">Abrir materiais do curso</ButtonLink>}
             {bank.status === 'ready' && <PlanNotices plans={plans} />}
           </div>
 
           <aside className="mt-8 space-y-7 lg:mt-[92px]">
-            <StartingPoint />
+            {bank.status === 'ready' && <StartingPoint />}
             <UpcomingExams />
             <Reviews />
-            <SkillFocus />
+            {bank.status === 'ready' && <SkillFocus />}
           </aside>
         </div>
       </div>

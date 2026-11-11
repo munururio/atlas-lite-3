@@ -1,3 +1,4 @@
+import { BankBoundary } from '../components/BankBoundary'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
@@ -43,6 +44,10 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function SkillPage() {
+  return <BankBoundary fullPage><SkillPageContent /></BankBoundary>
+}
+
+function SkillPageContent() {
   const { skillId = '' } = useParams()
   const goBack = useGoBack('/trilha')
   const catalog = useCatalog()
