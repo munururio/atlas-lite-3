@@ -4,6 +4,7 @@ import { useBank } from '../state/bank'
 import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
+import { BandLadder } from '../components/BandEvidence'
 import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
@@ -238,6 +239,16 @@ function SkillPageContent() {
             ))}
           </ul>
         )}
+      </section>
+
+      <section className="mt-8" aria-labelledby="bands-heading">
+        <Eyebrow className="px-1">
+          <span id="bands-heading">Evidência por faixa</span>
+        </Eyebrow>
+        <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
+          Uma faixa é conquistada com 3 problemas diferentes resolvidos sozinho, de 2 tipos ou fontes, em dias separados por uma semana. Com dica não conta.
+        </p>
+        <BandLadder evidence={view.evidence.get(skill.id)!} />
       </section>
 
       <section className="mt-8" aria-labelledby="evidence-heading">

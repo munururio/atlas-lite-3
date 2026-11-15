@@ -1,5 +1,6 @@
 import { ChevronRight, Compass } from 'lucide-react'
 import { Link } from 'react-router'
+import { evidenceHeadline } from '../curriculum/evidence'
 import { isAvailable, missingPrerequisites, STAGE_STEP } from '../curriculum/knowledge'
 import { AREAS, skillById } from '../curriculum/skills'
 import type { Skill } from '../curriculum/types'
@@ -17,12 +18,15 @@ function SkillRow({ skill }: { skill: Skill }) {
     : missing.length && !isAvailable(status.stage)
       ? `Antes: ${missing.map((id) => skillById.get(id)!.name).join(', ')}`
       : STAGE_STEP[status.stage]
+  // a conta da faixa de trabalho (ou da que está a revalidar), quando há o que contar
+  const bands = evidenceHeadline(view.evidence.get(skill.id)!)
   return (
     <li>
       <Link to={`/habilidade/${skill.id}`} className="flex min-h-[64px] items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.025]">
         <span className="min-w-0 flex-1">
           <span className="block text-[15px] leading-snug text-ink">{skill.name}</span>
           <span className="mt-0.5 block truncate text-[12px] text-faint">{hint}</span>
+          {bands && <span className="mt-0.5 block text-[12px] leading-snug text-mute">{bands}</span>}
         </span>
         <StageBadge status={status} />
         <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
