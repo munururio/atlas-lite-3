@@ -213,10 +213,11 @@ export function attemptMeaning(attempt: Pick<Attempt, 'result' | 'help'>): Attem
 }
 
 /**
- * Até a evidência por faixa (PR-P2), o estágio da habilidade segue as regras antigas,
- * que só conhecem três resultados. Cada tentativa entra nelas pelo sentido novo: só a
- * resolução independente é "sozinho"; estratégia e apoio são neutros, como o "com dica"
- * antigo; sem evidência é o "não resolvi" de antes.
+ * O estágio da habilidade (o caminho pelo material do curso, em `knowledge.ts`) só conhece
+ * três resultados. Cada tentativa entra nele pelo sentido novo: só a resolução
+ * independente é "sozinho"; estratégia e apoio são neutros, como o "com dica" antigo;
+ * sem evidência é o "não resolvi" de antes. A conquista por faixa não passa por aqui:
+ * vem de `evidence.ts`, direto de `attemptMeaning`.
  */
 export function legacyChallengeResult(attempt: Pick<Attempt, 'result' | 'help'>): 'sozinho' | 'com-dica' | 'nao-resolvi' {
   const meaning = attemptMeaning(attempt)
