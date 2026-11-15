@@ -408,7 +408,7 @@ describe('recomendação de desafios', () => {
   })
 })
 
-describe('tentativas viram domínio demonstrado', () => {
+describe('tentativas viram domínio demonstrado (sem as regras antigas: PR-P2, plano D3 e D6)', () => {
   const at = (day: number) => `2026-10-${day}T10:00:00.000Z`
   const base = () =>
     run(
@@ -422,26 +422,31 @@ describe('tentativas viram domínio demonstrado', () => {
     attempt: { id, problemId, result, at: at(day) },
   })
   const stage = (state: AtlasState) => buildSkillsView(state, catalog).status.get('cnt.pfc')!
+  const seal = (state: AtlasState) => buildSkillsView(state, catalog).evidence.get('cnt.pfc')!.legacyMastered
 
-  it('dois resolvidos sozinho → dominada, com o motivo', () => {
+  it('dois resolvidos sozinho não encerram os desafios; o que a regra antiga deu vira selo', () => {
     const state = run(base(), attempt('1', 'a', 'sozinho', 22), attempt('2', 'b', 'sozinho', 23))
-    expect(stage(state)).toMatchObject({ stage: 'dominada', challenges: { sozinho: 2, comDica: 0, naoResolvi: 0 } })
-    expect(stage(state).reasons.at(-1)).toMatch(/2 desafios diferentes resolvidos sozinho/)
+    expect(stage(state)).toMatchObject({ stage: 'desafiar', challenges: { sozinho: 2, comDica: 0, naoResolvi: 0 } })
+    expect(stage(state).reasons.at(-1)).toMatch(/resolvido sozinho/)
+    // estas tentativas são de outubro, quando a regra antiga valia: "dominada (regra antiga)"
+    expect(seal(state)).toEqual({ at: at(23) })
   })
 
   it('o mesmo problema resolvido duas vezes (ou clique repetido) conta uma vez só', () => {
     const state = run(base(), attempt('1', 'a', 'sozinho', 22), attempt('2', 'a', 'sozinho', 23))
     expect(stage(state)).toMatchObject({ stage: 'desafiar', challenges: { sozinho: 2 } })
-    expect(stage(run(state, attempt('3', 'b', 'sozinho', 24))).stage).toBe('dominada')
+    expect(seal(state)).toBeUndefined()
+    expect(seal(run(state, attempt('3', 'b', 'sozinho', 24)))).toEqual({ at: at(24) })
   })
 
-  it('dois seguidos sem resolver, já nos desafios → volta a consolidar; com dica é neutro', () => {
+  it('falhar em desafios, quantas vezes for, não devolve ao Embasamento', () => {
     const inChallenges = run(base(), attempt('1', 'a', 'sozinho', 22))
     expect(stage(inChallenges).stage).toBe('desafiar')
-    const stuck = run(inChallenges, attempt('2', 'b', 'nao-resolvi', 23), attempt('3', 'b', 'nao-resolvi', 24))
-    expect(stage(stuck).stage).toBe('consolidar')
-    const helped = run(inChallenges, attempt('2', 'b', 'nao-resolvi', 23), attempt('3', 'b', 'com-dica', 24), attempt('4', 'a', 'nao-resolvi', 25))
-    expect(stage(helped).stage).toBe('desafiar')
+    const stuck = run(inChallenges, attempt('2', 'b', 'nao-resolvi', 23), attempt('3', 'b', 'nao-resolvi', 24), attempt('4', 'a', 'nao-resolvi', 25))
+    expect(stage(stuck)).toMatchObject({ stage: 'desafiar', challenges: { sozinho: 1, naoResolvi: 3 } })
+    // e sem ter resolvido nenhum, as falhas não tiram a habilidade de onde a declaração a pôs
+    const never = run(base(), attempt('1', 'a', 'nao-resolvi', 22), attempt('2', 'b', 'nao-resolvi', 23))
+    expect(stage(never).stage).toBe(stage(base()).stage)
   })
 
   it('remover um problema remove as tentativas dele; repetir id não duplica', () => {
@@ -455,10 +460,12 @@ describe('tentativas viram domínio demonstrado', () => {
     const before = run(base(), attempt('1', 'a', 'sozinho', 22), attempt('2', 'b', 'sozinho', 23), attempt('3', 'a', 'com-dica', 24))
     const lost = before.olympic!.attempts.filter((a) => a.problemId === 'a')
     const removed = run(before, { type: 'removeProblem', problemId: 'a' })
-    expect(stage(removed).stage).toBe('desafiar')
+    expect(seal(before)).toBeDefined()
+    expect(seal(removed)).toBeUndefined()
     const undone = run(removed, { type: 'addProblem', problem: problem('a'), attempts: lost })
     expect(undone.olympic!.attempts.map((a) => a.id)).toEqual(['1', '2', '3'])
-    expect(stage(undone).stage).toBe('dominada')
+    expect(stage(undone).stage).toBe('desafiar')
+    expect(seal(undone)).toEqual(seal(before))
   })
 
   it('dados salvos quebrados: problema inválido e tentativa órfã ficam de fora', () => {
@@ -627,7 +634,7 @@ describe('novo registro da tentativa (PR-P1, plano D2 e D9)', () => {
     expect(run(solved, { type: 'amendAttempt', attemptId: 't', help: 'dica-1' })).toBe(solved)
   })
 
-  it('até a evidência por faixa (PR-P2), o estágio usa o sentido novo nas regras antigas', () => {
+  it('o estágio (material do curso) lê cada tentativa pelo sentido novo', () => {
     expect((['sozinho', 'caminho', 'ideia', 'com-dica', 'nao-comecei', 'nao-resolvi'] as const).map((result) => legacyChallengeResult({ result }))).toEqual([
       'sozinho', 'com-dica', 'com-dica', 'com-dica', 'nao-resolvi', 'nao-resolvi',
     ])
@@ -644,8 +651,8 @@ describe('novo registro da tentativa (PR-P1, plano D2 e D9)', () => {
     expect(stage(run(base, go('1', 'a', 'caminho', 22), go('2', 'b', 'caminho', 23)))).toBe(stage(base))
     const inChallenges = run(base, go('1', 'a', 'sozinho', 22))
     expect(stage(run(inChallenges, go('2', 'b', 'ideia', 23), go('3', 'b', 'ideia', 24)))).toBe('desafiar')
-    // "não soube começar" continua pesando como o "não resolvi" de antes (a regra muda no PR-P2)
-    expect(stage(run(inChallenges, go('2', 'b', 'nao-comecei', 23), go('3', 'b', 'nao-comecei', 24)))).toBe('consolidar')
+    // "não soube começar" é sem evidência, e não rebaixa: a regra "2 falhas → Embasamento" acabou (PR-P2)
+    expect(stage(run(inChallenges, go('2', 'b', 'nao-comecei', 23), go('3', 'b', 'nao-comecei', 24)))).toBe('desafiar')
   })
 
   it('só a resolução independente tira o desafio da frente', () => {
