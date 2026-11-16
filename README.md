@@ -174,10 +174,12 @@ Desafios de olimpíada (nível 3), independentes do curso (`src/curriculum/olymp
 - o mais fácil não resolvido vem primeiro, e o que você resolveu sozinho sai da frente;
 - sem desafio adequado, a habilidade diz por quê: nenhum cadastrado, pré-requisito faltando ou todos resolvidos (Cenário F). Ela não completa com aulas.
 
-**Tentativas:** "Resolvi sozinho", "com dica" ou "Não resolvi" ficam no histórico e viram domínio demonstrado:
-- 2 problemas **diferentes** resolvidos sozinho → Dominada;
-- 2 seguidos sem resolver, já nos desafios → volta a consolidar com o Embasamento;
-- "com dica" não muda o estágio;
+**Tentativas:** cada resultado fica no histórico e vira **evidência por faixa** (`src/curriculum/evidence.ts`, plano D1, D3, D4 e D6):
+- uma faixa é **conquistada** com 3 problemas diferentes e inéditos resolvidos sozinho, de 2 tipos ou fontes, em dias separados por 7 ou mais, com pelo menos 2/3 das últimas 6 tentativas em "sozinho" ou "achei o caminho". Uma falha não bloqueia;
+- "com dica", solução lida e revanche nunca contam para conquistar; só a **habilidade principal** do problema conquista (as auxiliares recebem evidência de uso);
+- a autoavaliação marca faixas como **declaradas**, não conquistadas: "Sei usar" começa em Sólido e "Domino" começa em Forte;
+- nada é rebaixado: 2 falhas seguidas, ou mais de 120 dias sem tentativa, deixam a faixa mais alta **a revalidar**, até 2 sucessos sem ajuda;
+- as regras antigas "2 resolvidos → Dominada" e "2 sem resolver → Embasamento" acabaram. Quem tinha sido dominada por elas fica com o selo "Dominada (regra antiga), a revalidar";
 - depois de uma tentativa, aparece o link da **solução oficial**, para conferir (antes, não).
 
 ## Classificação pedagógica (v0.8)

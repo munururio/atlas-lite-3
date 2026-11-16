@@ -10,6 +10,12 @@ import type { Skill } from './types'
  *   • domínio demonstrado — problemas olímpicos resolvidos (banco olímpico, v0.8).
  * O estágio parte da declaração e só muda com evidência POSTERIOR a ela:
  * declarar de novo é recomeçar dali.
+ *
+ * O estágio cuida do caminho pelo material do curso (teoria, Fixação, Embasamento) e de
+ * quando os desafios entram. O que você demonstrou nos desafios é contado por faixa em
+ * `evidence.ts` (plano D3): um problema resolvido sozinho abre os desafios, mas nenhuma
+ * quantidade de resolvidos encerra os desafios, e nenhuma falha em desafio devolve ao
+ * Embasamento. "Dominada" só existe como ponto de partida declarado ("Domino").
  */
 
 export type DeclaredLevel = 'nao-estudei' | 'teoria' | 'uso' | 'domino'
@@ -183,11 +189,6 @@ export interface ChallengeEvidence {
   label: string
 }
 
-/** Desafios DIFERENTES resolvidos sozinho para considerar a habilidade dominada. */
-const SOLVED_TO_MASTER = 2
-/** Desafios seguidos sem resolver para voltar a consolidar. */
-const FAILS_TO_CONSOLIDATE = 2
-
 export function skillStatus(
   skill: Skill,
   materials: SkillMaterials,
@@ -269,32 +270,12 @@ export function skillStatus(
       },
     })
   }
-  // nível 3: desafios olímpicos
+  // nível 3: desafios olímpicos. Resolver um sozinho mostra que você já está nos desafios;
+  // o resto (conquista, fronteira, "a revalidar") é da evidência por faixa (evidence.ts).
+  // As regras "2 resolvidos → dominada" e "2 falhas → Embasamento" acabaram (plano D3 e D6).
   const attempts = challenges.filter((c) => after(c.at))
-  // o mesmo problema resolvido de novo (ou um clique repetido) não conta duas vezes
-  const solved = new Set<string>()
-  let failStreak = 0
   for (const c of attempts) {
-    events.push({
-      at: c.at,
-      apply: () => {
-        if (c.result === 'sozinho') {
-          solved.add(c.problemId)
-          failStreak = 0
-          raise('desafiar', `${c.label}: resolvido sozinho`, c.at)
-          if (solved.size >= SOLVED_TO_MASTER) raise('dominada', `${solved.size} desafios diferentes resolvidos sozinho`, c.at)
-        } else if (c.result === 'com-dica') {
-          failStreak = 0
-        } else {
-          failStreak += 1
-          if (failStreak >= FAILS_TO_CONSOLIDATE && stage === 'desafiar') {
-            stage = 'consolidar'
-            failStreak = 0
-            reasons.push(`${FAILS_TO_CONSOLIDATE} desafios seguidos sem resolver: consolidar com o Embasamento antes de novos (${fmt(c.at)}).`)
-          }
-        }
-      },
-    })
+    if (c.result === 'sozinho') events.push({ at: c.at, apply: () => raise('desafiar', `${c.label}: resolvido sozinho`, c.at) })
   }
   events.sort((a, b) => a.at.localeCompare(b.at)).forEach((e) => e.apply())
 
