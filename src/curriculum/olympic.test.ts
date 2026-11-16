@@ -408,6 +408,19 @@ describe('recomendação de desafios', () => {
     const all = ['facil', 'medio', 'dificil'].map((id, i) => ({ id: `a${i}`, problemId: id, at: '2026-10-21T10:00:00.000Z', result: 'sozinho' as const }))
     expect(challengeGap(challengesFor('cnt.pfc', problems, all, ready))).toBe('all-solved')
   })
+
+  it('na mesma faixa, a Olimpíada Exemplo continua na frente da Olimpíada Modelo (ordem das fontes do plano); o id só desempata dentro da fonte', () => {
+    const ready = stages({ 'cnt.pfc': 'desafiar' })
+    const from = (competition: string) => ({ source: { competition, year: 2020, number: '1' }, difficulty: 2 as const })
+    const problems = [problem('p-8', from('Olimpíada Modelo')), problem('p-2', from('Olimpíada Exemplo')), problem('p-11', from('Olimpíada Exemplo'))]
+    expect(challengesFor('cnt.pfc', problems, [], ready).map(v => v.problem.id)).toEqual(['p-11', 'p-2', 'p-8'])
+    // a faixa vem antes da fonte: um problema mais fácil da Olimpíada Modelo continua na frente
+    const easier = [...problems, problem('p-19', { ...from('Olimpíada Modelo'), difficulty: 1 })]
+    expect(nextChallenge(challengesFor('cnt.pfc', easier, [], ready))?.problem.id).toBe('p-19')
+    // fonte fora da lista (problema pessoal, por exemplo) empata com a primeira: vale o id, como antes
+    const personal = [...problems, problem('a-pessoal', from('Olimpíada Teste'))]
+    expect(challengesFor('cnt.pfc', personal, [], ready).map(v => v.problem.id)).toEqual(['a-pessoal', 'p-11', 'p-2', 'p-8'])
+  })
 })
 
 describe('tentativas viram domínio demonstrado (sem as regras antigas: PR-P2, plano D3 e D6)', () => {

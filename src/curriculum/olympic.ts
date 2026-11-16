@@ -575,6 +575,15 @@ export interface ChallengeView {
 }
 
 /**
+ * Ordem das fontes do plano (B4), só para desempatar problemas da mesma faixa: a primeira fonte da lista fica na
+ * frente, como era antes de o banco ter outras fontes (sem isto o desempate seria a ordem alfabética
+ * do id). Fonte fora da lista empata com a primeira.
+ * Provisório: o seletor do PR-P3 (plano D8) escolhe por faixa de trabalho e variedade.
+ */
+const SOURCE_ORDER = ['OLIMPÍADA EXEMPLO', 'OLIMPÍADA MODELO']
+const sourceRank = (problem: OlympicProblem) => Math.max(0, SOURCE_ORDER.indexOf(problem.source.competition.trim().toUpperCase()))
+
+/**
  * Desafios de uma habilidade, em ordem de progressão: os acessíveis (todos os
  * pré-requisitos reais prontos) primeiro, do mais fácil ao mais difícil; os
  * resolvidos sozinho saem da frente.
@@ -601,6 +610,7 @@ export function challengesFor(
         Number(a.missing.length > 0) - Number(b.missing.length > 0) ||
         Number(a.solved) - Number(b.solved) ||
         a.problem.difficulty - b.problem.difficulty ||
+        sourceRank(a.problem) - sourceRank(b.problem) ||
         a.problem.id.localeCompare(b.problem.id),
     )
 }

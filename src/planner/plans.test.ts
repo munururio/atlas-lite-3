@@ -244,7 +244,7 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(tasksOf(off).some((t) => t.skillId === 'geo.angulos')).toBe(false)
   })
 
-  it('com o banco carregado: PFC pronta para desafios recebe o desafio acessível mais fácil, com link oficial', () => {
+  it('com o banco da Olimpíada Exemplo: PFC pronta para desafios recebe o desafio acessível mais fácil, com link oficial', () => {
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
     const ready = run(initialState, declare('uso', 'cnt.pfc'))
     vi.setSystemTime(new Date(`${WED}T10:00:00`))
@@ -252,11 +252,9 @@ describe('o plano segue o que você sabe (cenários)', () => {
     const state = doneBefore(ready, lists, 'bem')
     const challenges = tasksOf(state).filter((t) => t.kind === 'desafio' && t.skillId === 'cnt.pfc')
     expect(challenges.length).toBeGreaterThan(0)
-    // PFC não tem problema de Aquecimento: o mais fácil é um Sólido. Entre problemas da mesma faixa, o motor atual
-    // desempata pelo id (não usa withinBand; isso é do seletor do PR-P3), e "modelo-" vem antes de "exemplo-".
-    // Antes do lote B4b (Olimpíada Modelo), o primeiro era p-2.
-    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-8', practiceLevel: 3 })
-    expect(challenges[0].url).toMatch(/^https:\/\/example\.org\/content\/uploads\/.+\.pdf$/)
+    // A classificação v2 torna a questão de 2022 a mais acessível para PFC.
+    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-2', practiceLevel: 3 })
+    expect(challenges[0].url).toMatch(/^https:\/\/example\.org\/file\/d\//)
     expect(plans(state).current.limitations.map((l) => l.code)).not.toContain('no-challenges')
   })
 
