@@ -1,5 +1,6 @@
 import { CalendarClock, ChevronRight, GraduationCap, RotateCcw, Trophy } from 'lucide-react'
 import { Link } from 'react-router'
+import { BAND_LABEL } from '../curriculum/evidence'
 import { cn } from '../lib/cn'
 import { addDaysToKey, daysBetween, untilLabel, weekdayOfKey } from '../lib/dateKey'
 import type { PlannedTask, SchoolBlock } from '../planner/types'
@@ -84,7 +85,7 @@ export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionD
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
             <TaskKind task={task} />
-            {task.practiceLevel && <span>nível {task.practiceLevel}</span>}
+            {task.problem?.band ? <span>{BAND_LABEL[task.problem.band]}</span> : task.practiceLevel && <span>nível {task.practiceLevel}</span>}
             <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
             {task.moduleCode && <span className="font-mono">{task.moduleCode}</span>}
           </span>

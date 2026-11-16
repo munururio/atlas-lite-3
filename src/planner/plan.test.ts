@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest'
+import { buildEvidence, type Band } from '../curriculum/evidence'
+import type { DeclaredLevel } from '../curriculum/knowledge'
+import type { Attempt, InProgress, OlympicProblemV2 } from '../curriculum/olympic'
+import type { Nudge, SelectorState } from '../curriculum/select'
+import { SKILLS } from '../curriculum/skills'
 import { generateWeeklyPlan } from './plan'
-import type { PlannerActivity, PlannerExam, PlannerInput, PlannerProgress, SkillBlock, WeeklyPlan } from './types'
+import type { OlympicPlanInput, PlannedTask, PlannerActivity, PlannerExam, PlannerInput, PlannerProgress, SkillBlock, WeeklyPlan } from './types'
 
 // FILA DE TESTE — fictícia, com tempos redondos para as contas ficarem legíveis.
 const act = (id: string, kind: PlannerActivity['kind'], estimatedMinutes: number | undefined, extra: Partial<PlannerActivity> = {}): PlannerActivity => ({
@@ -511,5 +516,263 @@ describe('preparação escolar diária', () => {
     const hard = exam('Física', SUN, 'dificil')
     const p = plan({ exams: [hard, exam('Arte', SUN, 'leve')], scheduledBlocks: { [hard.id]: 5 } })
     expect(p.schoolBlocks[0].subject).toBe('Arte')
+  })
+})
+
+// ── Com o seletor (PR-P4): o tempo olímpico na sessão ─────────────────────
+
+describe('com o seletor: tempo olímpico, curso só com motivo e a escola mandando (plano D7 a D10)', () => {
+  /*
+   * PROBLEMAS DE TESTE — fictícios, como os de select.test.ts: só exercitam as regras.
+   * Aqui o que se confere é a integração: dias, tetos de minutos, ordem da sessão, o que
+   * foi feito hoje e o que não se repete entre as sessões.
+   */
+  const PFC = 'cnt.pfc'
+  const COMB = 'cnt.combinacoes'
+  const problem = (id: string, mainSkill: string, band: Band, minutes = 20, patch: Partial<OlympicProblemV2> = {}): OlympicProblemV2 => ({
+    id,
+    source: { contest: 'Teste', kind: 'olimpiada', year: 2020, number: id },
+    links: { statement: 'https://example.org/prova.pdf', solution: 'https://example.org/solucao.pdf', solutionKind: 'oficial' },
+    format: 'resposta',
+    type: 'contagem-com-restricao',
+    mainSkill,
+    alsoSkills: [],
+    requires: [],
+    solutionTechniques: ['casos'],
+    band,
+    withinBand: 'media',
+    comparedTo: ['ancora'],
+    confidence: 'media',
+    minutes,
+    review: { status: 'ia-dupla', from: 'solucao-oficial', at: '2026-10-01' },
+    sameAs: [],
+    verifiedAt: '2026-10-01',
+    origin: 'atlas',
+    ...patch,
+  })
+  const BANK = [
+    problem('p1', PFC, 'solido', 25, { withinBand: 'baixa' }),
+    problem('p2', PFC, 'solido', 20),
+    problem('p3', PFC, 'solido', 20, { withinBand: 'alta' }),
+    problem('p4', PFC, 'solido', 20, { withinBand: 'alta' }),
+    problem('c1', COMB, 'forte', 45),
+    problem('c2', COMB, 'forte', 45, { withinBand: 'alta' }),
+  ]
+  interface Scenario {
+    problems?: OlympicProblemV2[]
+    declared?: Record<string, DeclaredLevel>
+    attempts?: Attempt[]
+    inProgress?: Record<string, InProgress>
+    focus?: string[]
+    onlyProblemsToday?: boolean
+    nudge?: Nudge
+  }
+  const olympicOf = (s: Scenario = {}): OlympicPlanInput => {
+    const problems = s.problems ?? BANK
+    const declared = s.declared ?? { [PFC]: 'uso', [COMB]: 'domino' }
+    const selector: SelectorState = {
+      problems,
+      attempts: s.attempts ?? [],
+      inProgress: s.inProgress ?? {},
+      evidence: buildEvidence({
+        skillIds: SKILLS.map((x) => x.id),
+        problems: problems.map((p) => ({ id: p.id, skills: [p.mainSkill, ...p.alsoSkills] })),
+        classifications: problems,
+        attempts: s.attempts ?? [],
+        declared: Object.fromEntries(Object.entries(declared).map(([id, level]) => [id, { level, at: '2026-09-01T12:00:00.000Z' }])),
+        now: new Date('2026-10-21T12:00:00.000Z'),
+      }),
+      theoryKnown: new Set(SKILLS.map((x) => x.id)),
+    }
+    return {
+      selector,
+      focus: s.focus ?? [PFC, COMB],
+      ...(s.onlyProblemsToday && { onlyProblemsToday: true }),
+      ...(s.nudge && { nudge: s.nudge }),
+    }
+  }
+  const problemActs = (problems = BANK) => problems.map((p) => act(`ob:${p.id}`, 'desafio', p.minutes, { practiceLevel: 3, url: p.links.statement, skillId: p.mainSkill }))
+  // Curso com motivo: a teoria que falta de outra habilidade, e a Fixação sugerida
+  const LESSON = block('x', 'aprender', [act('x.aula', 'aula', 20, { unit: 1 }), act('x.ex', 'exemplo', 10, { unit: 1 }), act('x.fix', 'fixacao', 10, { unit: 1, practiceLevel: 1 })], { unReason: 'teoria' })
+  const olympicPlan = (s: Scenario = {}, patch: Partial<PlannerInput> = {}): WeeklyPlan => {
+    const queue = patch.queue ?? []
+    return plan({ today: WED, queue, activities: [...queue.flatMap((b) => b.activities), ...problemActs(s.problems)], olympic: olympicOf(s), ...patch })
+  }
+  const ids = (tasks: PlannedTask[]) => tasks.map((t) => t.itemId)
+  const first = (p: WeeklyPlan) => p.sessions[0]
+
+  it('sem motivo para o curso, a sessão de 90 min sai só com problemas, na ordem de D7 (H, marco 2, item 4)', () => {
+    const session = first(olympicPlan())
+    expect(session).toMatchObject({ date: WED, kind: 'required', budgetMinutes: 90, plannedMinutes: 90 })
+    expect(session.tasks.map((t) => [t.itemId, t.kind, t.minutes, t.problem?.role, t.problem?.band])).toEqual([
+      ['ob:p1', 'desafio', 25, 'frente', 'solido'],
+      ['ob:p2', 'desafio', 20, 'frente', 'solido'],
+      ['ob:c1', 'desafio', 45, 'extra', 'forte'],
+    ])
+    expect(session.tasks.every((t) => t.estimated && t.source === 'skill' && !t.done && !!t.url && !!t.problem?.why)).toBe(true)
+  })
+
+  it('o curso só entra com motivo, depois do tempo olímpico e no que resta', () => {
+    const p = olympicPlan({}, { queue: [LESSON] })
+    expect(first(p).tasks.map((t) => [t.itemId, t.unReason])).toEqual([
+      ['ob:p1', undefined],
+      ['ob:p2', undefined],
+      ['x.aula', 'teoria'],
+      ['x.ex', 'teoria'],
+      // a Fixação do trecho é a Fixação sugerida
+      ['x.fix', 'fixacao'],
+    ])
+    expect(first(p).plannedMinutes).toBe(85)
+    expect(first(p).tasks[2]).toMatchObject({ skillId: 'x', step: 'aprender', reason: 'motivo x' })
+    // bloco sem motivo não entra: o curso nunca completa carga horária
+    const idle = block('y', 'consolidar', [act('y.lista', 'embasamento', 30, { practiceLevel: 2 })])
+    expect(ids(first(olympicPlan({}, { queue: [idle] })).tasks)).toEqual(['ob:p1', 'ob:p2', 'ob:c1'])
+  })
+
+  it('o tempo olímpico é um mínimo ajustável, e o curso não toma o tempo dos problemas', () => {
+    const p = olympicPlan({}, { queue: [LESSON], preferences: { olympicMinutes: 80 } })
+    // 25 + 20 + 45 de problemas: sobra menos que o trecho de teoria, e a Fixação não entra sem ele
+    expect(ids(first(p).tasks)).toEqual(['ob:p1', 'ob:p2', 'ob:c1'])
+    expect(p.notes.find((n) => n.code === 'un-left-out')?.message).toBe('Sessão de 21/10: 2 atividades do curso não couberam depois do tempo olímpico. O curso não toma o tempo dos problemas.')
+    // com o mínimo padrão (50 min), o mesmo trecho entra: é o teste anterior
+    expect(ids(first(olympicPlan({}, { queue: [LESSON] })).tasks)).toContain('x.aula')
+  })
+
+  it('"só problemas hoje": o curso fica de fora só da sessão de hoje, e o plano diz', () => {
+    const p = olympicPlan({ onlyProblemsToday: true }, { queue: [LESSON] })
+    expect(first(p).tasks.every((t) => t.kind === 'desafio')).toBe(true)
+    expect(ids(first(p).tasks)).toEqual(['ob:p1', 'ob:p2', 'ob:c1'])
+    expect(p.notes.find((n) => n.code === 'only-problems')?.message).toBe('Só problemas hoje: 3 atividades do curso ficam para a próxima sessão.')
+    expect(ids(p.sessions[1].tasks)).toEqual(expect.arrayContaining(['x.aula', 'x.ex', 'x.fix']))
+    // a escolha é de hoje: amanhã ela não vale mais
+    expect(ids(first(olympicPlan({ onlyProblemsToday: true }, { queue: [LESSON], today: TUE })).tasks)).toContain('x.aula')
+  })
+
+  it('nenhum problema se repete entre as sessões da semana', () => {
+    const p = olympicPlan()
+    const all = p.sessions.flatMap((x) => ids(x.tasks))
+    expect(new Set(all).size).toBe(all.length)
+    expect(p.sessions.map((x) => ids(x.tasks))).toEqual([['ob:p1', 'ob:p2', 'ob:c1'], ['ob:p3', 'ob:p4', 'ob:c2'], []].filter((x) => x.length))
+  })
+
+  it('problema em andamento vem primeiro e só numa sessão: pausar e continuar', () => {
+    const p = olympicPlan({ inProgress: { c1: { pauses: ['2026-10-20T15:00:00.000Z'] } } })
+    expect(first(p).tasks[0]).toMatchObject({ itemId: 'ob:c1', problem: { role: 'andamento', mode: 'andamento', band: 'forte' } })
+    expect(ids(first(p).tasks)).toEqual(['ob:c1', 'ob:p1', 'ob:p2'])
+    expect(p.sessions.slice(1).flatMap((x) => ids(x.tasks))).not.toContain('ob:c1')
+    // depois de 3 sessões em andamento, o plano leva a oferta da próxima ajuda (aqui, direto a solução)
+    const long = olympicPlan({ inProgress: { c1: { pauses: ['2026-10-14T15:00:00.000Z', '2026-10-17T15:00:00.000Z', '2026-10-20T15:00:00.000Z'] } } })
+    expect(first(long).tasks[0].problem).toMatchObject({ role: 'andamento', offerHelp: 'solucao' })
+  })
+
+  it('tentado ou pausado hoje: a sessão de hoje não muda de forma, e o problema entra como feito', () => {
+    const before = first(olympicPlan())
+    const after = first(olympicPlan({}, { progress: doneOn(WED, 'ob:p1') }))
+    expect(ids(after.tasks)).toEqual(ids(before.tasks))
+    expect(after.tasks.map((t) => t.done)).toEqual([true, false, false])
+    expect(after.plannedMinutes).toBe(before.plannedMinutes)
+    // e não volta nas sessões seguintes
+    expect(olympicPlan({}, { progress: doneOn(WED, 'ob:p1') }).sessions.slice(1).flatMap((x) => ids(x.tasks))).not.toContain('ob:p1')
+  })
+
+  it('o que você fez hoje por conta própria consome a sessão: terminar rápido não traz tarefa nova', () => {
+    const own = act('z.lista', 'embasamento', 40, { practiceLevel: 2, skillId: 'z' })
+    const p = olympicPlan({}, { activities: [own, ...problemActs()], progress: doneOn(WED, 'z.lista') })
+    expect(first(p).tasks.map((t) => [t.itemId, t.done])).toEqual([
+      ['z.lista', true],
+      ['ob:p1', false],
+      ['ob:p2', false],
+    ])
+    expect(first(p).plannedMinutes).toBe(85)
+    // um problema feito hoje fora do plano (pelo Banco) também conta no tempo olímpico
+    const other = olympicPlan({}, { progress: doneOn(WED, 'ob:p4') })
+    expect(first(other).tasks.map((t) => [t.itemId, t.done])).toEqual([
+      ['ob:p4', true],
+      ['ob:p1', false],
+      ['ob:c1', false],
+    ])
+  })
+
+  it('botões "mais fácil", "mais difícil" e "outro": valem só para a sessão de hoje, e o problema trocado sai dela', () => {
+    const nudge = (kind: Nudge['kind'], problemId: string): Nudge => ({ skillId: PFC, kind, problemId, at: '2026-10-21T13:00:00.000Z' })
+    expect(ids(first(olympicPlan({ nudge: nudge('outro', 'p1') })).tasks)).toEqual(['ob:p2', 'ob:p3', 'ob:c1'])
+    const harder = first(olympicPlan({ nudge: nudge('mais-dificil', 'p1') }))
+    expect(harder.tasks[0]).toMatchObject({ itemId: 'ob:p2', problem: { mode: 'mais-dificil' } })
+    expect(ids(harder.tasks)).not.toContain('ob:p1')
+    const easier = first(olympicPlan({ nudge: nudge('mais-facil', 'p2') }))
+    expect(easier.tasks[0]).toMatchObject({ itemId: 'ob:p1', problem: { mode: 'mais-facil' } })
+    // o pedido não vale para a prévia: numa sessão que não é a de hoje, a escolha é a normal
+    expect(ids(first(olympicPlan({ nudge: nudge('outro', 'p1') }, { today: TUE })).tasks)).toEqual(['ob:p1', 'ob:p2', 'ob:c1'])
+    // sem alternativa: o problema fica, e o plano diz
+    const only = olympicPlan({ problems: [BANK[0]], focus: [PFC], nudge: nudge('outro', 'p1') })
+    expect(ids(first(only).tasks)).toEqual(['ob:p1'])
+    expect(only.notes.find((n) => n.code === 'nudge-unmet')?.message).toBe('Princípio fundamental da contagem: não há outro problema disponível agora.')
+  })
+
+  it('sem candidato, o plano diz o motivo e não põe outra coisa no lugar', () => {
+    const p = olympicPlan({ problems: BANK.filter((x) => x.mainSkill === PFC), declared: { [PFC]: 'uso', [COMB]: 'domino' } }, { queue: [block('y', 'consolidar', [act('y.lista', 'embasamento', 30, { practiceLevel: 2 })])] })
+    // Combinações não tem problema: a vaga dela não vira curso nem outra faixa; o tempo segue com o que há na frente
+    expect(ids(first(p).tasks)).toEqual(['ob:p1', 'ob:p2', 'ob:p3', 'ob:p4'])
+    expect(first(p).tasks.every((t) => t.problem?.band === 'solido')).toBe(true)
+    expect(p.limitations.find((l) => l.code === 'no-challenges')?.message).toBe('Sem problema no banco para Combinações em Forte. O Atlas não inventa problemas nem põe outra coisa no lugar.')
+    // os outros motivos vêm com as palavras do seletor
+    const solved = olympicPlan({ problems: [BANK[0]], focus: [PFC], attempts: [{ id: 't1', problemId: 'p1', at: '2026-10-10T12:00:00.000Z', result: 'ideia' }] })
+    expect(solved.sessions).toEqual([])
+    expect(solved.notes.find((n) => n.code === 'olympic-gap')?.message).toMatch(/Princípio fundamental da contagem em Sólido: você já passou pelo único problema/)
+  })
+
+  it('véspera e dia de prova continuam bloqueando, e a escola vem antes (H, marco 2, item 9)', () => {
+    const p = olympicPlan({}, { exams: [exam('Português', THU, 'normal')] })
+    expect(p.blockedDays).toEqual([
+      { date: WED, kind: 'eve', subjects: ['Português'] },
+      { date: THU, kind: 'exam', subjects: ['Português'] },
+    ])
+    expect(p.sessions.map((x) => x.date)).toEqual([FRI, SAT])
+    expect(p.notes.find((n) => n.code === 'blocked-today')?.message).toBe('Véspera de prova (Português): hoje não entra matemática obrigatória.')
+    // um problema tentado na véspera fica registrado, mas nada novo entra nesse dia
+    const frozen = olympicPlan({}, { exams: [exam('Português', THU, 'normal')], progress: doneOn(WED, 'ob:p1') })
+    expect(frozen.sessions[0]).toMatchObject({ date: WED, kind: 'optional' })
+    expect(frozen.sessions[0].tasks.map((t) => [t.itemId, t.done])).toEqual([['ob:p1', true]])
+  })
+
+  it('tetos de minutos: a sessão cabe no que sobra do dia depois da escola, e as revisões contam', () => {
+    // prova no sábado: 30 min de preparação por dia; com 100 min de disponibilidade, sobram 70 para a matemática
+    const p = olympicPlan({}, { queue: [LESSON], exams: [exam('Química', SUN, 'normal')], preferences: { dailyMinutes: 100 } })
+    for (const session of p.sessions) {
+      expect(session.budgetMinutes).toBe(70)
+      // estimativas são aproximadas: a folga do seletor é de 10 min
+      expect(session.plannedMinutes).toBeLessThanOrEqual(session.budgetMinutes + 10)
+    }
+    // 45 min de problemas, e do curso só o que cabe no resto: a Fixação fica para depois
+    expect(ids(first(p).tasks)).toEqual(['ob:p1', 'ob:p2', 'x.aula', 'x.ex'])
+    // revisões vencidas vêm antes e consomem a sessão
+    const reviewed = olympicPlan({}, { activities: [act('r1', 'resumo', 10), ...problemActs()], progress: done('r1'), reviews: [{ itemId: 'r1', dueOn: WED }] })
+    expect(first(reviewed).tasks.map((t) => [t.itemId, t.source])).toEqual([
+      ['r1', 'review'],
+      ['ob:p1', 'skill'],
+      ['ob:p2', 'skill'],
+      ['ob:c1', 'skill'],
+    ])
+    expect(first(reviewed).plannedMinutes).toBeLessThanOrEqual(100)
+  })
+
+  it('"faltou teoria": a aula e a Fixação entram, e o problema da habilidade vem depois delas (H, marco 2, item 4)', () => {
+    const attempts: Attempt[] = [{ id: 't1', problemId: 'p1', at: '2026-10-20T12:00:00.000Z', result: 'nao-comecei', missing: 'teoria' }]
+    const back = block(PFC, 'aprender', [act('pfc.aula', 'aula', 15, { unit: 1 }), act('pfc.fix', 'fixacao', 10, { unit: 1, practiceLevel: 1 })], { unReason: 'faltou-teoria', reason: 'Você marcou "faltou teoria"' })
+    const p = olympicPlan({ attempts }, { queue: [back] })
+    expect(first(p).tasks.map((t) => [t.itemId, t.skillId, t.unReason ?? t.problem?.role])).toEqual([
+      ['ob:c1', COMB, 'frente'],
+      ['pfc.aula', PFC, 'faltou-teoria'],
+      ['pfc.fix', PFC, 'faltou-teoria'],
+      ['ob:p2', PFC, 'extra'],
+    ])
+    // sem a marca, nada do curso entra: é a única rota para a teoria
+    expect(first(olympicPlan({ attempts: [{ ...attempts[0], missing: 'ideia' }] })).tasks.every((t) => t.kind === 'desafio')).toBe(true)
+  })
+
+  it('determinístico, e sem o seletor o motor compõe como antes', () => {
+    expect(olympicPlan({}, { queue: [LESSON] })).toEqual(olympicPlan({}, { queue: [LESSON] }))
+    const legacy = plan({ today: WED })
+    expect(legacy.sessions[0].tasks.every((t) => !t.problem && !t.unReason)).toBe(true)
   })
 })

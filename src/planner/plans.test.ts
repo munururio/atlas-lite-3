@@ -1,4 +1,4 @@
-import { loadBank } from '../state/bank'
+import { getBankSnapshot, loadBank } from '../state/bank'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
@@ -189,20 +189,25 @@ describe('o plano segue o que você sabe (cenários)', () => {
       value: true,
     })
     const today = plans(state).todaySession!.tasks.filter((t) => t.skillId?.startsWith('cnt.'))
-    expect(today.length).toBeGreaterThan(0)
-    expect(today.every((t) => t.kind === 'fixacao' && t.step === 'fixar')).toBe(true)
-    expect(today[0].reason).toMatch(/dificuldade/)
+    // do curso, só a Fixação sugerida (Aquecimento ainda não conquistado nem declarado), nunca aula
+    const un = today.filter((t) => t.kind !== 'desafio')
+    expect(un.length).toBeGreaterThan(0)
+    expect(un.every((t) => t.kind === 'fixacao' && t.step === 'fixar' && t.unReason === 'fixacao')).toBe(true)
+    expect(un[0].reason).toMatch(/dificuldade/)
+    // e, com a teoria conhecida, os problemas já entram, na faixa de trabalho (Aquecimento)
+    expect(today.filter((t) => t.kind === 'desafio').every((t) => t.problem?.band === 'aquecimento')).toBe(true)
   })
 
-  it('Cenário C (depois): consolidada e com desafio acessível cadastrado → o plano recomenda o desafio', () => {
+  it('Cenário C (depois): "sei usar" → o plano recomenda problemas da faixa de trabalho; o problema pessoal, sem faixa, fica no Banco', () => {
     const problem = { id: 'ob-teste', source: { competition: 'Teste', year: 2020, number: '1' }, url: 'https://example.org/p.pdf', skills: ['cnt.pfc'], requires: [], difficulty: 1 as const, origin: 'pessoal' as const }
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
     const state = run(initialState, declare('uso', 'cnt.pfc'), { type: 'addProblem', problem })
     vi.setSystemTime(new Date(`${WED}T10:00:00`))
-    const lists = buildSkillsView(state, catalog).materials.get('cnt.pfc')!.embasamento.map((i) => i.id)
-    const consolidated = doneBefore(state, lists, 'bem')
-    const challenge = tasksOf(consolidated).find((t) => t.kind === 'desafio')
-    expect(challenge).toMatchObject({ itemId: 'ob:ob-teste', skillId: 'cnt.pfc', practiceLevel: 3, url: 'https://example.org/p.pdf' })
+    const challenge = tasksOf(state).find((t) => t.kind === 'desafio')
+    // sem Embasamento antes: o problema é do banco classificado, em Sólido
+    expect(challenge).toMatchObject({ skillId: 'cnt.pfc', practiceLevel: 3, problem: { band: 'solido', role: 'frente' } })
+    // problema sem classificação não tem faixa: o seletor não o escolhe (continua no Banco, para tentar quando quiser)
+    expect(tasksOf(state).some((t) => t.itemId === 'ob:ob-teste')).toBe(false)
   })
 
   it('a prévia da semana seguinte parte do que esta deixa feito: a habilidade avança de passo (Fixação → Embasamento)', () => {
@@ -220,9 +225,12 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(next.some((t) => thisWeek.has(t.itemId))).toBe(false)
   })
 
-  it('Cenário D: domino → nenhuma tarefa obrigatória daquela habilidade (a prática do curso fica opcional, na habilidade)', () => {
+  it('Cenário D: domino → nada do curso daquela habilidade (a prática fica opcional, na habilidade); os problemas dela são de Forte', () => {
     const state = run(initialState, declare('domino', 'cnt.pfc'))
-    expect(tasksOf(state).some((t) => t.skillId === 'cnt.pfc')).toBe(false)
+    const pfc = tasksOf(state).filter((t) => t.skillId === 'cnt.pfc')
+    expect(pfc.every((t) => t.kind === 'desafio' && t.problem?.band === 'forte')).toBe(true)
+    // hoje os Fortes de PFC do banco pedem a teoria de outras habilidades: o plano diz, e não põe outra coisa no lugar
+    if (!pfc.length) expect(plans(state).current.notes.find((n) => n.code === 'olympic-gap')?.message).toMatch(/^Princípio fundamental da contagem em Forte: /)
   })
 
   it('Cenário F: pronta para desafios e nenhum cadastrado → limitação; sem aulas no lugar', () => {
@@ -234,27 +242,29 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(lists.length).toBeGreaterThan(0)
     const state = doneBefore(ready, lists, 'bem')
     const p = plans(state)
-    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toMatch(/Ângulos e paralelas/)
-    const angulos = tasksOf(state).filter((t) => t.skillId === 'geo.angulos')
-    // você pediu para continuar com o curso (padrão): só prática do curso, marcada — nunca aulas
-    expect(angulos.length).toBeGreaterThan(0)
-    expect(angulos.every((t) => t.substitute && (t.kind === 'fixacao' || t.kind === 'embasamento'))).toBe(true)
-    // sem essa preferência: nada no lugar
+    expect(p.current.limitations.find((l) => l.code === 'no-challenges')?.message).toBe(
+      'Sem problema no banco para Ângulos e paralelas em Sólido. O Atlas não inventa problemas nem põe outra coisa no lugar.',
+    )
+    // nada entra no lugar do problema que falta (D8): nem aula, nem prática do curso, com ou sem "continuar com o curso"
+    expect(tasksOf(state).some((t) => t.skillId === 'geo.angulos')).toBe(false)
     const off = run(state, { type: 'setKeepUnPractice', value: false })
     expect(tasksOf(off).some((t) => t.skillId === 'geo.angulos')).toBe(false)
   })
 
-  it('com o banco da Olimpíada Exemplo: PFC pronta para desafios recebe o desafio acessível mais fácil, com link oficial', () => {
+  it('com o banco da Olimpíada Exemplo: PFC "sei usar" recebe problemas de Sólido com PFC como principal, com link oficial', () => {
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
-    const ready = run(initialState, declare('uso', 'cnt.pfc'))
+    const state = run(initialState, declare('uso', 'cnt.pfc'))
     vi.setSystemTime(new Date(`${WED}T10:00:00`))
-    const lists = buildSkillsView(ready, catalog).materials.get('cnt.pfc')!.embasamento.map((i) => i.id)
-    const state = doneBefore(ready, lists, 'bem')
     const challenges = tasksOf(state).filter((t) => t.kind === 'desafio' && t.skillId === 'cnt.pfc')
     expect(challenges.length).toBeGreaterThan(0)
-    // A classificação v2 torna a questão de 2022 a mais acessível para PFC.
-    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-2', practiceLevel: 3 })
-    expect(challenges[0].url).toMatch(/^https:\/\/example\.org\/file\/d\//)
+    const byId = new Map(getBankSnapshot().classifications.map((c) => [c.id, c]))
+    for (const task of challenges) {
+      expect(byId.get(task.problem!.problemId)).toMatchObject({ mainSkill: 'cnt.pfc', band: 'solido' })
+      expect(task.minutes).toBe(byId.get(task.problem!.problemId)!.minutes)
+      expect(task.url).toMatch(/^https:\/\/example\.org\/file\/d\//)
+    }
+    // o primeiro é o da parte baixa da faixa
+    expect(challenges[0]).toMatchObject({ itemId: 'ob:p-1', practiceLevel: 3 })
     expect(plans(state).current.limitations.map((l) => l.code)).not.toContain('no-challenges')
   })
 

@@ -578,6 +578,12 @@ export interface SessionRequest extends SelectorState {
   /** minutos já gastos em cada problema em andamento, quando o app souber */
   minutesSpent?: Record<string, number>
   nudge?: Nudge
+  /**
+   * Problemas que não entram nesta sessão: já estão em outra sessão do plano da semana.
+   * Não é lacuna do banco (nenhum motivo é dito por causa deles), e vale também para o
+   * problema em andamento, que continua na sessão em que já está.
+   */
+  exclude?: Iterable<string>
 }
 
 export type ProblemRole =
@@ -668,7 +674,8 @@ export function planSession(request: SessionRequest): SessionPlan {
 
   const items: SessionItem[] = []
   const gaps: Gap[] = []
-  const picked = new Set<string>()
+  const elsewhere = new Set(request.exclude ?? [])
+  const picked = new Set<string>(elsewhere)
   let planned = 0
   /** faltam menos de `slack` minutos para o alvo */
   const full = (target: number) => planned >= target - slack
@@ -689,6 +696,7 @@ export function planSession(request: SessionRequest): SessionPlan {
     .map(([problemId, open]) => ({ problemId, open, since: firstPause(open) }))
     .sort((a, b) => (a.since === b.since ? (a.problemId < b.problemId ? -1 : 1) : a.since - b.since))
   for (const { problemId, open } of ongoing) {
+    if (elsewhere.has(problemId)) continue
     const problem = ctx.byId.get(problemId)
     const estimate = problem?.minutes ?? SELECT.unclassifiedMinutes
     const spent = request.minutesSpent?.[problemId]
@@ -733,6 +741,7 @@ export function planSession(request: SessionRequest): SessionPlan {
 
   // 3 e 5. a frente: cada habilidade recebe um longo ou dois curtos, em rodízio
   const focus = [...new Set(request.focus)]
+  const asked = request.nudge && activeNudge(ctx, request.nudge.skillId, request.nudge)
   const taken = new Map<string, OlympicProblemV2[]>()
   let cursor = 0
   const fill = (target: number, role: 'frente' | 'extra', skip: ReadonlySet<string>) => {
@@ -754,6 +763,8 @@ export function planSession(request: SessionRequest): SessionPlan {
         if (!result.choice) break
         const { problem, mode, why } = result.choice
         add({ kind: 'problema', role, problemId: problem.id, skillId, band: problem.band, minutes: problem.minutes, mode, why })
+        // o botão achou outro problema: o que estava na tela não volta nesta sessão
+        if (asked && asked.skillId === skillId && problem.id !== asked.problemId) picked.add(asked.problemId)
         taken.set(skillId, [...before, problem])
         took += 1
       }
