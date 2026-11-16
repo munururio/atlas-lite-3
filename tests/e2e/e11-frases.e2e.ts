@@ -10,7 +10,11 @@ test('e11: frases de contexto (sessão, véspera de Português, várias provas)'
   // console.error, não como pageerror; por isso os dois
   context.on('weberror', (e) => errs.push(e.error().message))
   context.on('console', (m) => { if (m.type() === 'error') errs.push(m.text()) })
-  const h1 = async () => (await page.locator('main h1').first().innerText()).trim()
+  // enquanto o banco carrega, Hoje mostra um título provisório; a frase de contexto só aparece depois
+  const h1 = async () => {
+    await expect(page.locator('main h1').first()).not.toHaveText('Seu treino de hoje')
+    return (await page.locator('main h1').first().innerText()).trim()
+  }
   const nav = () => page.getByRole('navigation', { name: 'Principal' }).last()
 
   await page.goto('/#/'); await page.evaluate(() => localStorage.clear()); await page.reload()
@@ -39,6 +43,7 @@ test('e11: frases de contexto (sessão, véspera de Português, várias provas)'
   for (let i = 0; i < 6; i++) {
     const tab = await context.newPage()
     await tab.goto('/#/')
+    await expect(tab.locator('main h1').first()).not.toHaveText('Seu treino de hoje')
     seen.add((await tab.locator('main h1').first().innerText()).trim())
     await tab.close()
   }

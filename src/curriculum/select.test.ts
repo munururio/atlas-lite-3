@@ -991,7 +991,7 @@ describe('com o banco atual', () => {
 
   it('o banco carrega com as classificações v2', () => {
     expect(getBankSnapshot().issues).toEqual([])
-    expect(getBankSnapshot().classifications.length).toBeGreaterThanOrEqual(45)
+    expect(getBankSnapshot().classifications).toHaveLength(103)
   })
 
   it('PFC "Sei usar": a sessão começa com dois problemas de Sólido com PFC como principal, de tipos diferentes', () => {
@@ -1025,12 +1025,18 @@ describe('com o banco atual', () => {
     expect(unmetRequirements(bankState({ [COMB]: 'uso', [EQ]: 'uso' }), q16)).toEqual([])
   })
 
-  it('Combinações em Forte hoje: o banco tem um problema só; tentado, falta problema e o seletor diz', () => {
+  it('Combinações em Forte: oferece outro inédito e só indica falta depois de todos os candidatos tentados', () => {
     const declared = { [COMB]: 'domino' as const, [EQ]: 'uso' as const }
     const first = chooseProblem(bankState(declared), COMB)
     expect(first.choice?.problem.id).toBe('p-15')
     const after = chooseProblem(bankState(declared, [attempt('p-15', 'ideia', 1)]), COMB)
-    expect(after.choice).toBeUndefined()
-    expect(after.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
+    expect(after.choice?.problem.id).toBe('exemplo-2009-q13')
+    expect(after.gaps).toEqual([])
+
+    const candidates = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte')
+    const attempts = candidates.map((p) => attempt(p.id, 'ideia', 1))
+    const exhausted = chooseProblem(bankState(declared, attempts), COMB)
+    expect(exhausted.choice).toBeUndefined()
+    expect(exhausted.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
   })
 })

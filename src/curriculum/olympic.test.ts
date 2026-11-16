@@ -88,6 +88,18 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(raw).toEqual(before)
   })
 
+  it('preserva o aviso de curadoria na validação e na revalidação', () => {
+    const raw = { ...problemV2(), warning: 'A solução oficial contém erro no item (b). A errata não corrige.' }
+    const result = validateProblemV2(raw, 'atlas', known)
+    expect(result).toEqual(raw)
+    expect(validateProblemV2(result, 'atlas', known)).toEqual(raw)
+    expect(validateProblem({ ...problem('aviso'), warning: raw.warning }, 'pessoal', known)).toMatch(/schema v2/)
+  })
+
+  it.each([null, 1, [], {}, '', ' ', ' Aviso', 'Aviso '])('recusa aviso inválido: %j', (warning) => {
+    expect(validateProblemV2({ ...problemV2(), warning }, 'atlas', known)).toMatch(/warning/)
+  })
+
   it.each(['teoria', 'aplicacao', 'fluencia'] as const)('aceita o nível de pré-requisito %s', (as) => {
     const raw = problemV2()
     raw.requires[0].as = as
@@ -278,7 +290,8 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
     const state = { olympic: { problems: [personal], attempts } }
     const before = structuredClone(state)
     const view = olympicOf(state)
-    expect(view.problems).toHaveLength(46)
+    // banco carregado (45 do PR-B2 + 58 do lote B4a) + o problema pessoal
+    expect(view.problems).toHaveLength(104)
     expect(view.problems.find(p => p.id === personal.id)).toEqual({ ...personal, review: { status: 'a-reclassificar' } })
     expect(view.attempts).toEqual(attempts)
     expect(view.attempts.every(a => view.problems.some(p => p.id === a.problemId))).toBe(true)
