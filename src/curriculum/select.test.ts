@@ -151,6 +151,19 @@ describe('candidatos (D8.1)', () => {
     expect(chosenId(s)).toBe('z-novo')
   })
 
+  it('o mesmo problema em outra fonte não ocupa duas vagas da sessão', () => {
+    const a = problem('a', PFC, 'aquecimento')
+    const b = problem('b', PFC, 'aquecimento', { sameAs: ['a'] })
+    const c = problem('c', PFC, 'aquecimento')
+    expect(idsOf(session({ problems: [a, b] }, { sessionMinutes: 50 }))).toEqual(['a'])
+    expect(idsOf(session({ problems: [a, b, c] }, { sessionMinutes: 50 }))).toEqual(['a', 'c'])
+    // nos dois sentidos, e também no que quem chama exclui
+    expect(chosenId({ problems: [a, b, c] }, PFC, { exclude: ['a'] })).toBe('c')
+    expect(chosenId({ problems: [a, b, c] }, PFC, { exclude: ['b'] })).toBe('c')
+    // e o botão "outro" não oferece o mesmo problema de novo
+    expect(chosenId({ problems: [a, b, c] }, PFC, { nudge: { skillId: PFC, kind: 'outro', problemId: 'a', at: at(1) } })).toBe('c')
+  })
+
   it('link: problema sem link conferido não é candidato, e o motivo é dito', () => {
     const s: Scenario = { problems: [problem('sem-data', PFC, 'aquecimento', { verifiedAt: '' }), problem('http', PFC, 'aquecimento', { links: { statement: 'http://example.org/p.pdf', solutionKind: 'nenhuma' } })] }
     const { choice, gaps } = choose(s)
@@ -272,6 +285,21 @@ describe('esticar (D8.2)', () => {
     expect(choose({ problems, declared, attempts: [...stretched, attempt('s3', 'sozinho', 4), attempt('s4', 'sozinho', 5)] }).choice).toMatchObject({ band: 'forte', mode: 'esticar' })
   })
 
+  it('uma revanche depois da sequência encerra o sinal: os 2 seguidos têm de ser os últimos resultados', () => {
+    const attempts = [attempt('s1', 'sozinho', 1), attempt('s2', 'caminho', 2)]
+    expect(skillSignal(stateOf({ problems, declared, attempts }), PFC)).toBe('esticar')
+    // tentou de novo o s2 e não soube começar: o último resultado não é mais um sucesso
+    const retried: Scenario = { problems, declared, attempts: [...attempts, attempt('s2', 'nao-comecei', 3)] }
+    expect(skillSignal(stateOf(retried), PFC)).toBeUndefined()
+    expect(choose(retried).choice).toMatchObject({ band: 'solido', mode: 'trabalho' })
+    // a revanche resolvida também não estica: problema já visto não é resultado da sequência
+    const solvedAgain: Scenario = { problems, declared, attempts: [...attempts, attempt('s2', 'sozinho', 3)] }
+    expect(skillSignal(stateOf(solvedAgain), PFC)).toBeUndefined()
+    // mais 2 inéditos seguidos depois dela, e estica de novo
+    const again: Scenario = { problems, declared, attempts: [...retried.attempts!, attempt('s3', 'sozinho', 4), attempt('s4', 'sozinho', 5)] }
+    expect(choose(again).choice).toMatchObject({ band: 'forte', mode: 'esticar' })
+  })
+
   it('na sessão, só a 1ª escolha da habilidade estica', () => {
     const plan = session({ problems, declared, attempts: [attempt('s1', 'sozinho', 1), attempt('s2', 'sozinho', 2)] }, { olympicMinutes: 40, sessionMinutes: 40 })
     expect(problemsOf(plan).map((p) => [p.problemId, p.mode])).toEqual([
@@ -321,6 +349,20 @@ describe('depois de travar (D8.3)', () => {
     // travou: vem o topo da anterior; registrada essa tentativa, a escolha volta à faixa de trabalho
     expect(chosenId({ declared, problems, attempts: stuck })).toBe('a-topo')
     expect(choose({ declared, problems, attempts: [...stuck, attempt('a-topo', 'sozinho', 3)] }).choice).toMatchObject({ band: 'solido', mode: 'trabalho' })
+  })
+
+  it('uma revanche depois de travar encerra o sinal, como qualquer tentativa seguinte', () => {
+    const problems = [...tried, problem('s-alta', PFC, 'solido', { withinBand: 'alta' }), problem('a-topo', PFC, 'aquecimento', { withinBand: 'alta' })]
+    expect(skillSignal(stateOf({ declared, problems, attempts: stuck }), PFC)).toBe('parte-baixa')
+    const retried: Scenario = { declared, problems, attempts: [...stuck, attempt('s1', 'ideia', 3)] }
+    expect(skillSignal(stateOf(retried), PFC)).toBeUndefined()
+    expect(choose(retried).choice).toMatchObject({ band: 'solido', mode: 'trabalho' })
+    // o mesmo para "faltou a ideia" e para "faltou teoria"
+    for (const missing of ['ideia', 'teoria'] as const) {
+      const marked = [attempt('s1', 'nao-comecei', 1, { missing })]
+      expect(skillSignal(stateOf({ declared, problems, attempts: marked }), PFC)).toBe(missing === 'ideia' ? 'mesmo-tipo' : 'faltou-teoria')
+      expect(skillSignal(stateOf({ declared, problems, attempts: [...marked, attempt('s1', 'com-dica', 2, { help: 'solucao' })] }), PFC)).toBeUndefined()
+    }
   })
 
   it('"faltou teoria" é a única rota para a teoria: o sinal é dito e o problema segue na mesma faixa', () => {
@@ -540,6 +582,30 @@ describe('tempo olímpico da sessão (D7)', () => {
     expect(idsOf(plan)).toEqual(['d1', 'd2', 'un:aula-pfc', 'un:fixacao-pfc', 'p2'])
     // "só problemas hoje" dispensa a aula, e o problema volta à frente
     expect(idsOf(session(s, { focus: [PFC, DIV], un, onlyProblems: true })).slice(0, 2)).toEqual(['p2', 'p3'])
+  })
+
+  it('se a aula de "faltou teoria" não cabe, o problema da habilidade espera a próxima sessão', () => {
+    const s: Scenario = {
+      declared,
+      problems: [short('p1'), short('p2'), short('p3'), short('d1', DIV), short('d2', DIV), short('d3', DIV), short('d4', DIV)],
+      attempts: [attempt('p1', 'nao-comecei', 1, { missing: 'teoria' })],
+    }
+    const long: UnNeed[] = [{ id: 'un:aula-pfc', skillId: PFC, reason: 'faltou-teoria', minutes: 70 }]
+    const plan = session(s, { focus: [PFC, DIV], un: long })
+    // a aula não coube depois dos 40 min de problemas; o resto da sessão não leva problema de PFC
+    expect(plan.unLeftOut).toEqual([{ id: 'un:aula-pfc', why: 'nao-coube' }])
+    expect(idsOf(plan)).toEqual(['d1', 'd2', 'd3', 'd4'])
+    expect(problemsOf(plan).some((p) => p.skillId === PFC)).toBe(false)
+    // coube a aula, não a Fixação: ainda espera
+    const half: UnNeed[] = [
+      { id: 'un:aula-pfc', skillId: PFC, reason: 'faltou-teoria', minutes: 20 },
+      { id: 'un:fixacao-pfc', skillId: PFC, reason: 'faltou-teoria', minutes: 45 },
+    ]
+    const partial = session(s, { focus: [PFC, DIV], un: half })
+    expect(idsOf(partial)).toEqual(['d1', 'd2', 'un:aula-pfc', 'd3'])
+    expect(partial.unLeftOut).toEqual([{ id: 'un:fixacao-pfc', why: 'nao-coube' }])
+    // "só problemas hoje" é escolha sua: dispensa a aula e o problema entra
+    expect(idsOf(session(s, { focus: [PFC, DIV], un: long, onlyProblems: true })).slice(0, 2)).toEqual(['p2', 'p3'])
   })
 
   it('tempo olímpico e sessão são ajustáveis', () => {

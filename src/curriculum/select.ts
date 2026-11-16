@@ -199,12 +199,14 @@ export function unmetRequirements(state: SelectorState, problem: OlympicProblemV
 
 // ── Histórico, lido uma vez ───────────────────────────────────────────────
 
-/** 1ª tentativa de um problema classificado (problema inédito), na habilidade principal dele. */
+/** Tentativa de um problema classificado, na habilidade principal dele. */
 interface Entry {
   problem: OlympicProblemV2
   attempt: Attempt
   band: number
-  /** "sozinho" ou "achei o caminho", sem ajuda */
+  /** 1ª tentativa do problema (inédito). Uma revanche não é sucesso nem falha, mas encerra os sinais */
+  first: boolean
+  /** "sozinho" ou "achei o caminho", sem ajuda, num problema inédito */
   success: boolean
 }
 
@@ -213,7 +215,9 @@ interface Context {
   byId: Map<string, OlympicProblemV2>
   /** já tentados ou em andamento, com o mesmo problema em outra fonte (`sameAs`) */
   seen: Set<string>
-  /** por habilidade principal: as 1ªs tentativas, em ordem */
+  /** cada problema com os que são o mesmo em outra fonte (`sameAs`, nos dois sentidos) */
+  same: Map<string, Set<string>>
+  /** por habilidade principal: todas as tentativas, em ordem (revanches incluídas) */
   trails: Map<string, Entry[]>
   /** por habilidade principal: o último problema tentado */
   lastOf: Map<string, OlympicProblemV2>
@@ -254,22 +258,23 @@ function contextOf(state: SelectorState): Context {
     const problem = byId.get(attempt.problemId)
     if (!problem) continue
     lastOf.set(problem.mainSkill, problem)
-    if (!first) continue
     const meaning = attemptMeaning(attempt)
-    const entry: Entry = { problem, attempt, band: bandIndex(problem.band), success: meaning === 'independente' || meaning === 'estrategia' }
+    const entry: Entry = { problem, attempt, band: bandIndex(problem.band), first, success: first && (meaning === 'independente' || meaning === 'estrategia') }
     const trail = trails.get(problem.mainSkill)
     if (trail) trail.push(entry)
     else trails.set(problem.mainSkill, [entry])
   }
   for (const id of Object.keys(state.inProgress)) mark(id)
-  return { state, byId, seen, trails, lastOf, confirmed }
+  return { state, byId, seen, same, trails, lastOf, confirmed }
 }
 
 // ── Sinais do histórico (valem só para a próxima escolha) ─────────────────
 
 /**
  * O que as últimas tentativas da habilidade pedem da próxima escolha. Só olha o fim do
- * histórico: a tentativa seguinte, em qualquer faixa, já encerra o sinal.
+ * histórico: a tentativa seguinte, em qualquer faixa, já encerra o sinal. Só problemas
+ * inéditos dão sinal; uma revanche não dá nenhum, mas é uma tentativa seguinte: encerra
+ * o que havia.
  *   • faltou-teoria: a última, na faixa de trabalho, falhou com "faltou teoria". É a
  *     única rota para a teoria (D9): quem chama põe a aula; o problema segue na faixa;
  *   • parte-baixa: as 2 últimas foram "não soube começar" na faixa de trabalho;
@@ -281,10 +286,10 @@ export type Signal = 'faltou-teoria' | 'parte-baixa' | 'mesmo-tipo' | 'esticar'
 function signalOf(ctx: Context, skillId: string, work: number): Signal | undefined {
   const trail = ctx.trails.get(skillId) ?? []
   const last = trail.at(-1)
-  if (!last || last.band !== work) return undefined
+  if (!last || !last.first || last.band !== work) return undefined
   const stuck = !last.success
   if (stuck && last.attempt.missing === 'teoria') return 'faltou-teoria'
-  const tail = (n: number, test: (e: Entry) => boolean) => trail.length >= n && trail.slice(-n).every((e) => e.band === work && test(e))
+  const tail = (n: number, test: (e: Entry) => boolean) => trail.length >= n && trail.slice(-n).every((e) => e.first && e.band === work && test(e))
   if (tail(SELECT.easierAfter, (e) => e.attempt.result === 'nao-comecei')) return 'parte-baixa'
   if (stuck && last.attempt.missing === 'ideia') return 'mesmo-tipo'
   if (tail(SELECT.stretchAfter, (e) => e.success)) return 'esticar'
@@ -352,8 +357,10 @@ function candidates(
     const wants = listPt(blockedBy.map((u) => `${nameOf(u.skill)} (${REQUIREMENT_MEANING[u.as]})`))
     return gap('pre-requisito', `${linked.length === 1 ? 'o problema inédito pede' : `os ${linked.length} problemas inéditos pedem`} antes ${wants}.`, { blockedBy })
   }
-  // o que já está na sessão ou não cabe no tempo não é lacuna do banco: só não entra agora
-  return { list: ready.filter((p) => !opts.exclude?.has(p.id) && p.minutes <= (opts.maxMinutes ?? Infinity)) }
+  // o que já está na sessão (o problema, ou o mesmo em outra fonte) ou não cabe no tempo não
+  // é lacuna do banco: só não entra agora
+  const excluded = (id: string) => !!opts.exclude && (opts.exclude.has(id) || [...(ctx.same.get(id) ?? [])].some((other) => opts.exclude!.has(other)))
+  return { list: ready.filter((p) => !excluded(p.id) && p.minutes <= (opts.maxMinutes ?? Infinity)) }
 }
 
 // ── Ordem dentro dos candidatos ───────────────────────────────────────────
@@ -647,6 +654,9 @@ function pickMaintenance(ctx: Context, due: MaintenanceDue[], opts: Pick<PickOpt
  *   4. Curso, só o que tem motivo concreto, no que resta da sessão;
  *   5. se ainda sobra tempo, mais problemas (começando por outra habilidade da frente).
  *
+ * Depois de "faltou teoria", o problema da habilidade só entra depois da aula e da
+ * Fixação dela: se alguma não coube na sessão, ele espera a próxima.
+ *
  * Sem motivo para o curso, ou com "só problemas hoje", a sessão inteira é de problemas. Sem
  * candidato, o motivo vai em `gaps` e o tempo fica vazio.
  */
@@ -764,8 +774,11 @@ export function planSession(request: SessionRequest): SessionPlan {
     else add({ kind: 'un', id: need.id, ...(need.skillId && { skillId: need.skillId }), reason: need.reason, minutes: need.minutes, why: UN_REASON_LABEL[need.reason] })
   }
 
-  // 5. o tempo olímpico pode ocupar a sessão inteira
-  fill(sessionMinutes, 'extra', new Set())
+  // 5. o tempo olímpico pode ocupar a sessão inteira. Se a aula de "faltou teoria" não coube,
+  // o problema da habilidade continua esperando por ela; "só problemas hoje" dispensa a aula
+  const leftOut = new Set(unLeftOut.flatMap((left) => (left.why === 'nao-coube' ? [left.id] : [])))
+  const stillWaiting = new Set(un.flatMap((need) => (need.reason === 'faltou-teoria' && need.skillId && leftOut.has(need.id) ? [need.skillId] : [])))
+  fill(sessionMinutes, 'extra', stillWaiting)
 
   const sum = (kind: SessionItem['kind']) => items.reduce((n, item) => n + (item.kind === kind ? item.minutes : 0), 0)
   return {
