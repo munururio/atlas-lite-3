@@ -27,17 +27,20 @@ function TaskKind({ task }: { task: PlannedTask }) {
 
 /**
  * Uma tarefa do plano: concluir (círculo), abrir (linha) e adiar para depois
- * desta sessão. Revisões abrem a fila de Revisão; desafios olímpicos abrem a
- * habilidade, onde a tentativa é registrada.
+ * desta sessão. Revisões abrem a fila de Revisão; os problemas da sessão abrem a
+ * tela Hoje, onde a tentativa é registrada (ver `ProblemTaskRow`).
  */
 export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionDate: string }) {
   const isReview = task.source === 'review'
   const isChallenge = task.kind === 'desafio'
   // a revisão abre direto na tela de Revisão, mesmo se for de uma sessão futura
+  // o problema escolhido pelo seletor é registrado em Hoje, na própria sessão
   const href = isReview
     ? `/revisao?item=${encodeURIComponent(task.itemId)}`
     : isChallenge
-      ? `/habilidade/${task.skillId}`
+      ? task.problem || !task.skillId
+        ? '/'
+        : `/habilidade/${task.skillId}`
       : `/estudar/${task.itemId}`
 
   const toggle = () => {

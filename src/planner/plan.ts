@@ -205,9 +205,11 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   /** problemas que já estão numa sessão deste plano (ou foram planejados antes dele): não se repetem */
   const plannedProblems = new Set<string>()
   if (olympic) {
+    // "feito" sem dia é o que uma semana anterior do plano já reservou; o que tem dia foi tentado
+    // ou pausado de verdade, e isso o seletor lê do histórico (um problema pausado continua)
     for (const [id, entry] of Object.entries(input.progress)) {
       const problemId = problemIdOf(id)
-      if (problemId && entry.status === 'done' && entry.completedOn !== today) plannedProblems.add(problemId)
+      if (problemId && entry.status === 'done' && !entry.completedOn) plannedProblems.add(problemId)
     }
   }
   const olympicGaps: Gap[] = []

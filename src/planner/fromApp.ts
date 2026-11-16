@@ -75,12 +75,17 @@ export function plannerInputFrom(args: {
     Object.entries(state.records).map(([id, record]) => [id, { status: record.status, completedOn: day(record.completedAt) }]),
   )
   // desafio tentado hoje conta como feito na sessão de hoje; pausado hoje também
-  // (bater o tempo não é falha, plano D7: ele continua na próxima sessão)
-  const touchedToday = [
-    ...olympic.attempts.filter((attempt) => day(attempt.at) === args.today).map((attempt) => attempt.problemId),
-    ...Object.entries(olympic.inProgress).filter(([, open]) => open.pauses.some((at) => day(at) === args.today)).map(([problemId]) => problemId),
+  // (bater o tempo não é falha, plano D7: ele continua na próxima sessão). O de um dia
+  // anterior conta naquele dia: uma sessão só de problemas também é uma sessão feita na
+  // semana. O dia mais recente fica; nada disso tira um problema em andamento do plano
+  const touched = [
+    ...olympic.attempts.map((attempt) => ({ problemId: attempt.problemId, on: day(attempt.at)! })),
+    ...Object.entries(olympic.inProgress).flatMap(([problemId, open]) => open.pauses.map((at) => ({ problemId, on: day(at)! }))),
   ]
-  for (const problemId of touchedToday) progress[challengeActivityId(problemId)] = { status: 'done', completedOn: args.today }
+  for (const { problemId, on } of touched) {
+    const id = challengeActivityId(problemId)
+    if (on <= args.today && !(progress[id]?.completedOn && progress[id].completedOn! >= on)) progress[id] = { status: 'done', completedOn: on }
+  }
 
   return {
     today: args.today,
