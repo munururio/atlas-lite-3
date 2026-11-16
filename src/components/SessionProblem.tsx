@@ -9,7 +9,7 @@ import { useOlympic } from '../state/olympic'
 import { getTodayChoices, setNudge } from '../state/today'
 import { AttemptButtons, ProblemLink, SolutionLink } from './OlympicItems'
 import { minutesLabel } from './PlanItems'
-import { StatusIcon } from './StudyMeta'
+import { KIND_META, StatusIcon } from './StudyMeta'
 import { toast } from './Toast'
 
 const PROBLEM_PREFIX = 'ob:'
@@ -59,6 +59,8 @@ export function ProblemTaskRow({
     if (!task.skillId) return
     const previous = getTodayChoices().nudge
     setNudge({ skillId: task.skillId, kind, problemId, at: new Date().toISOString() })
+    // o pedido troca a escolha: o problema fecha, mesmo se continuar na sessão
+    if (open) onToggle()
     toast(`${asked} · vale só para esta escolha`, { label: 'Desfazer', onAction: () => setNudge(previous) })
   }
 
@@ -88,7 +90,7 @@ export function ProblemTaskRow({
           <span className="min-w-0 flex-1">
             <span className={cn('block truncate text-[14px] leading-snug', task.done ? 'text-faint line-through decoration-line' : 'text-ink')}>{task.title}</span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
-              <span>Problema</span>
+              <span>{KIND_META.desafio.label}</span>
               {planned?.band && <span>{BAND_LABEL[planned.band]}</span>}
               <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
               {status && <span className={cn(!task.done && 'text-violet-soft')}>{status}</span>}

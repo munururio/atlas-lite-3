@@ -15,6 +15,7 @@ import {
   legacyChallengeResult,
   nextChallenge,
   nextHelp,
+  helpAfterMissingIdea,
   helpSteps,
   parseOlympicBank,
   problemLabel,
@@ -542,6 +543,20 @@ describe('novo registro da tentativa (PR-P1, plano D2 e D9)', () => {
     expect(helpSteps(problem('b'))).toEqual([])
     expect([undefined, 'dica-1', 'dica-2', 'solucao'].map((seen) => nextHelp(twoHints, seen as never))).toEqual(['dica-1', 'dica-2', 'solucao', undefined])
     expect(nextHelp(noHints, undefined)).toBe('solucao')
+    // "faltou a ideia" (H, marco 2, item 7): dica 1, depois dica 2, depois a solução
+    const stuck = { result: 'nao-comecei', missing: 'ideia' } as const
+    expect(helpAfterMissingIdea(twoHints, stuck)).toBe('dica-1')
+    expect(helpAfterMissingIdea(twoHints, stuck, { help: 'dica-1' })).toBe('dica-2')
+    expect(helpAfterMissingIdea(twoHints, stuck, { help: 'dica-2' })).toBe('solucao')
+    expect(helpAfterMissingIdea(twoHints, stuck, { help: 'solucao' })).toBeUndefined()
+    // a ajuda já usada na própria tentativa conta: não se oferece de novo
+    expect(helpAfterMissingIdea(twoHints, { result: 'ideia', missing: 'ideia', help: 'dica-1' })).toBe('dica-2')
+    // sem dica confiável, vai direto à solução
+    expect(helpAfterMissingIdea(noHints, stuck)).toBe('solucao')
+    expect(helpAfterMissingIdea({ ...noHints, solutionUrl: undefined }, stuck)).toBeUndefined()
+    // só para quem não resolveu e marcou a ideia: o resto não muda nada (D9)
+    for (const missing of ['teoria', 'conta', 'tempo', undefined] as const) expect(helpAfterMissingIdea(twoHints, { result: 'nao-comecei', missing })).toBeUndefined()
+    for (const result of ['caminho', 'com-dica'] as const) expect(helpAfterMissingIdea(twoHints, { result, missing: 'ideia' })).toBeUndefined()
   })
 
   it('a ajuda pedida é registrada na tentativa, a maior delas, e encerra o andamento', () => {

@@ -294,3 +294,146 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(withMine(done).current.notes.map((n) => n.code)).not.toContain('custom-unplanned')
   })
 })
+
+// ── PR-P4: o plano usa o seletor (plano D7, D9, D10 e D12) ────────────────
+
+describe('tempo olímpico na sessão, a partir do estado do app (PR-P4)', () => {
+  const declare = (level: 'nao-estudei' | 'teoria' | 'uso' | 'domino', ...skillIds: string[]): Action => ({ type: 'declareSkills', skillIds, level })
+  const PFC = 'cnt.pfc'
+  const PROB_C = 'p-1'
+  const PROB_A = 'p-2'
+  const declaredYesterday = (...actions: Action[]) => {
+    vi.setSystemTime(new Date('2026-10-20T08:00:00'))
+    const state = run(initialState, ...actions)
+    vi.setSystemTime(new Date(`${WED}T10:00:00`))
+    return state
+  }
+  const pathSkills = SKILLS.filter((s) => s.weight >= 2).map((s) => s.id)
+  const attempt = (id: string, problemId: string, at: string, result: 'sozinho' | 'caminho' | 'nao-comecei', extra: object = {}): Action => ({
+    type: 'recordAttempt',
+    attempt: { id, problemId, at, result, ...extra },
+  })
+
+  it('D12, exemplo 1: "Sei usar" vai direto aos problemas de Sólido; o resto depende de haver motivo para o curso', () => {
+    const state = declaredYesterday(declare('uso', PFC))
+    const today = plans(state).todaySession!
+    const byId = new Map(getBankSnapshot().classifications.map((c) => [c.id, c]))
+    const problems = today.tasks.filter((t) => t.kind === 'desafio')
+    // nada de Embasamento obrigatório nem desafios bloqueados: dois problemas de PFC, em Sólido
+    expect(problems.map((t) => t.itemId)).toEqual([`ob:${PROB_C}`, `ob:${PROB_A}`])
+    for (const t of problems) {
+      expect(byId.get(t.problem!.problemId)).toMatchObject({ mainSkill: PFC, band: 'solido' })
+      expect(t.problem).toMatchObject({ band: 'solido', role: 'frente', mode: 'trabalho' })
+    }
+    expect(today.tasks.slice(0, 2).map((t) => t.kind)).toEqual(['desafio', 'desafio'])
+    expect(today.tasks.some((t) => t.skillId === PFC && t.kind !== 'desafio')).toBe(false)
+    // o resto: uma habilidade do caminho ainda não teve a teoria estudada, então entra a aula dela
+    const un = today.tasks.filter((t) => t.kind !== 'desafio')
+    expect(un.length).toBeGreaterThan(0)
+    expect(un[0]).toMatchObject({ kind: 'aula', step: 'aprender', unReason: 'teoria' })
+    expect(un.every((t) => t.unReason === 'teoria' || t.unReason === 'fixacao')).toBe(true)
+    expect(un.some((t) => t.kind === 'embasamento')).toBe(false)
+  })
+
+  it('"só problemas hoje": o curso sai da sessão de hoje, por escolha sua, e volta na seguinte', () => {
+    const state = declaredYesterday(declare('uso', PFC))
+    const p = buildPlans({ today: WED, catalog, state, exams: [], choices: { onlyProblems: true } })
+    expect(p.todaySession!.tasks.map((t) => t.itemId)).toEqual([`ob:${PROB_C}`, `ob:${PROB_A}`])
+    expect(p.current.notes.map((n) => n.code)).toContain('only-problems')
+    expect(p.upcoming!.tasks.some((t) => t.unReason === 'teoria')).toBe(true)
+    // a escolha é de hoje: a prévia da semana seguinte não a leva
+    expect(p.next.notes.map((n) => n.code)).not.toContain('only-problems')
+  })
+
+  it('sem motivo para o curso, a sessão de 90 min sai só com problemas (H, marco 2, item 4)', () => {
+    // todo o caminho com "Sei usar": teoria conhecida e Aquecimento declarado em tudo
+    const state = declaredYesterday(declare('uso', ...pathSkills))
+    const p = plans(state)
+    for (const session of [...p.current.sessions, ...p.next.sessions]) expect(session.tasks.every((t) => t.kind === 'desafio' && !!t.problem)).toBe(true)
+    const today = p.todaySession!
+    expect(today.budgetMinutes).toBe(90)
+    expect(today.plannedMinutes).toBeGreaterThanOrEqual(80)
+    expect(today.plannedMinutes).toBeLessThanOrEqual(100)
+    expect(today.tasks.every((t) => t.problem!.band === 'solido')).toBe(true)
+    // nenhum problema repetido na semana, nem na seguinte
+    const all = tasksOf(state).map((t) => t.itemId)
+    expect(new Set(all).size).toBe(all.length)
+  })
+
+  it('com "faltou teoria", a aula e uma Fixação entram, antes do próximo problema da habilidade (H, marco 2, item 4; D9)', () => {
+    const base = declaredYesterday(declare('uso', ...pathSkills))
+    const state = run(base, attempt('t1', PROB_C, '2026-10-20T15:00:00.000Z', 'nao-comecei', { missing: 'teoria' }))
+    const tasks = plans(state).todaySession!.tasks
+    const back = tasks.filter((t) => t.unReason === 'faltou-teoria')
+    expect(back.map((t) => [t.skillId, t.kind])).toEqual([
+      [PFC, 'aula'],
+      [PFC, 'fixacao'],
+    ])
+    expect(back[0].reason).toBe('Você marcou "faltou teoria" em Olimpíada Exemplo 2007 · Nível 1 · 1ª fase · Questão 23')
+    // é a única rota para a teoria: nada mais do curso entrou
+    expect(tasks.filter((t) => t.kind !== 'desafio')).toEqual(back)
+    // e o próximo problema de PFC vem depois da aula e da Fixação, na mesma faixa
+    const kinds = tasks.map((t) => (t.skillId === PFC ? (t.kind === 'desafio' ? 'problema' : 'un') : 'outro'))
+    expect(kinds.indexOf('problema')).toBeGreaterThan(kinds.lastIndexOf('un'))
+    expect(tasks.find((t) => t.skillId === PFC && t.kind === 'desafio')?.problem).toMatchObject({ band: 'solido' })
+    // sem a marca (faltou a ideia), nenhum curso entra
+    const idea = run(base, attempt('t1', PROB_C, '2026-10-20T15:00:00.000Z', 'nao-comecei', { missing: 'ideia' }))
+    expect(plans(idea).todaySession!.tasks.every((t) => t.kind === 'desafio')).toBe(true)
+    // estudada a aula e feita a Fixação depois da tentativa, o problema volta à frente
+    const at = '2026-10-20T18:00:00.000Z'
+    const studied: AtlasState = { ...state, records: Object.fromEntries(back.map((t) => [t.itemId, { itemId: t.itemId, status: 'done' as const, completedAt: at, updatedAt: at }])) }
+    const after = plans(studied).todaySession!.tasks
+    expect(after.every((t) => t.kind === 'desafio')).toBe(true)
+    expect(after[0]).toMatchObject({ skillId: PFC, kind: 'desafio' })
+  })
+
+  it('registrar ou pausar hoje não muda a forma da sessão de hoje: o problema fica nela, como feito', () => {
+    const state = declaredYesterday(declare('uso', PFC))
+    const before = plans(state).todaySession!.tasks
+    const solved = run(state, attempt('t1', PROB_C, `${WED}T10:30:00`, 'sozinho'))
+    const after = plans(solved).todaySession!.tasks
+    expect(after.map((t) => t.itemId)).toEqual(before.map((t) => t.itemId))
+    expect(after.map((t) => t.done)).toEqual(before.map((t) => t.itemId === `ob:${PROB_C}`))
+    // pausado hoje: bater o tempo não é falha; conta como feito hoje e continua na próxima sessão
+    vi.setSystemTime(new Date(`${WED}T10:40:00`))
+    const paused = run(state, { type: 'pauseProblem', problemId: PROB_A })
+    const p = plans(paused)
+    expect(p.todaySession!.tasks.map((t) => [t.itemId, t.done]).slice(0, 2)).toEqual([
+      [`ob:${PROB_C}`, false],
+      [`ob:${PROB_A}`, true],
+    ])
+    // na sessão seguinte, ele vem primeiro, em andamento
+    const tomorrow = buildPlans({ today: '2026-10-22', catalog, state: paused, exams: [] })
+    expect(tomorrow.todaySession!.tasks[0]).toMatchObject({ itemId: `ob:${PROB_A}`, done: false, problem: { role: 'andamento' } })
+  })
+
+  it('botões: valem só para a sessão de hoje, e a escolha continua a mesma depois de registrar', () => {
+    const state = declaredYesterday(declare('uso', ...pathSkills))
+    const normal = plans(state).todaySession!.tasks.filter((t) => t.skillId === PFC).map((t) => t.problem!.problemId)
+    const nudge = { skillId: PFC, kind: 'outro' as const, problemId: normal[0], at: `${WED}T10:05:00` }
+    const swapped = buildPlans({ today: WED, catalog, state, exams: [], choices: { nudge } })
+    const now = swapped.todaySession!.tasks.filter((t) => t.skillId === PFC).map((t) => t.problem!.problemId)
+    expect(now).not.toContain(normal[0])
+    expect(now[0]).toBe(normal[1])
+    // tentar o problema trocado não desfaz a troca na sessão de hoje
+    const tried = run(state, attempt('t1', now[0], `${WED}T10:30:00`, 'caminho'))
+    const kept = buildPlans({ today: WED, catalog, state: tried, exams: [], choices: { nudge } })
+    expect(kept.todaySession!.tasks.filter((t) => t.skillId === PFC).map((t) => t.problem!.problemId)).toEqual(now)
+    // a prévia da semana seguinte não leva o pedido
+    expect(swapped.next.notes.map((n) => n.code)).not.toContain('nudge-unmet')
+  })
+
+  it('véspera e dia de prova continuam bloqueando o treino olímpico (H, marco 2, item 9)', () => {
+    const state = declaredYesterday(declare('uso', ...pathSkills))
+    const exam: ExamView = { id: 'local-p4', subject: 'Português', date: '2026-10-22', type: 'trimestral', difficulty: 'normal', done: false, source: 'created', orphan: false }
+    const p = plans(state, [exam])
+    expect(p.todaySession).toBeUndefined()
+    expect(p.current.blockedDays.map((d) => [d.date, d.kind])).toEqual([
+      [WED, 'eve'],
+      ['2026-10-22', 'exam'],
+    ])
+    expect(p.current.sessions.filter((s) => s.kind === 'required').map((s) => s.date)).toEqual(['2026-10-23', '2026-10-24'])
+    expect(p.current.sessions.some((s) => s.date === WED || s.date === '2026-10-22')).toBe(false)
+    expect(p.current.sessions[0].tasks.every((t) => t.kind === 'desafio')).toBe(true)
+  })
+})
