@@ -1025,11 +1025,20 @@ describe('com o banco atual', () => {
     expect(unmetRequirements(bankState({ [COMB]: 'uso', [EQ]: 'uso' }), q16)).toEqual([])
   })
 
-  it('Combinações em Forte hoje: o banco tem um problema só; tentado, falta problema e o seletor diz', () => {
+  it('Combinações em Forte hoje: o banco tem um da Olimpíada Exemplo e três da Olimpíada Modelo (lote B4b); tentados todos, falta problema e o seletor diz', () => {
     const declared = { [COMB]: 'domino' as const, [EQ]: 'uso' as const }
-    const first = chooseProblem(bankState(declared), COMB)
-    expect(first.choice?.problem.id).toBe('p-15')
-    const after = chooseProblem(bankState(declared, [attempt('p-15', 'ideia', 1)]), COMB)
+    const forte = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte').map((p) => p.id).sort()
+    expect(forte).toEqual(['p-31', 'p-30', 'p-29', 'p-15'])
+    // um por vez, sempre inédito e sempre de Forte, até acabar
+    const tried: string[] = []
+    const attempts = () => tried.map((id, i) => attempt(id, 'ideia', i + 1))
+    for (let i = 0; i < forte.length; i++) {
+      const id = chooseProblem(bankState(declared, attempts()), COMB).choice?.problem.id
+      expect(forte, `escolha ${i + 1}: ${id}`).toContain(id)
+      expect(tried, `escolha ${i + 1}: ${id}`).not.toContain(id)
+      tried.push(id!)
+    }
+    const after = chooseProblem(bankState(declared, attempts()), COMB)
     expect(after.choice).toBeUndefined()
     expect(after.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
   })
