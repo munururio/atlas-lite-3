@@ -1042,7 +1042,7 @@ describe('com o banco atual', () => {
 
   it('o banco carrega com as classificações v2', () => {
     expect(getBankSnapshot().issues).toEqual([])
-    expect(getBankSnapshot().classifications).toHaveLength(103)
+    expect(getBankSnapshot().classifications).toHaveLength(176)
   })
 
   it('PFC "Sei usar": a sessão começa com dois problemas de Sólido com PFC como principal, de tipos diferentes', () => {
@@ -1078,15 +1078,25 @@ describe('com o banco atual', () => {
 
   it('Combinações em Forte: oferece outro inédito e só indica falta depois de todos os candidatos tentados', () => {
     const declared = { [COMB]: 'domino' as const, [EQ]: 'uso' as const }
-    const first = chooseProblem(bankState(declared), COMB)
-    expect(first.choice?.problem.id).toBe('p-15')
-    const after = chooseProblem(bankState(declared, [attempt('p-15', 'ideia', 1)]), COMB)
-    expect(after.choice?.problem.id).toBe('exemplo-2009-q13')
-    expect(after.gaps).toEqual([])
-
-    const candidates = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte')
-    const attempts = candidates.map((p) => attempt(p.id, 'ideia', 1))
-    const exhausted = chooseProblem(bankState(declared, attempts), COMB)
+    const forte = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte').map((p) => p.id).sort()
+    expect(forte).toEqual([
+      'p-31',
+      'p-30',
+      'p-29',
+      'p-15',
+      'exemplo-2009-q13',
+    ])
+    const tried: string[] = []
+    const attempts = () => tried.map((id, i) => attempt(id, 'ideia', i + 1))
+    for (let i = 0; i < forte.length; i++) {
+      const { choice, gaps } = chooseProblem(bankState(declared, attempts()), COMB)
+      const id = choice?.problem.id
+      expect(forte, `escolha ${i + 1}: ${id}`).toContain(id)
+      expect(tried, `escolha ${i + 1}: ${id}`).not.toContain(id)
+      expect(gaps).toEqual([])
+      tried.push(id!)
+    }
+    const exhausted = chooseProblem(bankState(declared, attempts()), COMB)
     expect(exhausted.choice).toBeUndefined()
     expect(exhausted.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
   })

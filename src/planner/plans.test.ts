@@ -252,7 +252,7 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(tasksOf(off).some((t) => t.skillId === 'fun.fracoes')).toBe(false)
   })
 
-  it('com o banco da Olimpíada Exemplo: PFC "sei usar" recebe problemas de Sólido com PFC como principal, com link oficial', () => {
+  it('com o banco do Atlas: PFC "sei usar" recebe problemas de Sólido com PFC como principal, com link oficial', () => {
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
     const state = run(initialState, declare('uso', 'cnt.pfc'))
     vi.setSystemTime(new Date(`${WED}T10:00:00`))
@@ -260,9 +260,10 @@ describe('o plano segue o que você sabe (cenários)', () => {
     expect(challenges.length).toBeGreaterThan(0)
     const byId = new Map(getBankSnapshot().classifications.map((c) => [c.id, c]))
     for (const task of challenges) {
-      expect(byId.get(task.problem!.problemId)).toMatchObject({ mainSkill: 'cnt.pfc', band: 'solido' })
-      expect(task.minutes).toBe(byId.get(task.problem!.problemId)!.minutes)
-      expect(task.url).toMatch(/^https:\/\/example\.org\/file\/d\//)
+      const problem = byId.get(task.problem!.problemId)!
+      expect(problem).toMatchObject({ mainSkill: 'cnt.pfc', band: 'solido', links: { solutionKind: 'oficial' } })
+      expect(task.minutes).toBe(problem.minutes)
+      expect(task.url).toBe(problem.links.statement)
     }
     // o primeiro é o da parte baixa da faixa
     expect(challenges[0]).toMatchObject({ itemId: 'ob:p-3', practiceLevel: 3 })
@@ -303,7 +304,8 @@ describe('tempo olímpico na sessão, a partir do estado do app (PR-P4)', () => 
   const PFC = 'cnt.pfc'
   const FIRST_PFC = 'p-3'
   const NEXT_PFC = 'p-1'
-  const EXTRA_PFC = 'p-2'
+  const EXTRA_PFC = 'p-8'
+  const LAST_PFC_ONLY_PROBLEMS = 'p-2'
   const declaredYesterday = (...actions: Action[]) => {
     vi.setSystemTime(new Date('2026-10-20T08:00:00'))
     const state = run(initialState, ...actions)
@@ -341,7 +343,9 @@ describe('tempo olímpico na sessão, a partir do estado do app (PR-P4)', () => 
   it('"só problemas hoje": o curso sai da sessão de hoje, por escolha sua, e volta na seguinte', () => {
     const state = declaredYesterday(declare('uso', PFC))
     const p = buildPlans({ today: WED, catalog, state, exams: [], choices: { onlyProblems: true } })
-    expect(p.todaySession!.tasks.map((t) => t.itemId)).toEqual([`ob:${FIRST_PFC}`, `ob:${NEXT_PFC}`, `ob:${EXTRA_PFC}`])
+    expect(p.todaySession!.tasks.map((t) => t.itemId)).toEqual([
+      `ob:${FIRST_PFC}`, `ob:${NEXT_PFC}`, `ob:${EXTRA_PFC}`, `ob:${LAST_PFC_ONLY_PROBLEMS}`,
+    ])
     expect(p.current.notes.map((n) => n.code)).toContain('only-problems')
     expect(p.upcoming!.tasks.some((t) => t.unReason === 'teoria')).toBe(true)
     // a escolha é de hoje: a prévia da semana seguinte não a leva
