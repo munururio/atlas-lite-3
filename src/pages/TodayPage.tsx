@@ -1,6 +1,6 @@
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
-import { ArrowRight, ChevronRight } from 'lucide-react'
+import { ArrowRight, ChartColumn, ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
@@ -510,7 +510,16 @@ export default function TodayPage() {
       <div className="mx-auto max-w-[560px] lg:max-w-none">
         <header className="flex h-12 items-center justify-between">
           <Brand />
-          <DemoBadge />
+          <div className="flex items-center gap-2">
+            <Link
+              to="/progresso"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] font-medium text-mute transition-colors hover:text-ink"
+            >
+              <ChartColumn size={14} className="text-violet-soft" aria-hidden />
+              Progresso
+            </Link>
+            <DemoBadge />
+          </div>
         </header>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
