@@ -26,9 +26,9 @@ import { skillById } from './skills'
  *   • nada aqui grava, rebaixa ou apaga: os sinais ("2 seguidos", "faltou ideia", os
  *     botões) são lidos do histórico e valem só para a próxima escolha.
  *
- * O que fica para os próximos PRs: quais habilidades são a frente da sessão e quando a
- * manutenção vence (D5 e D6, PR-P5) chegam prontos em `focus` e `maintenance`; a tela e
- * o plano da semana usam estas funções no PR-P4.
+ * O plano da semana e a tela Hoje usam estas funções (`planner/plan.ts`, PR-P4). O que
+ * fica para o PR-P5: quais habilidades são a frente da sessão e quando a manutenção vence
+ * (D5 e D6) chegam prontos em `focus` e `maintenance`.
  */
 
 /** Números do seletor (provisórios, ajustáveis depois do uso real). */
@@ -578,6 +578,12 @@ export interface SessionRequest extends SelectorState {
   /** minutos já gastos em cada problema em andamento, quando o app souber */
   minutesSpent?: Record<string, number>
   nudge?: Nudge
+  /**
+   * Problemas que não entram nesta sessão: já estão em outra sessão do plano da semana.
+   * Não é lacuna do banco (nenhum motivo é dito por causa deles), e vale também para o
+   * problema em andamento, que continua na sessão em que já está.
+   */
+  exclude?: Iterable<string>
 }
 
 export type ProblemRole =
@@ -668,7 +674,8 @@ export function planSession(request: SessionRequest): SessionPlan {
 
   const items: SessionItem[] = []
   const gaps: Gap[] = []
-  const picked = new Set<string>()
+  const elsewhere = new Set(request.exclude ?? [])
+  const picked = new Set<string>(elsewhere)
   let planned = 0
   /** faltam menos de `slack` minutos para o alvo */
   const full = (target: number) => planned >= target - slack
@@ -689,6 +696,7 @@ export function planSession(request: SessionRequest): SessionPlan {
     .map(([problemId, open]) => ({ problemId, open, since: firstPause(open) }))
     .sort((a, b) => (a.since === b.since ? (a.problemId < b.problemId ? -1 : 1) : a.since - b.since))
   for (const { problemId, open } of ongoing) {
+    if (elsewhere.has(problemId)) continue
     const problem = ctx.byId.get(problemId)
     const estimate = problem?.minutes ?? SELECT.unclassifiedMinutes
     const spent = request.minutesSpent?.[problemId]
@@ -733,6 +741,9 @@ export function planSession(request: SessionRequest): SessionPlan {
 
   // 3 e 5. a frente: cada habilidade recebe um longo ou dois curtos, em rodízio
   const focus = [...new Set(request.focus)]
+  const asked = request.nudge && activeNudge(ctx, request.nudge.skillId, request.nudge)
+  /** o problema que o botão "outro" tirou da frente (ver o rodízio abaixo) */
+  let aside: string | undefined
   const taken = new Map<string, OlympicProblemV2[]>()
   let cursor = 0
   const fill = (target: number, role: 'frente' | 'extra', skip: ReadonlySet<string>) => {
@@ -744,16 +755,26 @@ export function planSession(request: SessionRequest): SessionPlan {
       let took = 0
       while (!skip.has(skillId) && took < SELECT.perSkill && !full(target)) {
         const before = taken.get(skillId) ?? []
-        const result = pick(ctx, skillId, {
-          exclude: picked,
-          maxMinutes: room(),
-          ...(before.length && { previous: before.at(-1), plain: true }),
-          ...(request.nudge && { nudge: request.nudge }),
-        })
+        const choose = (exclude: ReadonlySet<string>) =>
+          pick(ctx, skillId, {
+            exclude,
+            maxMinutes: room(),
+            ...(before.length && { previous: before.at(-1), plain: true }),
+            ...(request.nudge && { nudge: request.nudge }),
+          })
+        let result = choose(aside && skillId === asked?.skillId ? new Set([...picked, aside]) : picked)
+        // "outro" só adia: sem mais nenhum, o problema trocado ainda pode fechar a sessão
+        if (!result.choice && aside && skillId === asked?.skillId) result = choose(picked)
         say(result.gaps)
         if (!result.choice) break
         const { problem, mode, why } = result.choice
         add({ kind: 'problema', role, problemId: problem.id, skillId, band: problem.band, minutes: problem.minutes, mode, why })
+        // o botão achou outro problema: o que estava na tela sai da frente. Pedido "mais fácil" ou
+        // "mais difícil", ele não volta nesta sessão; pedido "outro", só se não houver mais nenhum
+        if (asked && asked.skillId === skillId && !before.length && problem.id !== asked.problemId) {
+          if (asked.kind === 'outro') aside = asked.problemId
+          else picked.add(asked.problemId)
+        }
         taken.set(skillId, [...before, problem])
         took += 1
       }
@@ -778,6 +799,9 @@ export function planSession(request: SessionRequest): SessionPlan {
   // o problema da habilidade continua esperando por ela; "só problemas hoje" dispensa a aula
   const leftOut = new Set(unLeftOut.flatMap((left) => (left.why === 'nao-coube' ? [left.id] : [])))
   const stillWaiting = new Set(un.flatMap((need) => (need.reason === 'faltou-teoria' && need.skillId && leftOut.has(need.id) ? [need.skillId] : [])))
+  // a habilidade que esperou pela aula é a primeira depois dela: "depois, um problema da mesma faixa" (D9)
+  const released = focus.findIndex((skillId) => afterLesson.has(skillId) && !stillWaiting.has(skillId))
+  if (released >= 0) cursor = released
   fill(sessionMinutes, 'extra', stillWaiting)
 
   const sum = (kind: SessionItem['kind']) => items.reduce((n, item) => n + (item.kind === kind ? item.minutes : 0), 0)

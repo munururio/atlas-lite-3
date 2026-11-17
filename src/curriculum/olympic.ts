@@ -250,6 +250,22 @@ export function nextHelp(problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>,
   return helpSteps(problem).find((step) => helpRank(step) > helpRank(seen))
 }
 
+/**
+ * Depois de "faltou a ideia" num problema que você não resolveu (D9): a próxima ajuda a
+ * oferecer. Primeiro a dica 1 (a técnica), depois a dica 2 (a observação-chave), e só
+ * então a solução oficial; sem dica confiável, vai direto à solução. `open` é o andamento
+ * do problema, que guarda a ajuda vista depois da tentativa.
+ */
+export function helpAfterMissingIdea(
+  problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>,
+  attempt: Pick<Attempt, 'result' | 'help' | 'missing'>,
+  open?: Pick<InProgress, 'help'>,
+): HelpLevel | undefined {
+  const stuck = attempt.result === 'ideia' || attempt.result === 'nao-comecei' || attempt.result === 'nao-resolvi'
+  if (attempt.missing !== 'ideia' || !stuck) return undefined
+  return nextHelp(problem, moreHelp(attempt.help, open?.help))
+}
+
 /** Técnicas digitadas ou marcadas: sem espaços nas pontas, sem repetir, no limite. */
 export function cleanTechniques(values: string[]): string[] {
   const out: string[] = []
