@@ -278,7 +278,9 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
     const state = { olympic: { problems: [personal], attempts } }
     const before = structuredClone(state)
     const view = olympicOf(state)
-    expect(view.problems).toHaveLength(46)
+    // os 45 antigos e o pessoal continuam lá; o banco pode ter mais problemas de outras fontes (lotes B4)
+    expect(view.problems.length).toBeGreaterThanOrEqual(46)
+    for (const id of ids) expect(view.problems.filter(p => p.id === id), id).toHaveLength(1)
     expect(view.problems.find(p => p.id === personal.id)).toEqual({ ...personal, review: { status: 'a-reclassificar' } })
     expect(view.attempts).toEqual(attempts)
     expect(view.attempts.every(a => view.problems.some(p => p.id === a.problemId))).toBe(true)
