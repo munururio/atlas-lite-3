@@ -43,6 +43,7 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - **Trilha**: módulos agrupados por área, com busca por código, título ou nome de aula, sem diferenciar acentos. A conclusão só aparece quando há registro real. O botão `+` cria um módulo complementar.
 - **Detalhe do módulo**: código e título, origem editável (Curso, complemento proposto ou catálogo do curso), barra de progresso por atividade, filtro por tipo e lista com estado individual. Dá para marcar direto na lista, com opção de desfazer. `Continuar` abre a próxima atividade pendente. Também permite adicionar atividades e excluir módulos criados por você.
 - **Sessão de estudo**: abre o curso pelo link mais específico disponível (veja "Links do curso"). Tem os botões `Concluí`, `Ainda não` e `Voltar`, além de uma nota opcional salva automaticamente. Depois de concluir, aparecem `Comparei minha solução com a do professor` e `Revisar daqui a alguns dias`, e o botão `Próxima`.
+- **Progresso** (botão no topo do Hoje, só leitura): o que você registrou nos desafios. Mostra o total de tentativas e a semana diante da anterior, os problemas inéditos resolvidos sozinho, os dias de treino, as tentativas por dia (calendário de 12 semanas) e por semana (pelo resultado), o tempo por faixa, as conquistas por faixa com a data e a evolução de cada habilidade (as cinco faixas e as tentativas por semana). O tempo é **estimado** pela classificação do problema, porque o Atlas ainda não cronometra. As contas ficam em `src/curriculum/progress.ts`, puras, sobre as tentativas e a evidência por faixa que já existem.
 - **Revisão**: fila enxuta, um card por vez, com `Refiz sozinho`, `Precisei de ajuda` e `Ver solução`. Mostra também as revisões que estão na fila e as próximas. Revisões atrasadas aparecem como "hoje", sem acumular pendências.
 - Layout mobile-first a partir de 360 px, com barra inferior no celular e barra lateral estreita a partir de 768 px. Inclui foco visível, alvos de toque de 44 px ou mais, `prefers-reduced-motion`, avisos curtos com "Desfazer" (sem `alert()`) e sincronização entre abas.
 
@@ -247,6 +248,6 @@ src/
   curriculum/  habilidades do Atlas, material do curso por habilidade e estágio de cada uma (+ testes)
   planner/     motor de planejamento semanal, puro (+ testes)
   components/  shell de navegação, anel, folhas, toasts, primitivas
-  pages/       Hoje, Semana, Trilha, Habilidade, Ponto de partida, Módulo, Sessão, Revisão, Agenda
+  pages/       Hoje, Semana, Trilha, Habilidade, Ponto de partida, Módulo, Sessão, Progresso, Revisão, Agenda
 roteiros e2e antigos  roteiros e2e antigos (Playwright), a portar para o CI
 ```
