@@ -110,6 +110,8 @@ export interface OlympicProblemV2 {
   minutes: number
   /** Até duas frases próprias e distintas, de até 160 caracteres; nunca a resposta. */
   hints?: string[]
+  /** Aviso de curadoria sobre a fonte, sem corrigir ou reproduzir a solução. */
+  warning?: string
   review: {
     status: typeof REVIEW_STATUSES[number]
     from: typeof REVIEW_SOURCES[number]
@@ -402,7 +404,7 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
  */
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
-  if (['links', 'format', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
+  if (['links', 'format', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
   const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
   // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
@@ -468,7 +470,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   const { id, source, links, review } = raw
   if (!isBankId(id)) return 'schema v2: id deve seguir o padrão [a-z0-9]+(-[a-z0-9]+)*'
   const fail = (reason: string) => `${id}: ${reason}`
-  const extra = extraField(raw, ['id', 'source', 'links', 'format', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'review', 'sameAs', 'verifiedAt', 'origin'])
+  const extra = extraField(raw, ['id', 'source', 'links', 'format', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
   if (extra) return fail(`campo não permitido (${extra})`)
   if (raw.origin !== undefined && raw.origin !== origin) return fail('origin não corresponde à origem informada')
   if (!isRecord(source)) return fail('falta source')
@@ -525,6 +527,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (review.from === 'gabarito' && links.solutionKind === 'nenhuma') return fail('review.from gabarito exige links.solutionKind diferente de nenhuma')
   if (!isBankDate(review.at)) return fail('review.at: data inválida')
   if (!isBankDate(raw.verifiedAt)) return fail('verifiedAt: data inválida')
+  if (raw.warning !== undefined && !isText(raw.warning)) return fail('warning deve ser um texto não vazio, sem espaços nas extremidades')
   if (raw.hints !== undefined) {
     if (!isStringList(raw.hints) || raw.hints.length > 2 || !isUnique(raw.hints) || raw.hints.some(hint => hint.length > 160)) return fail('hints deve conter até duas frases distintas de 1 a 160 caracteres, sem espaços nas extremidades')
     if (raw.hints.length && (review.status === 'ia' || raw.confidence === 'baixa' || review.from !== 'solucao-oficial' || links.solutionKind !== 'oficial')) return fail('hints exige solução oficial, revisão confirmada e confiança ao menos média')
@@ -551,6 +554,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     confidence: raw.confidence,
     minutes: raw.minutes,
     ...(Array.isArray(raw.hints) && { hints: [...raw.hints] as string[] }),
+    ...(typeof raw.warning === 'string' && { warning: raw.warning }),
     review: { status: review.status, from: review.from, at: review.at },
     sameAs: [...raw.sameAs as string[]],
     verifiedAt: raw.verifiedAt,
