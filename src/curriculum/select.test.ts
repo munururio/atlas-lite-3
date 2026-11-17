@@ -487,6 +487,30 @@ describe('botões "mais fácil", "mais difícil" e "outro" (D8.5)', () => {
       ['s-baixa', 'trabalho'],
     ])
   })
+
+  it('na sessão, o problema trocado por um botão não volta nas escolhas seguintes (PR-P4)', () => {
+    const s: Scenario = { declared, problems }
+    const two = { sessionMinutes: 40, olympicMinutes: 40 }
+    expect(idsOf(session(s, two))).toEqual(['s-baixa', 's-media'])
+    // "outro" em s-baixa: sem isto, ele voltaria como 2º problema da mesma sessão
+    expect(idsOf(session(s, { ...two, nudge: nudge('outro', 's-baixa') }))).toEqual(['s-media', 's-media-2'])
+    // "mais difícil" em s-baixa: o problema fácil demais sai, e o 2º segue as regras normais
+    expect(problemsOf(session(s, { ...two, nudge: nudge('mais-dificil', 's-baixa') })).map((p) => [p.problemId, p.mode])).toEqual([
+      ['s-media', 'mais-dificil'],
+      ['s-media-2', 'trabalho'],
+    ])
+    // "outro" só adia: com dois problemas ao todo, o trocado passa para o fim; "mais difícil" tira de vez
+    const pair: Scenario = { declared, problems: [problems[1], problems[2]] }
+    expect(idsOf(session(pair, { ...two, nudge: nudge('outro', 's-baixa') }))).toEqual(['s-media', 's-baixa'])
+    expect(idsOf(session(pair, { ...two, nudge: nudge('mais-dificil', 's-baixa') }))).toEqual(['s-media'])
+    // sem alternativa, o problema fica na sessão (e o motivo é dito)
+    const only = session({ declared, problems: [problem('s', PFC, 'solido')] }, { ...two, nudge: nudge('outro', 's') })
+    expect(idsOf(only)).toEqual(['s'])
+    expect(only.gaps).toMatchObject([{ kind: 'sem-alternativa' }])
+    // pedido já usado (tentativa depois do toque): nada é tirado da sessão
+    const used: Scenario = { declared, problems, attempts: [attempt('s-alta', 'ideia', 11)] }
+    expect(idsOf(session(used, { ...two, nudge: nudge('outro', 's-baixa') }))).toEqual(idsOf(session(used, two)))
+  })
 })
 
 describe('tempo olímpico da sessão (D7)', () => {
@@ -584,6 +608,17 @@ describe('tempo olímpico da sessão (D7)', () => {
     expect(idsOf(session(s, { focus: [PFC, DIV], un, onlyProblems: true })).slice(0, 2)).toEqual(['p2', 'p3'])
   })
 
+  it('depois da aula de "faltou teoria", o problema da habilidade vem antes do das outras, mesmo com a frente longa (PR-P4)', () => {
+    const s: Scenario = {
+      declared: { ...declared, [EQ]: 'uso', [GEO]: 'uso' },
+      problems: [short('p1'), short('p2'), short('d1', DIV), short('d2', DIV), short('e1', EQ), short('e2', EQ), short('g1', GEO)],
+      attempts: [attempt('p1', 'nao-comecei', 1, { missing: 'teoria' })],
+    }
+    const un: UnNeed[] = [{ id: 'un:aula-pfc', skillId: PFC, reason: 'faltou-teoria', minutes: 15 }]
+    // sem isto, o rodízio seguiria por Equações e Geometria, e o problema de PFC ficaria para outra sessão
+    expect(idsOf(session(s, { focus: [PFC, DIV, EQ, GEO], un }))).toEqual(['d1', 'd2', 'un:aula-pfc', 'p2', 'e1'])
+  })
+
   it('se a aula de "faltou teoria" não cabe, o problema da habilidade espera a próxima sessão', () => {
     const s: Scenario = {
       declared,
@@ -613,6 +648,22 @@ describe('tempo olímpico da sessão (D7)', () => {
     const plan = session({ declared, problems }, { sessionMinutes: 60, olympicMinutes: 30, un: [{ id: 'un:x', reason: 'escolha', minutes: 20 }] })
     expect(plan.items.map((i) => (i.kind === 'problema' ? i.role : 'un'))).toEqual(['frente', 'un', 'extra'])
     expect([plan.sessionMinutes, plan.olympicMinutes, plan.plannedMinutes]).toEqual([60, 30, 60])
+  })
+
+  it('`exclude`: o que já está em outra sessão do plano não entra, e não é lacuna do banco (PR-P4)', () => {
+    const problems = [short('p1'), short('p2'), short('p3'), short('d1', DIV)]
+    const first = session({ declared, problems }, { focus: [PFC, DIV], sessionMinutes: 50 })
+    expect(idsOf(first)).toEqual(['p1', 'p2'])
+    const second = session({ declared, problems }, { focus: [PFC, DIV], sessionMinutes: 50, exclude: idsOf(first) })
+    expect(idsOf(second)).toEqual(['p3', 'd1'])
+    // tudo em outra sessão: o tempo fica vazio, sem inventar "falta problema"
+    const none = session({ declared, problems }, { focus: [PFC, DIV], exclude: ['p1', 'p2', 'p3', 'd1'] })
+    expect(none.items).toEqual([])
+    expect(none.gaps).toEqual([])
+    // vale também para o problema em andamento, que continua na sessão em que já está
+    const paused: Scenario = { declared, problems, inProgress: { p3: { pauses: [at(2)] } } }
+    expect(idsOf(session(paused, { sessionMinutes: 50 }))[0]).toBe('p3')
+    expect(idsOf(session(paused, { sessionMinutes: 50, exclude: ['p3'] }))).toEqual(['p1', 'p2'])
   })
 
   it('função pura: mesma entrada, mesma saída, e a entrada não muda', () => {
@@ -991,7 +1042,8 @@ describe('com o banco atual', () => {
 
   it('o banco carrega com as classificações v2', () => {
     expect(getBankSnapshot().issues).toEqual([])
-    expect(getBankSnapshot().classifications.length).toBeGreaterThanOrEqual(45)
+    // 103 até o lote B4a; cada lote novo (B4b a B4e) só acrescenta
+    expect(getBankSnapshot().classifications.length).toBeGreaterThanOrEqual(103)
   })
 
   it('PFC "Sei usar": a sessão começa com dois problemas de Sólido com PFC como principal, de tipos diferentes', () => {
@@ -1025,12 +1077,18 @@ describe('com o banco atual', () => {
     expect(unmetRequirements(bankState({ [COMB]: 'uso', [EQ]: 'uso' }), q16)).toEqual([])
   })
 
-  it('Combinações em Forte hoje: o banco tem um problema só; tentado, falta problema e o seletor diz', () => {
+  it('Combinações em Forte: oferece outro inédito e só indica falta depois de todos os candidatos tentados', () => {
     const declared = { [COMB]: 'domino' as const, [EQ]: 'uso' as const }
     const first = chooseProblem(bankState(declared), COMB)
     expect(first.choice?.problem.id).toBe('p-15')
     const after = chooseProblem(bankState(declared, [attempt('p-15', 'ideia', 1)]), COMB)
-    expect(after.choice).toBeUndefined()
-    expect(after.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
+    expect(after.choice?.problem.id).toBe('exemplo-2009-q13')
+    expect(after.gaps).toEqual([])
+
+    const candidates = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte')
+    const attempts = candidates.map((p) => attempt(p.id, 'ideia', 1))
+    const exhausted = chooseProblem(bankState(declared, attempts), COMB)
+    expect(exhausted.choice).toBeUndefined()
+    expect(exhausted.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
   })
 })

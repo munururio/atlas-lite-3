@@ -96,11 +96,34 @@ describe('motor com o caminho do Atlas e o material real do curso', () => {
     expect(after.sessions[0].plannedMinutes).toBe(before.sessions[0].plannedMinutes)
   })
 
-  it('desafio pausado hoje conta como feito na sessão de hoje; pausado ontem, não', () => {
+  it('desafio pausado hoje conta como feito na sessão de hoje; pausado ontem conta no dia de ontem, não hoje', () => {
     const problemId = 'p-1'
     const input = (pauses: string[]) =>
       plannerInputFrom({ today: MON, catalog, exams: [], state: { ...initialState, olympic: { problems: [], attempts: [], inProgress: { [problemId]: { pauses } } } } })
     expect(input(['2026-10-19T09:00:00']).progress[challengeActivityId(problemId)]).toEqual({ status: 'done', completedOn: MON })
-    expect(input(['2026-10-18T09:00:00']).progress[challengeActivityId(problemId)]).toBeUndefined()
+    expect(input(['2026-10-18T09:00:00']).progress[challengeActivityId(problemId)]).toEqual({ status: 'done', completedOn: '2026-10-18' })
+    expect(input(['2026-10-18T09:00:00', '2026-10-19T09:00:00']).progress[challengeActivityId(problemId)]).toEqual({ status: 'done', completedOn: MON })
+  })
+
+  it('uma sessão só de problemas conta como sessão feita na semana, e o problema pausado nela continua no plano (PR-P4)', () => {
+    const declared = Object.fromEntries(['cnt.pfc'].map((id) => [id, { level: 'uso' as const, at: '2026-10-18T08:00:00.000Z' }]))
+    const knowledge = { declared, flags: {}, watchedModules: {}, keepUnPractice: true }
+    const base: AtlasState = { ...initialState, knowledge }
+    // segunda: um problema resolvido e outro pausado, nada do curso
+    const state: AtlasState = {
+      ...base,
+      olympic: {
+        problems: [],
+        attempts: [{ id: 't1', problemId: 'p-1', at: '2026-10-19T15:00:00', result: 'sozinho' }],
+        inProgress: { 'p-2': { pauses: ['2026-10-19T16:00:00'] } },
+      },
+    }
+    const wednesday = planFor(state, [], '2026-10-21')
+    expect(wednesday.doneDays).toEqual([{ date: MON, items: 2, minutes: 28 }])
+    // falta 1 das 2 sessões da semana, não 2
+    expect(wednesday.sessions.filter((s) => s.kind === 'required')).toHaveLength(1)
+    expect(planFor(base, [], '2026-10-21').sessions.filter((s) => s.kind === 'required')).toHaveLength(2)
+    // e o problema pausado na segunda vem primeiro, em andamento
+    expect(wednesday.sessions[0].tasks[0]).toMatchObject({ itemId: challengeActivityId('p-2'), done: false, problem: { role: 'andamento' } })
   })
 })

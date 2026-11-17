@@ -7,7 +7,8 @@ import type { PrepRecord } from '../state/agenda'
 import { useExams, usePrep } from '../state/examStore'
 import { usePlannerPreferences } from '../state/settingsStore'
 import { emptyPlanner, useAtlasState, type AtlasState } from '../state/store'
-import { plannerInputFrom } from './fromApp'
+import { useTodayChoices } from '../state/today'
+import { plannerInputFrom, type TodayChoices } from './fromApp'
 import { generateWeeklyPlan } from './plan'
 import type { MathSession, PlannerPreferences, WeeklyPlan } from './types'
 
@@ -29,6 +30,8 @@ export function buildPlans(args: {
   exams: ExamView[]
   schoolDone?: PrepRecord[]
   preferences?: Partial<PlannerPreferences>
+  /** "só problemas hoje" e os botões: valem só para a sessão de hoje, nunca para a prévia */
+  choices?: TodayChoices
 }): Plans {
   const planner = args.state.planner ?? emptyPlanner
   const base = plannerInputFrom({ ...args, unavailable: planner.unavailable, postponed: planner.postponed })
@@ -55,7 +58,7 @@ export function buildPlans(args: {
     }
   }
   const nextMonday = addDaysToKey(current.weekStart, 7)
-  const ahead = plannerInputFrom({ ...args, today: nextMonday, state: simulated, unavailable: planner.unavailable, postponed: planner.postponed })
+  const ahead = plannerInputFrom({ ...args, choices: undefined, today: nextMonday, state: simulated, unavailable: planner.unavailable, postponed: planner.postponed })
   const next = generateWeeklyPlan({
     ...ahead,
     scheduledBlocks,
@@ -81,9 +84,10 @@ export function usePlans(): Plans {
   const exams = useExams()
   const schoolDone = usePrep()
   const preferences = usePlannerPreferences()
+  const choices = useTodayChoices()
   const today = toDateKey()
   return useMemo(
-    () => buildPlans({ today, catalog, state, exams, schoolDone, preferences }),
-    [today, catalog, state, exams, schoolDone, preferences, bank],
+    () => buildPlans({ today, catalog, state, exams, schoolDone, preferences, choices }),
+    [today, catalog, state, exams, schoolDone, preferences, choices, bank],
   )
 }

@@ -9,6 +9,7 @@ import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, skillName
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { Card, Eyebrow, IconButton, Page } from '../components/ui'
+import { BAND_LABEL } from '../curriculum/evidence'
 import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
 import { attemptLabel, attemptMeaning, challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges, type AttemptMeaning } from '../curriculum/olympic'
 import { areaById, skillById } from '../curriculum/skills'
@@ -79,6 +80,7 @@ function SkillPageContent() {
   // prática do curso que ainda não foi feita: Embasamento primeiro quando a teoria já é conhecida
   const pendingPractice = (list: typeof materials.fixacao) => list.filter((i) => state.records[i.id]?.status !== 'done')
   const knowsTheory = isAvailable(status.stage)
+  const workBand = view.evidence.get(skill.id)?.workBand
   // nos desafios (ou dominada) a prática do curso é opcional: só aparece se você quis continuar com ela
   const optionalPractice = stageIndex(status.stage) >= stageIndex('desafiar')
   const practiceOff = optionalPractice && !view.knowledge.keepUnPractice
@@ -213,12 +215,20 @@ function SkillPageContent() {
         ) : (
           <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
             {!readyForChallenges(status.stage)
-              ? `Os desafios entram no nível 3: depois do Embasamento indo bem${challenges.length ? ` (${challenges.length} cadastrados para esta habilidade)` : ''}.`
+              ? knowsTheory
+                ? // com a teoria conhecida, os problemas já entram na sessão, pela faixa de trabalho (plano D8 e D10)
+                  `Os problemas desta habilidade entram na sessão de Hoje, pela faixa de trabalho${workBand ? ` (${BAND_LABEL[workBand]})` : ''}. Concluir o curso não é requisito para nenhum problema.`
+                : `Os desafios entram no nível 3: depois do Embasamento indo bem${challenges.length ? ` (${challenges.length} cadastrados para esta habilidade)` : ''}.`
               : gap === 'blocked'
                 ? `Há ${challenges.length} desafio(s), mas eles pedem também: ${skillNames([...new Set(challenges.flatMap((c) => c.missing))].filter((id) => id !== skill.id))}.`
                 : gap === 'all-solved'
                   ? 'Você resolveu sozinho todos os desafios cadastrados desta habilidade.'
                   : 'Nenhum desafio cadastrado para esta habilidade. O Atlas não inventa problemas: cadastre um com fonte e link.'}
+            {!readyForChallenges(status.stage) && knowsTheory && (
+              <Link to="/" className="mt-2 block text-[13px] text-mute underline underline-offset-2 hover:text-ink">
+                Ver a sessão de hoje
+              </Link>
+            )}
             {readyForChallenges(status.stage) && gap !== undefined && (
               <Link to={`/desafios?nova=1&habilidade=${skill.id}`} className="mt-2 block text-[13px] text-mute underline underline-offset-2 hover:text-ink">
                 Cadastrar um desafio

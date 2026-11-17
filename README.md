@@ -32,7 +32,8 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - **Hoje** (v0.4): o card principal é a **sessão do plano**, a de hoje ou a próxima:
   - tarefas com tipo (aula, exemplo, exercício, lista, revisão) e carga nominal;
   - concluir (círculo), abrir (linha) e adiar para a próxima sessão, sempre com "Desfazer";
-  - terminar a sessão não traz tarefa nova.
+  - terminar a sessão não traz tarefa nova;
+  - **tempo olímpico (PR-P4):** os problemas da sessão abrem ali mesmo, com o link da prova, o registro em 1 toque, "Pausar" (o problema continua na próxima sessão) e "Pedir dica". Os botões "mais fácil", "mais difícil" e "outro" trocam o problema só naquela escolha, e "Só problemas hoje" tira o curso da sessão do dia.
 
   Os blocos escolares do dia aparecem à parte ("Escola hoje"). Sem sessão possível, o card diz o motivo e oferece "Ajustar a semana". Ao lado: provas, revisões e o anel 3D do módulo.
 
@@ -62,25 +63,31 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - até 90 min nominais por sessão;
 - dias preferidos de quarta a sábado, como preferência, não regra.
 
-**De onde vêm as tarefas (v0.9):** do caminho de habilidades, não da ordem do curso. A fila tem a etapa atual do roadmap, depois as habilidades prontas para desafios, depois as etapas seguintes. Cada habilidade entra no passo em que está:
-- **aprender:** um trecho de teoria do curso (até ~45 min) e a Fixação desse trecho;
-- **fixar:** Exercícios de Fixação (nível 1);
-- **consolidar:** uma lista de Embasamento (nível 2);
-- **desafiar:** 1 ou 2 problemas olímpicos acessíveis (nível 3), do mais fácil ao mais difícil;
-- **dominada:** nada obrigatório (a prática opcional fica na página da habilidade).
+**De onde vêm as tarefas:** do caminho de habilidades, não da ordem do curso (v0.9), e, desde o PR-P4, do **seletor de problemas** (`src/curriculum/select.ts`, plano D7 a D10):
+- **problemas:** de cada habilidade do caminho com a teoria conhecida, na **faixa de trabalho** dela (a primeira acima da maior conquistada ou declarada). Concluir o curso não é requisito para nenhum problema;
+- **Curso, só com motivo concreto:**
+  - a teoria que falta (um trecho de até ~45 min e a Fixação desse trecho);
+  - Fixação e Embasamento sugeridos enquanto Aquecimento não está conquistado nem declarado;
+  - a aula e uma Fixação depois de você marcar "faltou teoria" num problema, antes do próximo problema da habilidade.
 
-**Como uma sessão é composta** (só atividades inteiras; o que é maior que a sessão entra sozinho, sem corte):
-1. O que você concluiu hoje. Consome o orçamento e os limites de cada habilidade, então terminar rápido não traz tarefa nova.
-2. Revisões vencidas, até 30 min.
-3. Até 2 habilidades: no máximo um bloco de teoria nova; a segunda habilidade é prática.
+  Quem já tem Aquecimento declarado ou conquistado não recebe prática do curso na sessão: ela fica opcional, na página da habilidade.
+
+**Como uma sessão é composta** (só atividades inteiras):
+1. Revisões vencidas, até 30 min.
+2. O problema em andamento (pausado antes).
+3. Problemas da frente, até o **tempo olímpico**: um mínimo de 50 dos 90 min, não um teto. Cada habilidade recebe um problema longo ou dois curtos, em rodízio.
+4. O curso que tem motivo, no que resta. Até 2 habilidades, no máximo um bloco de teoria nova.
+5. Se ainda sobra tempo, mais problemas. Sem motivo para o curso, ou com "Só problemas hoje", a sessão inteira é de problemas.
+
+O que você fez hoje entra na sessão como feito e consome o tempo dela, então terminar rápido não traz tarefa nova. Nenhum problema se repete entre as sessões da semana. A manutenção (plano D6) entra no PR-P5.
 
 Mais regras:
 - **Uma habilidade que depende de outra** só entra depois de o bloco dela ser planejado numa sessão anterior.
-- **Nunca completa o tempo com aulas.** Sem atividade adequada, a sessão fica menor e o plano diz isso.
+- **Nunca completa o tempo com aulas.** Sem atividade adequada, a sessão fica menor e o plano diz isso. O curso nunca completa carga horária.
 - **A forma da sessão de hoje não muda** porque você concluiu algo hoje. O caminho usa o que estava feito até ontem; o novo estágio vale a partir de amanhã. A página da habilidade já mostra o estágio novo.
 
 **O que falta vira aviso, não substituto:**
-- **sem desafio cadastrado:** limitação explícita (Cenário F). Se você pediu para continuar com o curso, entra prática do curso no lugar, marcada como tal, nunca aulas;
+- **sem problema na faixa de trabalho:** o plano diz o motivo do seletor (falta problema no banco, pré-requisito ou tudo resolvido) e não põe nada no lugar, nem prática do curso (Cenário F);
 - **habilidade sem material do curso:** o treino dela depende do banco olímpico;
 - **nada pendente no passo:** revise pela Revisão ou ajuste a avaliação.
 
@@ -170,8 +177,8 @@ Desafios de olimpíada (nível 3), independentes do curso (`src/curriculum/olymp
 - **os seus:** você cadastra fonte, link e habilidades; a validação é a mesma.
 
 **Recomendação:**
-- um desafio só aparece quando todas as habilidades que ele usa estão em Desafios ou Dominada;
-- o mais fácil não resolvido vem primeiro, e o que você resolveu sozinho sai da frente;
+- **na sessão (Hoje e Semana):** quem escolhe é o seletor, pela faixa de trabalho, com variedade de tipo e fonte. Problema que você cadastrou não tem faixa, então não entra na sessão: fica no Banco e na página da habilidade, para tentar quando quiser;
+- **na página da habilidade** (regra antiga, até o roadmap do PR-P6): um desafio só aparece quando todas as habilidades que ele usa estão em Desafios ou Dominada; o mais fácil não resolvido vem primeiro, e o que você resolveu sozinho sai da frente;
 - sem desafio adequado, a habilidade diz por quê: nenhum cadastrado, pré-requisito faltando ou todos resolvidos (Cenário F). Ela não completa com aulas.
 
 **Tentativas:** cada resultado fica no histórico e vira **evidência por faixa** (`src/curriculum/evidence.ts`, plano D1, D3, D4 e D6):

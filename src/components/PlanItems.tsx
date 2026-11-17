@@ -1,5 +1,6 @@
 import { CalendarClock, ChevronRight, GraduationCap, RotateCcw, Trophy } from 'lucide-react'
 import { Link } from 'react-router'
+import { BAND_LABEL } from '../curriculum/evidence'
 import { cn } from '../lib/cn'
 import { addDaysToKey, daysBetween, untilLabel, weekdayOfKey } from '../lib/dateKey'
 import type { PlannedTask, SchoolBlock } from '../planner/types'
@@ -26,17 +27,20 @@ function TaskKind({ task }: { task: PlannedTask }) {
 
 /**
  * Uma tarefa do plano: concluir (círculo), abrir (linha) e adiar para depois
- * desta sessão. Revisões abrem a fila de Revisão; desafios olímpicos abrem a
- * habilidade, onde a tentativa é registrada.
+ * desta sessão. Revisões abrem a fila de Revisão; os problemas da sessão abrem a
+ * tela Hoje, onde a tentativa é registrada (ver `ProblemTaskRow`).
  */
 export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionDate: string }) {
   const isReview = task.source === 'review'
   const isChallenge = task.kind === 'desafio'
   // a revisão abre direto na tela de Revisão, mesmo se for de uma sessão futura
+  // o problema escolhido pelo seletor é registrado em Hoje, na própria sessão
   const href = isReview
     ? `/revisao?item=${encodeURIComponent(task.itemId)}`
     : isChallenge
-      ? `/habilidade/${task.skillId}`
+      ? task.problem || !task.skillId
+        ? '/'
+        : `/habilidade/${task.skillId}`
       : `/estudar/${task.itemId}`
 
   const toggle = () => {
@@ -84,7 +88,7 @@ export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionD
           </span>
           <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
             <TaskKind task={task} />
-            {task.practiceLevel && <span>nível {task.practiceLevel}</span>}
+            {task.problem?.band ? <span>{BAND_LABEL[task.problem.band]}</span> : task.practiceLevel && <span>nível {task.practiceLevel}</span>}
             <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
             {task.moduleCode && <span className="font-mono">{task.moduleCode}</span>}
           </span>

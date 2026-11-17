@@ -1,3 +1,4 @@
+import { planSession, type Gap, type SessionPlan, type UnNeed } from '../curriculum/select'
 import { addDaysToKey, weekStartOf, weekdayOfKey } from '../lib/dateKey'
 import { listPt } from '../lib/text'
 import { planSchool } from './school'
@@ -38,6 +39,15 @@ import {
  *      prática.
  * Sem atividade adequada, a sessão fica menor e o plano diz por quê: o motor
  * não completa o tempo com as próximas aulas pendentes.
+ *
+ * Com o seletor (`input.olympic`, plano D7 a D10), o passo 3 muda: os problemas vêm de
+ * `planSession` e o curso só entra pelos blocos com motivo, na ordem de D7:
+ *   problema em andamento → problemas da frente, até o tempo olímpico (um mínimo, não um
+ *   teto) → Curso com motivo, no que resta → mais problemas, se ainda sobra tempo.
+ * Sem motivo para o curso, ou com "só problemas hoje", a sessão inteira é de problemas. Os
+ * dias continuam escolhidos do mesmo jeito: véspera e dia de prova bloqueiam, e a escola
+ * vem antes. A sessão de hoje é calculada com o que estava feito até ontem, e o que você
+ * fez hoje entra nela como feito: terminar rápido não traz tarefa nova.
  */
 
 const WEEK = 7
@@ -58,6 +68,11 @@ function minutesOf(item: PlannerActivity, prefs: PlannerPreferences): { minutes:
 }
 
 const isTheory = (a: { kind: PlannerActivity['kind'] }) => a.kind === 'aula' || a.kind === 'exemplo' || a.kind === 'resumo'
+
+/** quantas habilidades sem problema o aviso cita pelo nome */
+const MAX_GAPS_NAMED = 3
+const PROBLEM_PREFIX = 'ob:'
+const problemIdOf = (activityId: string) => (activityId.startsWith(PROBLEM_PREFIX) ? activityId.slice(PROBLEM_PREFIX.length) : undefined)
 
 export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const prefs: PlannerPreferences = { ...DEFAULT_PREFERENCES, ...input.preferences }
@@ -181,9 +196,28 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const exhausted = new Set<string>()
   /** atividade que não coube em nenhum dia escolhido, nem sozinha */
   const tooLong = new Map<string, { title: string; minutes: number }>()
-  const blocks = input.queue.map((block) => ({ block, pending: block.activities.filter((a) => statusOf(a.id) !== 'done') }))
+  const blocks = input.queue.map((block) => ({ block, pending: block.activities.filter((a) => a.revisit || statusOf(a.id) !== 'done') }))
   const open = (pending: PlannerActivity[], date: string) =>
     pending.filter((a) => !assigned.has(a.id) && !(input.postponed[a.id] && input.postponed[a.id] > date))
+  const olympic = input.olympic
+  /** feita hoje: com o seletor, a sessão de hoje é planejada como se ainda estivesse pendente, e entra como feita */
+  const doneOnToday = (id: string) => input.progress[id]?.status === 'done' && input.progress[id]?.completedOn === today
+  /** problemas que já estão numa sessão deste plano (ou foram planejados antes dele): não se repetem */
+  const plannedProblems = new Set<string>()
+  if (olympic) {
+    // "feito" sem dia é o que uma semana anterior do plano já reservou; o que tem dia foi tentado
+    // ou pausado de verdade, e isso o seletor lê do histórico (um problema pausado continua)
+    for (const [id, entry] of Object.entries(input.progress)) {
+      const problemId = problemIdOf(id)
+      if (problemId && entry.status === 'done' && !entry.completedOn) plannedProblems.add(problemId)
+    }
+  }
+  const olympicGaps: Gap[] = []
+  const sayGaps = (gaps: Gap[]) => {
+    for (const gap of gaps) if (!olympicGaps.some((g) => g.skillId === gap.skillId && g.kind === gap.kind && g.band === gap.band)) olympicGaps.push(gap)
+  }
+  /** Curso com motivo que ficou de fora da primeira sessão do plano, e por quê */
+  let leftOut: { date: string; why: 'so-problemas' | 'nao-coube'; titles: string[] } | undefined
 
   /** Quanto de uma habilidade já entrou hoje (o que foi concluído conta nos limites dela). */
   interface Spent {
@@ -309,6 +343,196 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   // conta na sessão de hoje: responder não abre espaço para tarefa nova
   const reviewedToday = input.reviews.filter((r) => r.reviewedOn === today && known.has(r.itemId))
 
+  /**
+   * A parte de matemática de uma sessão, com o seletor (D7): os problemas vêm de
+   * `planSession`; do curso, só os blocos com motivo, com os mesmos limites de antes (um
+   * trecho de teoria com a Fixação dele, uma lista por vez, até 2 habilidades).
+   */
+  const composeWithSelector = (date: string, room: number, empty: boolean): PlannedTask[] => {
+    const o = olympic!
+    const isToday = date === today
+    const pendingOf = (entry: (typeof blocks)[number]) =>
+      isToday ? entry.block.activities.filter((a) => a.revisit || statusOf(a.id) !== 'done' || doneOnToday(a.id)) : entry.pending
+
+    // 1. o curso que pode entrar: bloco com motivo, na ordem da fila
+    const candidates: Array<{ activity: PlannerActivity; entry: (typeof blocks)[number] }> = []
+    const skillsHere = new Set<string>()
+    const exhaustedBefore = new Set(exhausted)
+    let theoryHere = false
+    let unUsed = 0
+    for (const entry of blocks) {
+      const { block } = entry
+      if (!block.unReason || skillsHere.has(block.skillId) || exhausted.has(block.skillId)) continue
+      if (skillsHere.size >= prefs.maxSkillsPerSession) break
+      if (!block.requires.every((id) => exhaustedBefore.has(id))) continue
+      if (block.step === 'aprender' && theoryHere) continue
+      const left = room - unUsed
+      if (left < MIN_BLOCK_MINUTES && candidates.length) break
+      const alone = empty && !candidates.length ? Math.max(0, dayRoom(date)) : 0
+      const chosenNow = pick(block, open(pendingOf(entry), date), left, alone, noSpent)
+      if (!chosenNow.length) continue
+      for (const activity of chosenNow) {
+        candidates.push({ activity, entry })
+        unUsed += minutes(activity)
+      }
+      skillsHere.add(block.skillId)
+      if (block.step === 'aprender') theoryHere = true
+    }
+
+    // 2. a sessão, na ordem de D7. O que foi feito hoje fora do plano consome o tempo dela
+    const run = (sessionMinutes: number, olympicMinutes: number, list: typeof candidates, waiting: ReadonlySet<string>): SessionPlan => {
+      const plan = planSession({
+        ...o.selector,
+        focus: o.focus,
+        sessionMinutes,
+        olympicMinutes,
+        exclude: plannedProblems,
+        un: list.map(({ activity, entry }): UnNeed => ({
+          id: activity.id,
+          skillId: entry.block.skillId,
+          // dentro de um bloco de teoria, a Fixação do trecho é a Fixação sugerida
+          reason: entry.block.unReason === 'teoria' && !isTheory(activity) ? 'fixacao' : entry.block.unReason!,
+          // a aula de "faltou teoria" que não coube continua pedida: o problema da habilidade espera por ela
+          minutes: waiting.has(activity.id) ? Infinity : minutes(activity),
+        })),
+        ...(isToday && o.onlyProblemsToday && { onlyProblems: true }),
+        ...(isToday && o.nudge && { nudge: o.nudge }),
+      })
+      // O seletor admite um primeiro problema longo (para pausar depois). Aqui o tempo
+      // disponível já descontou escola, revisões e tarefas feitas fora do plano: é teto.
+      // Problemas podem continuar noutra sessão; materiais do curso entram inteiros.
+      const items: SessionPlan['items'] = []
+      let left = Math.max(0, sessionMinutes)
+      for (const item of plan.items) {
+        if (left <= 0 || (item.kind === 'un' && item.minutes > left)) break
+        const minutes = Math.min(item.minutes, left)
+        items.push({ ...item, minutes })
+        left -= minutes
+      }
+      const keptUn = new Set(items.flatMap((item) => item.kind === 'un' ? [item.id] : []))
+      const unLeftOut = [...plan.unLeftOut]
+      for (const item of plan.items) {
+        if (item.kind === 'un' && !keptUn.has(item.id)) unLeftOut.push({ id: item.id, why: 'nao-coube' })
+      }
+      const sum = (kind: 'problema' | 'un') => items.reduce((n, item) => n + (item.kind === kind ? item.minutes : 0), 0)
+      return { ...plan, items, unLeftOut, plannedMinutes: sessionMinutes - left, problemMinutes: sum('problema'), unMinutes: sum('un') }
+    }
+    /** A Fixação só entra com a teoria do trecho dela; sem um trecho, os seguintes também esperam. */
+    const settle = (sessionMinutes: number, olympicMinutes: number) => {
+      let list = candidates
+      const waiting = new Set<string>()
+      /** tudo o que saiu por não caber, em qualquer passada */
+      const dropped = new Set<string>()
+      for (;;) {
+        const plan = run(sessionMinutes, olympicMinutes, list, waiting)
+        const out = new Set(plan.unLeftOut.filter((l) => l.why === 'nao-coube').map((l) => l.id))
+        const cut = new Set<string>()
+        for (const entry of new Set(list.map((c) => c.entry))) {
+          if (entry.block.step !== 'aprender') continue
+          const mine = list.filter((c) => c.entry === entry).map((c) => c.activity)
+          const firstOut = mine.find((a) => isTheory(a) && out.has(a.id))
+          if (!firstOut) continue
+          const theory = mine.filter(isTheory)
+          const from = theory.findIndex((a) => (a.unit ?? 0) === (firstOut.unit ?? 0))
+          const kept = new Set(theory.slice(0, from).map((a) => a.unit ?? 0))
+          for (const a of mine) if (isTheory(a) ? !kept.has(a.unit ?? 0) : !kept.has(a.unit ?? -1)) cut.add(a.id)
+        }
+        for (const id of [...out, ...cut]) dropped.add(id)
+        // só saiu o que já não tinha cabido: o plano é este
+        if ([...cut].every((id) => out.has(id))) return { plan, dropped }
+        for (const c of list) if (cut.has(c.activity.id) && c.entry.block.unReason === 'faltou-teoria') waiting.add(c.activity.id)
+        list = list.filter((c) => !cut.has(c.activity.id) || waiting.has(c.activity.id))
+      }
+    }
+
+    const doneNow = isToday ? doneToday : []
+    const idOf = (item: SessionPlan['items'][number]) => (item.kind === 'problema' ? `${PROBLEM_PREFIX}${item.problemId}` : item.id)
+    const outside = (plan: SessionPlan) => {
+      const ids = new Set(plan.items.map(idOf))
+      return doneNow.filter((a) => !ids.has(a.id))
+    }
+    const target = Math.min(prefs.olympicMinutes, room)
+    let settled = settle(room, target)
+    let extra = outside(settled.plan)
+    if (extra.length) {
+      const spent = extra.reduce((sum, a) => sum + minutes(a), 0)
+      const spentOnProblems = extra.filter((a) => a.kind === 'desafio').reduce((sum, a) => sum + minutes(a), 0)
+      const rest = room - spent
+      if (rest < MIN_BLOCK_MINUTES) {
+        // o dia já foi tomado pelo que você fez por conta própria: nada novo entra
+        for (const a of doneNow) {
+          assigned.add(a.id)
+          const problemId = problemIdOf(a.id)
+          if (problemId) plannedProblems.add(problemId)
+        }
+        return doneNow.map((a) => task(a, blockOf(a.id), 'skill', true))
+      }
+      settled = settle(rest, Math.max(0, Math.min(target - spentOnProblems, rest)))
+      extra = outside(settled.plan)
+    }
+    const { plan } = settled
+    sayGaps(plan.gaps)
+
+    // 3. as tarefas, na ordem da sessão
+    const out: PlannedTask[] = extra.map((a) => task(a, blockOf(a.id), 'skill', true))
+    const entryOf = new Map(candidates.map((c) => [c.activity.id, c.entry]))
+    for (const item of plan.items) {
+      const id = idOf(item)
+      const activity = known.get(id)?.activity
+      const done = isToday && doneOnToday(id)
+      if (item.kind === 'un') {
+        if (!activity) continue
+        out.push({ ...task(activity, entryOf.get(id)?.block, 'skill', done), unReason: item.reason })
+      } else {
+        out.push({
+          itemId: id,
+          title: activity?.title ?? item.problemId,
+          kind: 'desafio',
+          practiceLevel: 3,
+          ...(activity?.url && { url: activity.url }),
+          minutes: item.minutes,
+          estimated: true,
+          source: 'skill',
+          ...(item.skillId && { skillId: item.skillId }),
+          problem: {
+            problemId: item.problemId,
+            role: item.role,
+            ...(item.band && { band: item.band }),
+            mode: item.mode,
+            why: item.why,
+            ...(item.offerHelp && { offerHelp: item.offerHelp }),
+          },
+          done,
+        })
+        plannedProblems.add(item.problemId)
+      }
+      assigned.add(id)
+    }
+    for (const a of extra) {
+      assigned.add(a.id)
+      const problemId = problemIdOf(a.id)
+      if (problemId) plannedProblems.add(problemId)
+    }
+    for (const entry of new Set(candidates.map((c) => c.entry))) {
+      if (entry.pending.every((a) => assigned.has(a.id))) exhausted.add(entry.block.skillId)
+    }
+    // o curso com motivo que ficou de fora da primeira sessão do plano é dito, não escondido
+    if (!leftOut) {
+      const title = (id: string) => known.get(id)?.activity.title ?? id
+      const skipped = plan.unLeftOut.filter((l) => l.why === 'so-problemas').map((l) => title(l.id))
+      // uma Fixação que só passou para a sessão seguinte não é notícia; uma aula que não coube, é
+      const matters = (id: string) => {
+        const activity = known.get(id)?.activity
+        return (!!activity && isTheory(activity)) || entryOf.get(id)?.block.unReason === 'faltou-teoria'
+      }
+      const noRoom = [...settled.dropped].filter(matters).map(title)
+      if (skipped.length) leftOut = { date, why: 'so-problemas', titles: skipped }
+      else if (noRoom.length && plan.items.some((i) => i.kind === 'problema')) leftOut = { date, why: 'nao-coube', titles: noRoom }
+      else leftOut = { date, why: 'nao-coube', titles: [] }
+    }
+    return out
+  }
+
   const sessions: MathSession[] = []
   let short = false
   for (const { date, kind } of chosen) {
@@ -323,7 +547,9 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     }
     let used = 0
     const doneTasks: PlannedTask[] = []
-    if (date === today) {
+    // com o seletor, o que foi feito hoje entra pelo próprio plano da sessão (calculado até ontem)
+    const viaSelector = !!olympic && !frozen
+    if (date === today && !viaSelector) {
       for (const activity of doneToday) {
         const t = task(activity, blockOf(activity.id), 'skill', true)
         doneTasks.push(t)
@@ -354,6 +580,10 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     }
 
     const skillTasks: PlannedTask[] = []
+    if (viaSelector) {
+      const composed = composeWithSelector(date, Math.max(0, budget - used), !reviews.length)
+      skillTasks.push(...composed)
+    }
     // o que você já concluiu hoje conta: habilidades presentes, teoria e limites de cada uma
     const spentBy = new Map<string, Spent>()
     for (const t of doneTasks) {
@@ -372,7 +602,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     const picked = new Set<string>()
     let theoryHere = doneTasks.some((t) => t.step === 'aprender')
     const exhaustedBefore = new Set(exhausted)
-    for (const entry of frozen ? [] : blocks) {
+    for (const entry of frozen || viaSelector ? [] : blocks) {
       const { block } = entry
       const continuing = here.has(block.skillId) && !picked.has(block.skillId)
       if (!continuing && here.size >= prefs.maxSkillsPerSession) continue
@@ -406,6 +636,31 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   }
 
   // ── O que o plano não consegue fazer, dito como é ────────────────────────
+  // o seletor diz por que faltou problema (D8): nada entra no lugar
+  const missing = olympicGaps.filter((g) => g.kind === 'falta-problema')
+  if (missing.length) {
+    // o motivo do seletor começa por "Habilidade em Faixa: "
+    const subjects = missing.map((g) => g.message.split(': ')[0])
+    const shown = subjects.length > MAX_GAPS_NAMED + 1 ? [...subjects.slice(0, MAX_GAPS_NAMED), `mais ${subjects.length - MAX_GAPS_NAMED} habilidades`] : subjects
+    limitations.push({
+      code: 'no-challenges',
+      message: `Sem problema no banco para ${listPt(shown)}. O Atlas não inventa problemas nem põe outra coisa no lugar.`,
+    })
+  }
+  for (const gap of olympicGaps) {
+    if (gap.kind === 'falta-problema') continue
+    notes.push({ code: gap.kind === 'sem-alternativa' ? 'nudge-unmet' : 'olympic-gap', message: gap.message })
+  }
+  if (leftOut?.titles.length) {
+    const { titles, why, date } = leftOut
+    const what = titles.length === 1 ? titles[0] : `${titles.length} atividades do curso`
+    notes.push(
+      why === 'so-problemas'
+        ? { code: 'only-problems', message: `Só problemas hoje: ${what} ${titles.length === 1 ? 'fica' : 'ficam'} para a próxima sessão.` }
+        : { code: 'un-left-out', message: `Sessão de ${fmtDay(date)}: ${what} não ${titles.length === 1 ? 'coube' : 'couberam'} depois do tempo olímpico. O curso não toma o tempo dos problemas.` },
+    )
+  }
+
   const gaps = input.gaps ?? []
   const noChallenges = gaps.filter((g) => g.kind === 'no-challenges')
   if (noChallenges.length) {
