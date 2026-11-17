@@ -196,7 +196,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
   const exhausted = new Set<string>()
   /** atividade que não coube em nenhum dia escolhido, nem sozinha */
   const tooLong = new Map<string, { title: string; minutes: number }>()
-  const blocks = input.queue.map((block) => ({ block, pending: block.activities.filter((a) => statusOf(a.id) !== 'done') }))
+  const blocks = input.queue.map((block) => ({ block, pending: block.activities.filter((a) => a.revisit || statusOf(a.id) !== 'done') }))
   const open = (pending: PlannerActivity[], date: string) =>
     pending.filter((a) => !assigned.has(a.id) && !(input.postponed[a.id] && input.postponed[a.id] > date))
   const olympic = input.olympic
@@ -352,7 +352,7 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     const o = olympic!
     const isToday = date === today
     const pendingOf = (entry: (typeof blocks)[number]) =>
-      isToday ? entry.block.activities.filter((a) => statusOf(a.id) !== 'done' || doneOnToday(a.id)) : entry.pending
+      isToday ? entry.block.activities.filter((a) => a.revisit || statusOf(a.id) !== 'done' || doneOnToday(a.id)) : entry.pending
 
     // 1. o curso que pode entrar: bloco com motivo, na ordem da fila
     const candidates: Array<{ activity: PlannerActivity; entry: (typeof blocks)[number] }> = []
@@ -380,8 +380,8 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
     }
 
     // 2. a sessão, na ordem de D7. O que foi feito hoje fora do plano consome o tempo dela
-    const run = (sessionMinutes: number, olympicMinutes: number, list: typeof candidates, waiting: ReadonlySet<string>): SessionPlan =>
-      planSession({
+    const run = (sessionMinutes: number, olympicMinutes: number, list: typeof candidates, waiting: ReadonlySet<string>): SessionPlan => {
+      const plan = planSession({
         ...o.selector,
         focus: o.focus,
         sessionMinutes,
@@ -398,6 +398,25 @@ export function generateWeeklyPlan(input: PlannerInput): WeeklyPlan {
         ...(isToday && o.onlyProblemsToday && { onlyProblems: true }),
         ...(isToday && o.nudge && { nudge: o.nudge }),
       })
+      // O seletor admite um primeiro problema longo (para pausar depois). Aqui o tempo
+      // disponível já descontou escola, revisões e tarefas feitas fora do plano: é teto.
+      // Problemas podem continuar noutra sessão; materiais do curso entram inteiros.
+      const items: SessionPlan['items'] = []
+      let left = Math.max(0, sessionMinutes)
+      for (const item of plan.items) {
+        if (left <= 0 || (item.kind === 'un' && item.minutes > left)) break
+        const minutes = Math.min(item.minutes, left)
+        items.push({ ...item, minutes })
+        left -= minutes
+      }
+      const keptUn = new Set(items.flatMap((item) => item.kind === 'un' ? [item.id] : []))
+      const unLeftOut = [...plan.unLeftOut]
+      for (const item of plan.items) {
+        if (item.kind === 'un' && !keptUn.has(item.id)) unLeftOut.push({ id: item.id, why: 'nao-coube' })
+      }
+      const sum = (kind: 'problema' | 'un') => items.reduce((n, item) => n + (item.kind === kind ? item.minutes : 0), 0)
+      return { ...plan, items, unLeftOut, plannedMinutes: sessionMinutes - left, problemMinutes: sum('problema'), unMinutes: sum('un') }
+    }
     /** A Fixação só entra com a teoria do trecho dela; sem um trecho, os seguintes também esperam. */
     const settle = (sessionMinutes: number, olympicMinutes: number) => {
       let list = candidates

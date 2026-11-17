@@ -740,11 +740,10 @@ describe('com o seletor: tempo olímpico, curso só com motivo e a escola mandan
     const p = olympicPlan({}, { queue: [LESSON], exams: [exam('Química', SUN, 'normal')], preferences: { dailyMinutes: 100 } })
     for (const session of p.sessions) {
       expect(session.budgetMinutes).toBe(70)
-      // estimativas são aproximadas: a folga do seletor é de 10 min
-      expect(session.plannedMinutes).toBeLessThanOrEqual(session.budgetMinutes + 10)
+      expect(session.plannedMinutes).toBeLessThanOrEqual(session.budgetMinutes)
     }
-    // 45 min de problemas, e do curso só o que cabe no resto: a Fixação fica para depois
-    expect(ids(first(p).tasks)).toEqual(['ob:p1', 'ob:p2', 'x.aula', 'x.ex'])
+    // O trecho de teoria não cabe inteiro: ele espera, e um problema usa o restante.
+    expect(ids(first(p).tasks)).toEqual(['ob:p1', 'ob:p2', 'ob:p3'])
     // revisões vencidas vêm antes e consomem a sessão
     const reviewed = olympicPlan({}, { activities: [act('r1', 'resumo', 10), ...problemActs()], progress: done('r1'), reviews: [{ itemId: 'r1', dueOn: WED }] })
     expect(first(reviewed).tasks.map((t) => [t.itemId, t.source])).toEqual([
@@ -754,6 +753,22 @@ describe('com o seletor: tempo olímpico, curso só com motivo e a escola mandan
       ['ob:c1', 'skill'],
     ])
     expect(first(reviewed).plannedMinutes).toBeLessThanOrEqual(100)
+  })
+
+  it.each([0, 30])('limita o problema retomável ao orçamento diário restante após %i min de revisão', (reviewMinutes) => {
+    const problems = [problem('longo', PFC, 'solido', 83 - reviewMinutes)]
+    const p = olympicPlan({ problems, inProgress: { longo: { pauses: ['2026-10-20T12:00:00.000Z'] } } }, {
+      activities: [act('r1', 'resumo', 10), ...problemActs(problems)],
+      progress: done('r1'),
+      reviews: reviewMinutes ? [{ itemId: 'r1', dueOn: WED }] : [],
+      preferences: { dailyMinutes: 60, reviewMinutes: 30, maxReviewMinutes: 30, sessionsPerWeek: 1, optionalSessions: 0 },
+    })
+    const session = first(p)
+    expect(session.budgetMinutes).toBe(60)
+    expect(session.plannedMinutes).toBe(60)
+    expect(session.tasks.find((t) => t.itemId === 'ob:longo')).toMatchObject({ minutes: 60 - reviewMinutes, problem: { role: 'andamento' } })
+    expect(session.tasks.reduce((sum, t) => sum + t.minutes, 0)).toBe(60)
+    expect(problems[0].minutes).toBe(83 - reviewMinutes)
   })
 
   it('"faltou teoria": a aula e a Fixação entram, e o problema da habilidade vem depois delas (H, marco 2, item 4)', () => {

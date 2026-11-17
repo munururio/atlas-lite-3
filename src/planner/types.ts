@@ -96,6 +96,8 @@ export interface PlannerActivity {
   unit?: number
   /** habilidade principal (para o que já foi feito hoje e para revisões) */
   skillId?: string
+  /** Retorno por "faltou teoria": conclusão anterior à tentativa não dispensa a revisita. */
+  revisit?: boolean
 }
 
 /**

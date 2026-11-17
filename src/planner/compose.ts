@@ -206,18 +206,17 @@ export function buildQueue(args: {
           const r = records[i.id]
           return r?.status === 'done' && timeOf(r.completedAt ?? r.updatedAt) >= since
         })
-      const open = (items: StudyItem[]) => items.filter((i) => !done(i.id))
-      const theory = studiedAfter(materials.theory) ? [] : open(materials.theory)
-      // "a aula específica": a primeira aula pendente da habilidade (sem os exemplos do trecho)
+      const theory = studiedAfter(materials.theory) ? [] : materials.theory
+      // "a aula específica": a primeira aula ainda não revisitada desde a tentativa
       const first = theory.find((i) => i.type === 'lesson') ?? theory[0]
       const unit = first ? unitOf.get(first.id) : undefined
       const lesson = first ? [first] : []
-      const exercises = studiedAfter(materials.fixacao) ? [] : open(materials.fixacao)
+      const exercises = studiedAfter(materials.fixacao) ? [] : materials.fixacao
       const exercise = exercises.find((i) => unitOf.get(i.id) === unit) ?? exercises[0]
       const activities = [
-        ...lesson.map((i) => itemActivity(i, catalog, view.skillsByItem, unit)),
+        ...lesson.map((i) => ({ ...itemActivity(i, catalog, view.skillsByItem, unit), revisit: true })),
         // a Fixação acompanha a aula, mesmo sendo de outro trecho
-        ...(exercise ? [itemActivity(exercise, catalog, view.skillsByItem, unit ?? unitOf.get(exercise.id))] : []),
+        ...(exercise ? [{ ...itemActivity(exercise, catalog, view.skillsByItem, unit ?? unitOf.get(exercise.id)), revisit: true }] : []),
       ]
       if (!activities.length) continue
       queue.push({

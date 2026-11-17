@@ -387,6 +387,30 @@ describe('tempo olímpico na sessão, a partir do estado do app (PR-P4)', () => 
     expect(after[0]).toMatchObject({ skillId: PFC, kind: 'desafio' })
   })
 
+  it('"faltou teoria" agenda a revisita mesmo quando todo o material foi concluído antes da tentativa', () => {
+    const base = declaredYesterday(declare('uso', ...pathSkills))
+    const materials = buildSkillsView(base, catalog).materials.get(PFC)!
+    const completedAt = '2026-10-19T15:00:00.000Z'
+    const records = Object.fromEntries([...materials.theory, ...materials.fixacao].map((item) => [item.id, {
+      itemId: item.id, status: 'done' as const, completedAt, updatedAt: completedAt,
+    }]))
+    const state = run({ ...base, records }, attempt('t1', PROB_C, '2026-10-20T15:00:00.000Z', 'nao-comecei', { missing: 'teoria' }))
+    const back = plans(state).todaySession!.tasks.filter((t) => t.unReason === 'faltou-teoria')
+    expect(back.map((t) => [t.skillId, t.kind, t.done])).toEqual([[PFC, 'aula', false], [PFC, 'fixacao', false]])
+    for (const t of back) expect(state.records[t.itemId].status).toBe('done')
+
+    const studiedAt = '2026-10-20T18:00:00.000Z'
+    const reread: AtlasState = { ...state, records: { ...records, [back[0].itemId]: {
+      ...records[back[0].itemId], completedAt: studiedAt, updatedAt: studiedAt,
+    } } }
+    const remaining = plans(reread).todaySession!.tasks.filter((t) => t.unReason === 'faltou-teoria')
+    expect(remaining.map((t) => t.itemId)).toEqual([back[1].itemId])
+    const finished: AtlasState = { ...reread, records: { ...reread.records, [back[1].itemId]: {
+      ...records[back[1].itemId], completedAt: studiedAt, updatedAt: studiedAt,
+    } } }
+    expect(plans(finished).todaySession!.tasks.some((t) => t.unReason === 'faltou-teoria')).toBe(false)
+  })
+
   it('registrar ou pausar hoje não muda a forma da sessão de hoje: o problema fica nela, como feito', () => {
     const state = declaredYesterday(declare('uso', PFC))
     const before = plans(state).todaySession!.tasks
