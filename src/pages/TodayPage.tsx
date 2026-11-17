@@ -1,15 +1,20 @@
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
-import { ArrowRight, ChevronRight } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { ArrowRight, ChartColumn, ChevronRight } from 'lucide-react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
 import { DemoBadge } from '../components/DemoNotice'
+import { AttemptFollowUp } from '../components/OlympicItems'
 import { OrbitRing } from '../components/OrbitRing'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
-import { ButtonLink, Card, Eyebrow, Page } from '../components/ui'
+import { problemIdOf, ProblemTaskRow } from '../components/SessionProblem'
+import { TogglePill } from '../components/SkillMeta'
+import { Button, ButtonLink, Card, Eyebrow, Page } from '../components/ui'
 import { ViewSwitch } from '../components/ViewSwitch'
+import { BAND_LABEL } from '../curriculum/evidence'
 import { STAGE_LABEL } from '../curriculum/knowledge'
+import { UN_REASON_LABEL } from '../curriculum/select'
 import { skillById } from '../curriculum/skills'
 import { EXAM_TYPE_LABEL } from '../data/exams'
 import { cn } from '../lib/cn'
@@ -23,6 +28,7 @@ import { progressOf, splitReviews, statusOf, useCatalog } from '../state/catalog
 import { useExams } from '../state/examStore'
 import { useRoadmap, useSkills } from '../state/skills'
 import { useAtlasState } from '../state/store'
+import { setOnlyProblems, useTodayChoices } from '../state/today'
 
 const EXAMS_ON_TODAY = 2
 
@@ -173,28 +179,36 @@ interface TaskGroup {
   step?: PlannedTask['step']
   reason?: string
   olympic?: string
+  /** a faixa dos problemas do grupo (a do primeiro) */
+  band?: NonNullable<PlannedTask['problem']>['band']
+  /** por que o curso deste grupo está na sessão (plano D10) */
+  unReason?: PlannedTask['unReason']
   tasks: PlannedTask[]
 }
 
-/** Tarefas agrupadas pela habilidade que desenvolvem (revisões à parte), na ordem do plano. */
+/**
+ * Tarefas agrupadas pela habilidade que desenvolvem (revisões à parte), na ordem do plano.
+ * Os problemas e o curso de uma mesma habilidade ficam juntos: o passo e o porquê vêm do curso,
+ * a faixa vem dos problemas.
+ */
 function groupBySkill(tasks: PlannedTask[]): TaskGroup[] {
   const groups: TaskGroup[] = []
   for (const task of tasks) {
     const key = task.source === 'review' ? 'review' : (task.skillId ?? 'outras')
-    const group = groups.find((g) => g.key === key)
-    if (group) group.tasks.push(task)
-    else
-      groups.push({
-        key,
-        ...(task.source !== 'review' && {
-          skillId: task.skillId,
-          skillName: task.skillName ?? (task.skillId ? skillById.get(task.skillId)?.name : undefined),
-          step: task.step,
-          reason: task.reason,
-          olympic: task.olympic,
-        }),
-        tasks: [task],
-      })
+    let group = groups.find((g) => g.key === key)
+    if (!group) {
+      group = { key, tasks: [] }
+      groups.push(group)
+    }
+    group.tasks.push(task)
+    if (task.source === 'review') continue
+    group.skillId ??= task.skillId
+    group.skillName ??= task.skillName ?? (task.skillId ? skillById.get(task.skillId)?.name : undefined)
+    group.step ??= task.step
+    group.reason ??= task.reason
+    group.olympic ??= task.olympic
+    group.band ??= task.problem?.band
+    group.unReason ??= task.unReason
   }
   return groups
 }
@@ -202,8 +216,16 @@ function groupBySkill(tasks: PlannedTask[]): TaskGroup[] {
 /** O plano em primeiro lugar: a sessão de hoje ou a próxima, com tarefas e carga nominal. */
 function PlanCard({ plans }: { plans: Plans }) {
   const roadmap = useRoadmap()
+  const choices = useTodayChoices()
   const [expanded, setExpanded] = useState(false)
+  /** o problema aberto na sessão (um por vez) */
+  const [openProblem, setOpenProblem] = useState<string>()
   const session = plans.todaySession ?? plans.upcoming
+  // o problema aberto saiu da lista (registrado, pausado ou trocado): fecha
+  const stillOpen = session?.tasks.some((t) => !t.done && t.kind === 'desafio' && problemIdOf(t) === openProblem)
+  useEffect(() => {
+    if (openProblem && !stillOpen) setOpenProblem(undefined)
+  }, [openProblem, stillOpen])
   const isToday = !!plans.todaySession
   const blockedToday = plans.current.blockedDays.find((d) => d.date === plans.today)
 
@@ -267,7 +289,18 @@ function PlanCard({ plans }: { plans: Plans }) {
   const first = pending[0]
   const visible = expanded ? pending : pending.slice(0, PREVIEW_TASKS)
   const kind = session.kind === 'required' ? 'obrigatória' : 'opcional'
-  const action = !isToday ? 'Adiantar' : done.length ? 'Continuar' : 'Começar'
+  // um problema em andamento (pausado antes) vem primeiro: a sessão continua de onde parou
+  const action = !isToday ? 'Adiantar' : done.length || first?.problem?.role === 'andamento' ? 'Continuar' : 'Começar'
+  // tempo olímpico (D7): quanto da sessão é de problemas e quanto é de curso, que só entra com motivo
+  const sum = (tasks: PlannedTask[]) => tasks.reduce((total, t) => total + t.minutes, 0)
+  const problemMinutes = sum(session.tasks.filter((t) => t.kind === 'desafio'))
+  const unMinutes = sum(session.tasks.filter((t) => t.kind !== 'desafio' && t.source !== 'review'))
+  const unPending = pending.some((t) => t.kind !== 'desafio' && t.source !== 'review')
+  const openFirst = () => {
+    if (!first) return
+    setExpanded(true)
+    setOpenProblem(problemIdOf(first))
+  }
 
   return (
     <Card className="overflow-hidden">
@@ -286,6 +319,19 @@ function PlanCard({ plans }: { plans: Plans }) {
               : 'Tudo o que estava planejado para hoje foi feito. Nada novo entra hoje.'
             : `${kind} · ${session.tasks.length} ${session.tasks.length === 1 ? 'atividade' : 'atividades'}`}
         </p>
+        {problemMinutes > 0 && (
+          <p className="mt-1 text-[13px] text-faint">
+            Tempo olímpico: {minutesLabel(problemMinutes)} de problemas
+            {unMinutes > 0 ? ` · ${minutesLabel(unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
+          </p>
+        )}
+        {isToday && (unPending || choices.onlyProblems) && (
+          <div className="mt-3">
+            <TogglePill pressed={!!choices.onlyProblems} onClick={() => setOnlyProblems(!choices.onlyProblems)}>
+              Só problemas hoje
+            </TogglePill>
+          </div>
+        )}
       </div>
 
       {pending.length > 0 && (
@@ -298,11 +344,15 @@ function PlanCard({ plans }: { plans: Plans }) {
                     <>
                       <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
                         <span className="text-[14px] font-medium text-ink">{group.skillName}</span>
+                        {group.band && (
+                          <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-[11px] text-ink">{BAND_LABEL[group.band]}</span>
+                        )}
                         {group.step && (
                           <span className="rounded-full border border-violet/40 px-2 py-0.5 text-[11px] text-violet-soft">{STAGE_LABEL[group.step]}</span>
                         )}
                       </Link>
                       {group.reason && <p className="mt-1 text-[12px] leading-relaxed text-mute">Por quê: {group.reason}</p>}
+                      {group.unReason && <p className="text-[12px] leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
                       {group.olympic && <p className="text-[12px] leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
                     </>
                   ) : (
@@ -310,9 +360,19 @@ function PlanCard({ plans }: { plans: Plans }) {
                   )}
                 </div>
                 <ul>
-                  {group.tasks.map((task) => (
-                    <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
-                  ))}
+                  {group.tasks.map((task) =>
+                    task.kind === 'desafio' && task.source !== 'review' ? (
+                      <ProblemTaskRow
+                        key={task.itemId}
+                        task={task}
+                        adjustable={isToday}
+                        open={openProblem === problemIdOf(task)}
+                        onToggle={() => setOpenProblem((id) => (id === problemIdOf(task) ? undefined : problemIdOf(task)))}
+                      />
+                    ) : (
+                      <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
+                    ),
+                  )}
                 </ul>
               </section>
             ))}
@@ -328,10 +388,21 @@ function PlanCard({ plans }: { plans: Plans }) {
             </button>
           )}
           <div className="px-5 pb-5 pt-3">
-            <ButtonLink to={taskHref(first)} variant="primary" size="lg" className="w-full" aria-label={`${action}: ${first.title}`}>
-              {action}
-              <ArrowRight size={18} aria-hidden />
-            </ButtonLink>
+            <AttemptFollowUp />
+            {first.kind === 'desafio' && first.source !== 'review' ? (
+              // o problema abre aqui mesmo: registrar, pausar e pedir dica sem sair da sessão
+              openProblem !== problemIdOf(first) && (
+                <Button onClick={openFirst} variant="primary" size="lg" className="mt-3 w-full" aria-label={`${action}: ${first.title}`}>
+                  {action}
+                  <ArrowRight size={18} aria-hidden />
+                </Button>
+              )
+            ) : (
+              <ButtonLink to={taskHref(first)} variant="primary" size="lg" className="mt-3 w-full" aria-label={`${action}: ${first.title}`}>
+                {action}
+                <ArrowRight size={18} aria-hidden />
+              </ButtonLink>
+            )}
             {session.tasks.some((t) => t.estimated) && (
               <p className="mt-3 text-center text-[12px] text-faint">Tempos são estimativas nominais do material.</p>
             )}
@@ -341,6 +412,7 @@ function PlanCard({ plans }: { plans: Plans }) {
 
       {pending.length === 0 && (
         <div className="px-5 pb-5 pt-3">
+          <AttemptFollowUp />
           {plans.upcoming && (
             <p className="text-[14px] text-mute">
               Próxima sessão: <span className="text-ink">{formatDay(plans.upcoming.date)}</span>
@@ -360,15 +432,16 @@ function PlanCard({ plans }: { plans: Plans }) {
 
 /** O que o plano não consegue fazer (sem desafio cadastrado, nada pendente), dito em Hoje. */
 function PlanNotices({ plans }: { plans: Plans }) {
+  const shown: Array<(typeof plans.current.notes)[number]['code']> = ['nudge-unmet', 'only-problems', 'olympic-gap', 'un-left-out', 'nothing-pending', 'no-material', 'custom-unplanned']
   const notices = [
     ...plans.current.limitations.filter((l) => l.code === 'no-challenges'),
-    ...plans.current.notes.filter((n) => n.code === 'nothing-pending' || n.code === 'no-material' || n.code === 'custom-unplanned'),
+    ...plans.current.notes.filter((n) => shown.includes(n.code)).sort((a, b) => shown.indexOf(a.code) - shown.indexOf(b.code)),
   ]
   if (!notices.length) return null
   return (
     <div className="mt-4 space-y-1 rounded-2xl border border-line px-4 py-3 text-[13px] leading-relaxed text-mute">
       {notices.map((n) => (
-        <p key={n.code}>{n.message}</p>
+        <p key={`${n.code}:${n.message}`}>{n.message}</p>
       ))}
       <div className="flex flex-wrap gap-x-4">
         {notices.some((n) => n.code === 'no-challenges' || n.code === 'no-material') && (
@@ -437,7 +510,16 @@ export default function TodayPage() {
       <div className="mx-auto max-w-[560px] lg:max-w-none">
         <header className="flex h-12 items-center justify-between">
           <Brand />
-          <DemoBadge />
+          <div className="flex items-center gap-2">
+            <Link
+              to="/progresso"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] font-medium text-mute transition-colors hover:text-ink"
+            >
+              <ChartColumn size={14} className="text-violet-soft" aria-hidden />
+              Progresso
+            </Link>
+            <DemoBadge />
+          </div>
         </header>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">

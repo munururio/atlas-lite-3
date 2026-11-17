@@ -8,16 +8,19 @@ import {
   DIFFICULTY_LABEL,
   HELP_LABEL,
   HELP_LEVELS,
+  helpAfterMissingIdea,
   helpSteps,
   MAX_TECHNIQUE_LENGTH,
   MISSING_LABEL,
   MISSING_PIECES,
+  moreHelp,
   nextHelp,
   problemLabel,
   validateProblem,
   type Attempt,
   type AttemptResult,
   type HelpLevel,
+  type MissingPiece,
   type OlympicProblem,
 } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
@@ -240,6 +243,76 @@ export function AttemptFollowUp({ problemId }: { problemId?: string }) {
   return <FollowUpCard key={attempt.id} attempt={attempt} problem={problem} />
 }
 
+/** O que muda com cada resposta de "o que faltou?" (plano D9), dito na hora. */
+const AFTER_MISSING: Record<Exclude<MissingPiece, 'ideia'>, string> = {
+  teoria: 'A aula do curso e uma Fixação entram na próxima sessão, antes do próximo problema desta habilidade.',
+  conta: 'Nada muda na faixa. Se você achou o caminho, isso já contou como estratégia.',
+  tempo: 'Nada muda. Na próxima, vale usar "Pausar": o problema continua na sessão seguinte.',
+}
+
+/**
+ * Depois de "faltou a ideia" (D9): a dica 1, depois a dica 2 e só então a solução oficial;
+ * sem dica confiável, direto a solução. A ajuda vista deixa o problema em andamento: a
+ * nova tentativa pode ser agora ou na próxima sessão, e nunca conta como resolução independente.
+ */
+function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) {
+  const { inProgress } = useOlympic()
+  const open = inProgress[problem.id]
+  const seen = moreHelp(attempt.help, open?.help)
+  const next = helpAfterMissingIdea(problem, attempt, open)
+  const shown = (problem.hints ?? []).filter((_, i) => seen && HELP_LEVELS.indexOf(seen) >= i)
+  if (attempt.missing !== 'ideia' || (!next && !shown.length && seen !== 'solucao')) return null
+  return (
+    <div role="group" aria-label="Ajuda para a ideia" className="space-y-2">
+      {shown.map((hint, i) => (
+        <p key={hint} className="rounded-2xl bg-violet/10 px-3 py-2 text-[13px] leading-relaxed text-ink">
+          <span className="text-faint">Dica {i + 1}: </span>
+          {hint}
+        </p>
+      ))}
+      {next && next !== 'solucao' && (
+        <>
+          <p className="text-[12px] leading-relaxed text-faint">
+            {next === 'dica-1'
+              ? 'Antes da solução, a dica 1 (a técnica). Tente de novo com ela, agora ou na próxima sessão.'
+              : 'Se ainda travar: a dica 2 (a observação-chave). A solução só vem depois dela.'}
+          </p>
+          <button
+            type="button"
+            onClick={() => dispatch({ type: 'useHelp', problemId: problem.id, help: next })}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
+          >
+            <Lightbulb size={14} aria-hidden />
+            {next === 'dica-1' ? 'Ver a dica 1' : 'Ver a dica 2'}
+          </button>
+        </>
+      )}
+      {(next === 'solucao' || seen === 'solucao') && problem.solutionUrl && (
+        <>
+          <p className="text-[12px] leading-relaxed text-faint">
+            {seen === 'solucao'
+              ? 'Solução vista: vale anotar a ideia em poucas linhas.'
+              : problem.hints?.length
+                ? 'As dicas acabaram: agora, a solução oficial. Vale anotar a ideia em poucas linhas.'
+                : 'Este problema ainda não tem dica conferida: a ajuda é a solução oficial.'}
+          </p>
+          <a
+            href={problem.solutionUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })}
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
+          >
+            Abrir a solução oficial
+            <ExternalLink size={14} aria-hidden />
+            <span className="sr-only"> (abre em nova aba)</span>
+          </a>
+        </>
+      )}
+    </div>
+  )
+}
+
 const FollowUpHeader = ({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) => (
   <p className="text-[12px] leading-relaxed text-faint">
     {problemLabel(problem)} · {attemptLabel(attempt)}
@@ -307,6 +380,8 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
           </TogglePill>
         ))}
       </div>
+      {attempt.missing && attempt.missing !== 'ideia' && <p className="text-[12px] leading-relaxed text-faint">{AFTER_MISSING[attempt.missing]}</p>}
+      <IdeaHelp attempt={attempt} problem={problem} />
       {askHelp && (
         <>
           <p className="text-[13px] text-mute">

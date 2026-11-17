@@ -1,5 +1,8 @@
 import type { ActivityKind, PracticeLevel } from '../curriculum/activities'
+import type { Band } from '../curriculum/evidence'
 import type { SkillStage } from '../curriculum/knowledge'
+import type { HelpLevel } from '../curriculum/olympic'
+import type { Nudge, ProblemRole, SelectorState, SessionProblem, UnReason } from '../curriculum/select'
 import type { ExamDifficulty } from '../data/exams'
 import type { StudyStatus } from '../data/types'
 
@@ -9,8 +12,10 @@ export interface PlannerPreferences {
   sessionsPerWeek: number
   /** sessões extras, opcionais e separadas */
   optionalSessions: number
-  /** carga nominal TOTAL da sessão (aulas, listas e revisões) */
+  /** carga nominal TOTAL da sessão (problemas, aulas, listas e revisões) */
   minutesPerSession: number
+  /** tempo olímpico mínimo da sessão (plano D7): é um piso, e pode ocupar a sessão inteira */
+  olympicMinutes: number
   /** quanto uma sessão pode passar do limite para não deixar uma atividade inteira de fora */
   toleranceMinutes: number
   /** dias preferidos (0 = domingo … 6 = sábado); preferência, não obrigação */
@@ -50,6 +55,7 @@ export const DEFAULT_PREFERENCES: PlannerPreferences = {
   sessionsPerWeek: 2,
   optionalSessions: 1,
   minutesPerSession: 90,
+  olympicMinutes: 50,
   toleranceMinutes: 5,
   preferredWeekdays: [3, 4, 5, 6],
   maxReviewMinutes: 30,
@@ -90,6 +96,8 @@ export interface PlannerActivity {
   unit?: number
   /** habilidade principal (para o que já foi feito hoje e para revisões) */
   skillId?: string
+  /** Retorno por "faltou teoria": conclusão anterior à tentativa não dispensa a revisita. */
+  revisit?: boolean
 }
 
 /**
@@ -111,6 +119,29 @@ export interface SkillBlock {
   requires: string[]
   /** prática do curso no lugar de desafios que faltam (você pediu para continuar com o curso) */
   substitute?: boolean
+  /**
+   * Com o seletor (`PlannerInput.olympic`): o motivo concreto para este bloco do curso entrar
+   * numa sessão (plano D10). Bloco sem motivo não entra: o curso nunca completa carga horária.
+   */
+  unReason?: UnReason
+}
+
+/**
+ * O treino olímpico da sessão, pelo seletor (plano D7 e D8). Tudo aqui já vem calculado
+ * de fora (o motor continua sem ler relógio, armazenamento ou tela).
+ */
+export interface OlympicPlanInput {
+  /**
+   * Banco classificado, histórico, andamento e evidência como estavam até ontem: a sessão
+   * de hoje não muda de forma porque você tentou ou pausou algo hoje (isso entra como feito).
+   */
+  selector: SelectorState
+  /** habilidades da frente (teoria conhecida), na ordem do caminho */
+  focus: string[]
+  /** "só problemas hoje": vale só para a sessão de hoje */
+  onlyProblemsToday?: boolean
+  /** botão "mais fácil", "mais difícil" ou "outro": vale só para a sessão de hoje */
+  nudge?: Nudge
 }
 
 /** Habilidade sem atividade adequada: vira aviso, nunca outra atividade no lugar. */
@@ -160,6 +191,11 @@ export interface PlannerInput {
   unavailable: string[]
   /** atividade → primeiro dia em que pode voltar ao plano */
   postponed: Record<string, string>
+  /**
+   * Com isto, o tempo olímpico de cada sessão vem do seletor, e o curso só entra pelos blocos
+   * com motivo (`SkillBlock.unReason`). Sem isto, o motor compõe só com a fila, como antes.
+   */
+  olympic?: OlympicPlanInput
   /** preparações escolares já concluídas (dia + prova) */
   schoolDone?: Array<{ date: string; examId: string }>
   /** prova → preparações diárias já planejadas antes do primeiro dia deste plano e ainda não feitas */
@@ -171,6 +207,20 @@ export interface PlannerInput {
 
 /** review = revisão espaçada; skill = passo de uma habilidade do roadmap */
 export type TaskSource = 'review' | 'skill'
+
+/** Um problema escolhido pelo seletor para a sessão (plano D7 e D8). */
+export interface PlannedProblem {
+  problemId: string
+  /** em andamento, manutenção, frente ou o que entrou no tempo que sobrou */
+  role: ProblemRole
+  /** ausente num problema sem classificação (pessoal) */
+  band?: Band
+  mode: SessionProblem['mode']
+  /** por que este problema, em uma frase */
+  why: string
+  /** depois de 3 sessões em andamento: a próxima ajuda a oferecer */
+  offerHelp?: HelpLevel
+}
 
 export interface PlannedTask {
   itemId: string
@@ -191,6 +241,10 @@ export interface PlannedTask {
   reason?: string
   olympic?: string
   substitute?: boolean
+  /** problema escolhido pelo seletor (só em tarefas `desafio` do plano com o seletor) */
+  problem?: PlannedProblem
+  /** atividade do curso: o motivo concreto de ela estar na sessão (plano D10) */
+  unReason?: UnReason
   /** concluída hoje (aparece na sessão de hoje e consome o orçamento dela) */
   done: boolean
 }
@@ -254,6 +308,10 @@ export interface PlanNote {
     | 'optional-suspended'
     | 'goal-met'
     | 'estimates'
+    | 'olympic-gap'
+    | 'un-left-out'
+    | 'only-problems'
+    | 'nudge-unmet'
   message: string
 }
 
