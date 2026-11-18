@@ -5,6 +5,7 @@ import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { ProblemStatement } from '../components/ProblemStatement'
 import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
@@ -42,6 +43,11 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         </div>
         {missing.length > 0 && (
           <p className="mt-2 text-[12px] leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
+        )}
+        {problem.statement && (
+          <div className="mt-3">
+            <ProblemStatement problem={problem} collapsible />
+          </div>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ProblemLink problem={problem} />

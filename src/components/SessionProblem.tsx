@@ -10,6 +10,7 @@ import { getTodayChoices, setNudge } from '../state/today'
 import { AnswerCheck } from './AnswerCheck'
 import { AttemptButtons, ProblemLink, SolutionLink } from './OlympicItems'
 import { minutesLabel } from './PlanItems'
+import { ProblemStatement } from './ProblemStatement'
 import { KIND_META, StatusIcon } from './StudyMeta'
 import { toast } from './Toast'
 
@@ -110,6 +111,7 @@ export function ProblemTaskRow({
           )}
           {problem ? (
             <>
+              <ProblemStatement problem={problem} />
               <div className="flex flex-wrap items-center gap-2">
                 <ProblemLink problem={problem} />
                 {mine.length > 0 && (problem.origin === 'pessoal' || problem.answer !== undefined) && <SolutionLink problem={problem} />}
