@@ -77,7 +77,7 @@ export function ProblemSolution({ problem, recordHelp = false }: {
 }) {
   const solutionId = useId()
   const [open, setOpen] = useState(false)
-  const solutionName = problem.content ? 'a solução' : 'a solução oficial'
+  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
   const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
   const markViewed = () => {
     if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
@@ -85,7 +85,8 @@ export function ProblemSolution({ problem, recordHelp = false }: {
   const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', recordHelp
     ? 'border border-line text-ink hover:border-violet/50'
     : 'text-mute underline-offset-2 hover:text-ink hover:underline')
-  if (problem.content) return (
+  const localSolution = problem.content?.solution
+  if (localSolution) return (
     <div className="w-full min-w-0">
       <button
         type="button"
@@ -102,7 +103,7 @@ export function ProblemSolution({ problem, recordHelp = false }: {
       <div id={solutionId} role="region" aria-label="Solução" hidden={!open} className="mt-2 rounded-xl bg-raised p-3">
         {open && (
           <>
-            <ProblemText text={problem.content.solution} figures={problem.content.figures} />
+            <ProblemText text={localSolution} figures={problem.content?.figures} />
             <ProblemLink problem={problem} />
           </>
         )}
@@ -161,7 +162,7 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
     else if (next) dispatch({ type: 'useHelp', problemId: problem.id, help: next })
   }
   const solutionSeen = seen === 'solucao'
-  const solutionName = problem.content ? 'a solução' : 'a solução oficial'
+  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
   return (
     <div className="space-y-2">
       {shownHints.map((hint, i) => (
@@ -290,7 +291,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   const open = inProgress[problem.id]
   const seen = moreHelp(attempt.help, open?.help)
   const next = helpAfterMissingIdea(problem, attempt, open)
-  const solutionName = problem.content ? 'a solução' : 'a solução oficial'
+  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
   const shown = (problem.hints ?? []).filter((_, i) => seen && HELP_LEVELS.indexOf(seen) >= i)
   if (attempt.missing !== 'ideia' || (!next && !shown.length && seen !== 'solucao')) return null
   return (
@@ -318,7 +319,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
           </button>
         </>
       )}
-      {(next === 'solucao' || seen === 'solucao') && (problem.content || problem.solutionUrl) && (
+      {(next === 'solucao' || seen === 'solucao') && (problem.content?.solution || problem.solutionUrl) && (
         <>
           <p className="text-[12px] leading-relaxed text-faint">
             {seen === 'solucao'

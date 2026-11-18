@@ -20,7 +20,7 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
       <h3 id={headingId} className="text-[14px] font-medium text-ink">Conferir resposta</h3>
       {expected === undefined ? (
         <>
-          <p className="text-[13px] text-mute">{problem.content
+          <p className="text-[13px] text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'
             : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
           <ProblemSolution problem={problem} />

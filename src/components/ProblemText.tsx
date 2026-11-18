@@ -54,7 +54,7 @@ export function ProblemText({ text, figures = [] }: { text: string; figures?: Pr
 export function ProblemStatement({ content }: { content?: ProblemContent }) {
   if (!content) return null
   const { statement, choices, figures, solution } = content
-  const inlineFigures = new Set([statement, ...(choices ?? []), solution].flatMap(text =>
+  const inlineFigures = new Set([statement, ...(choices ?? []), ...(solution ? [solution] : [])].flatMap(text =>
     [...text.matchAll(figureMarker)].map(match => Number(match[1])),
   ))
   return (

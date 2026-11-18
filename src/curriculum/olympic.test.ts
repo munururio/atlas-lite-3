@@ -131,6 +131,17 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(validateProblemV2({ ...raw, content: { ...raw.content, figures: [{ src: '//example.org/teste.png', alt: 'Parábola.' }] } }, 'atlas', known)).toMatch(/content.figures/)
   })
 
+  it('content sem solução em texto: a solução continua sendo o link oficial, que então é obrigatório', () => {
+    const raw: OlympicProblemV2 = {
+      ...problemV2(),
+      content: { statement: 'Quanto vale $1+1$?', credit: 'Fonte de teste' },
+    }
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, solution: ' com espaços ' } }, 'atlas', known)).toMatch(/content.solution/)
+    const { solution: _link, ...links } = raw.links
+    expect(validateProblemV2({ ...raw, links }, 'atlas', known)).toMatch(/links.solution/)
+  })
+
   it('preserva o aviso de curadoria na validação e na revalidação', () => {
     const raw = { ...problemV2(), warning: 'A solução oficial contém erro no item (b). A errata não corrige.' }
     const result = validateProblemV2(raw, 'atlas', known)

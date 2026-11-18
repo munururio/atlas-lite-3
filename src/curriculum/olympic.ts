@@ -39,7 +39,8 @@ export interface ProblemContent {
   statement: string
   choices?: string[]
   figures?: ProblemFigure[]
-  solution: string
+  /** Solução em texto. Opcional: sem ela, a solução continua sendo o link oficial (`links.solution`). */
+  solution?: string
   credit: string
 }
 
@@ -485,7 +486,7 @@ function validateProblemContent(raw: unknown, format: OlympicProblemV2['format']
   if (extra) return `content: campo não permitido (${extra})`
   const { statement, choices, figures, solution, credit } = raw
   if (!isText(statement)) return 'content.statement precisa ter o enunciado'
-  if (!isText(solution)) return 'content.solution precisa ter a solução'
+  if (solution !== undefined && !isText(solution)) return 'content.solution, quando existe, precisa ser um texto sem espaços nas extremidades'
   if (!isText(credit)) return 'content.credit precisa ter o crédito da fonte'
   let localChoices: string[] | undefined
   if (format === 'multipla-escolha') {
@@ -504,12 +505,12 @@ function validateProblemContent(raw: unknown, format: OlympicProblemV2['format']
     }
   }
   const marker = new RegExp(PROBLEM_FIGURE_MARKER, 'g')
-  for (const text of [statement, solution, ...(localChoices ?? [])]) {
+  for (const text of [statement, ...(solution !== undefined ? [solution] : []), ...(localChoices ?? [])]) {
     for (const [, index] of text.matchAll(marker)) {
       if (+index < 1 || +index > localFigures.length) return `content: referência a figura inexistente ([[fig:${index}]])`
     }
   }
-  return { statement, solution, credit, ...(localChoices && { choices: localChoices }), ...(localFigures.length && { figures: localFigures }) }
+  return { statement, ...(solution !== undefined && { solution }), credit, ...(localChoices && { choices: localChoices }), ...(localFigures.length && { figures: localFigures }) }
 }
 
 /** ISO, com dia do calendário válido; Date.parse sozinho aceita 30 de fevereiro. */
@@ -551,8 +552,8 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   const content = raw.content === undefined ? undefined : validateProblemContent(raw.content, raw.format)
   if (typeof content === 'string') return fail(content)
   if (links.solutionKind === 'nenhuma') {
-    if (links.solution !== undefined || content) return fail('links.solution e content.solution devem estar ausentes quando solutionKind é nenhuma')
-  } else if ((links.solution !== undefined || !content) && (!isText(links.solution) || !isHttpsUrl(links.solution))) {
+    if (links.solution !== undefined || content?.solution !== undefined) return fail('links.solution e content.solution devem estar ausentes quando solutionKind é nenhuma')
+  } else if ((links.solution !== undefined || content?.solution === undefined) && (!isText(links.solution) || !isHttpsUrl(links.solution))) {
     return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
   }
   if (answer !== undefined && !isProblemAnswer(answer, raw.format)) return fail(PROBLEM_ANSWER_ERROR)
