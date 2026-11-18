@@ -1,6 +1,6 @@
 import { addDaysToKey, toDateKey } from '../lib/dateKey'
 import { BAND_LABEL, type Band, type SkillEvidence } from './evidence'
-import { attemptMeaning, nextHelp, OLYMPIC_BANDS, type Attempt, type HelpLevel, type InProgress, type OlympicProblemV2, type OlympicRequirement } from './olympic'
+import { attemptMeaning, isRecommendable, nextHelp, OLYMPIC_BANDS, type Attempt, type HelpLevel, type InProgress, type OlympicProblemV2, type OlympicRequirement } from './olympic'
 import { skillById } from './skills'
 
 /*
@@ -339,7 +339,7 @@ function candidates(
   const band = OLYMPIC_BANDS[target.band]
   const gap = (kind: GapKind, message: string, extra: Partial<Gap> = {}): Pool => ({ list: [], gap: { skillId, band, kind, message: `${subject}: ${message}`, ...extra } })
 
-  const all = ctx.state.problems.filter((p) => bandIndex(p.band) === target.band && target.match(p))
+  const all = ctx.state.problems.filter((p) => bandIndex(p.band) === target.band && target.match(p) && isRecommendable({ solutionKind: p.links.solutionKind }))
   if (!all.length) return gap('falta-problema', 'o banco ainda não tem problema nessa faixa.')
   const unseen = all.filter((p) => !ctx.seen.has(p.id))
   if (!unseen.length) {

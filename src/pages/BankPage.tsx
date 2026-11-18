@@ -5,7 +5,7 @@ import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, skillNames } from '../components/OlympicItems'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
@@ -45,10 +45,11 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         {missing.length > 0 && (
           <p className="mt-2 text-[12px] leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
         )}
+        {problem.warning && <div className="mt-3"><ProblemWarning problem={problem} /></div>}
         {problem.content && (
           <details className="mt-3 rounded-2xl border border-line px-3" onToggle={event => setStatementOpen(event.currentTarget.open)}>
             <summary className="cursor-pointer py-2 text-[14px] font-medium text-ink">Enunciado</summary>
-            {statementOpen && <div className="pb-3"><ProblemStatement content={problem.content} /></div>}
+            {statementOpen && <div className="-mx-2 pb-3"><ProblemStatement content={problem.content} /></div>}
           </details>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">

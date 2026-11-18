@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, ProblemSolution, skillNames } from '../components/OlympicItems'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
@@ -205,6 +205,7 @@ function SkillPageContent() {
               <DifficultyDots value={next.problem.difficulty} />
             </div>
             {next.attempts.length > 0 && <p className="mt-1 text-[12px] text-faint">{next.attempts.length} tentativa(s) antes</p>}
+            {next.problem.warning && <div className="mt-3"><ProblemWarning problem={next.problem} /></div>}
             {next.problem.content && <div className="mt-3"><ProblemStatement content={next.problem.content} /></div>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <ProblemLink problem={next.problem} />

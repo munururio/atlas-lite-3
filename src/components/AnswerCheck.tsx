@@ -18,7 +18,12 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
   return (
     <div role="group" aria-labelledby={headingId} className="space-y-2 border-y border-line/70 py-3">
       <h3 id={headingId} className="text-[14px] font-medium text-ink">Conferir resposta</h3>
-      {expected === undefined ? (
+      {expected === undefined && problem.warning ? (
+        // com aviso e sem resposta (ex.: questão anulada): nada é conferido nem tratado como demonstração
+        <p className="text-[13px] leading-relaxed text-mute">
+          Não há resposta para conferir nesta questão: veja o aviso acima. Sem conferência automática.
+        </p>
+      ) : expected === undefined ? (
         <>
           <p className="text-[13px] text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'

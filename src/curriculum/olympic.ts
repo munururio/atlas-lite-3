@@ -58,6 +58,10 @@ export interface OlympicProblem {
   /** Formato e resposta final curta, quando vindos do banco v2. */
   format?: OlympicProblemV2['format']
   answer?: string
+  /** Aviso de curadoria da fonte (ex.: questão anulada). Aparece junto da questão, onde quer que ela seja estudada. */
+  warning?: string
+  /** Tipo da solução oficial: com `gabarito`, a fonte publica só as respostas, não a resolução. */
+  solutionKind?: OlympicProblemV2['links']['solutionKind']
   /** habilidades que o problema treina */
   skills: string[]
   /** habilidades que ele exige além dessas */
@@ -406,6 +410,19 @@ export const DIFFICULTY_LABEL: Record<OlympicProblem['difficulty'], string> = {
   5: 'muito difícil',
 }
 
+/**
+ * Recomendação automática (sessão de Hoje e desafios da trilha): só problemas cuja ajuda final é uma solução.
+ * Fonte que publica só o gabarito (vestibular) fica no banco, com filtros, contagens e enunciado, mas não é sugerida:
+ * a "ajuda final" dela seria entregar a resposta. Problemas seus (sem tipo de solução) continuam elegíveis.
+ */
+export const isRecommendable = (problem: { solutionKind?: OlympicProblemV2['links']['solutionKind'] }) => problem.solutionKind !== 'gabarito'
+
+/** Como chamar a ajuda final do problema: a solução em texto, a solução oficial ou, quando a fonte só publica respostas, o gabarito oficial. */
+export function solutionNoun(problem: Pick<OlympicProblem, 'content' | 'solutionKind'>): string {
+  if (problem.content?.solution) return 'a solução'
+  return problem.solutionKind === 'gabarito' ? 'o gabarito oficial' : 'a solução oficial'
+}
+
 export function problemLabel(problem: OlympicProblem): string {
   const { competition, year, level, phase, number } = problem.source
   return [`${competition} ${year}`, level, phase, `Questão ${number}`].filter(Boolean).join(' · ')
@@ -682,7 +699,7 @@ export function challengesFor(
   stageOf: (skillId: string) => SkillStage | undefined,
 ): ChallengeView[] {
   return problems
-    .filter((p) => p.skills.includes(skillId))
+    .filter((p) => p.skills.includes(skillId) && isRecommendable(p))
     .map((problem) => {
       const mine = attempts.filter((a) => a.problemId === problem.id).sort((a, b) => a.at.localeCompare(b.at))
       return {

@@ -1,4 +1,4 @@
-import { ExternalLink, Lightbulb, Pause } from 'lucide-react'
+import { ExternalLink, Lightbulb, Pause, TriangleAlert } from 'lucide-react'
 import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import {
   ATTEMPT_LABEL,
@@ -16,6 +16,7 @@ import {
   moreHelp,
   nextHelp,
   problemLabel,
+  solutionNoun,
   validateProblem,
   type Attempt,
   type AttemptResult,
@@ -51,6 +52,20 @@ export function DifficultyDots({ value }: { value: OlympicProblem['difficulty'] 
   )
 }
 
+/**
+ * Aviso de curadoria da fonte (`warning` do banco), como "Anulada pela banca". Fica sempre à vista, no
+ * cartão e onde a questão é estudada, e não diz qual é a resposta nem julga nada sozinho.
+ */
+export function ProblemWarning({ problem }: { problem: Pick<OlympicProblem, 'warning'> }) {
+  if (!problem.warning) return null
+  return (
+    <div role="note" aria-label="Aviso sobre a questão" className="flex min-w-0 items-start gap-2 rounded-2xl border border-warn/50 bg-warn/10 px-3 py-2 text-[13px] leading-relaxed text-ink">
+      <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden />
+      <p className="min-w-0 wrap-anywhere">{problem.warning}</p>
+    </div>
+  )
+}
+
 export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2">
@@ -77,7 +92,7 @@ export function ProblemSolution({ problem, recordHelp = false }: {
 }) {
   const solutionId = useId()
   const [open, setOpen] = useState(false)
-  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
+  const solutionName = solutionNoun(problem)
   const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
   const markViewed = () => {
     if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
@@ -162,7 +177,7 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
     else if (next) dispatch({ type: 'useHelp', problemId: problem.id, help: next })
   }
   const solutionSeen = seen === 'solucao'
-  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
+  const solutionName = solutionNoun(problem)
   return (
     <div className="space-y-2">
       {shownHints.map((hint, i) => (
@@ -291,7 +306,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   const open = inProgress[problem.id]
   const seen = moreHelp(attempt.help, open?.help)
   const next = helpAfterMissingIdea(problem, attempt, open)
-  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
+  const solutionName = solutionNoun(problem)
   const shown = (problem.hints ?? []).filter((_, i) => seen && HELP_LEVELS.indexOf(seen) >= i)
   if (attempt.missing !== 'ideia' || (!next && !shown.length && seen !== 'solucao')) return null
   return (
