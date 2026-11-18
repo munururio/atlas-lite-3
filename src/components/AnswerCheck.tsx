@@ -1,0 +1,73 @@
+import { useId, useState } from 'react'
+import { ANSWER_CHOICES, matchesAnswer } from '../curriculum/answer'
+import type { OlympicProblem } from '../curriculum/olympic'
+import { Field, inputClass } from './ModuleForms'
+import { SolutionLink } from './OlympicItems'
+import { Button } from './ui'
+
+export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
+  const headingId = useId()
+  const answerId = useId()
+  const [value, setValue] = useState('')
+  const [feedback, setFeedback] = useState('')
+  const [revealed, setRevealed] = useState(false)
+  const { answer, format } = problem
+  const multipleChoice = format === 'multipla-escolha'
+  const expected = multipleChoice ? answer?.toUpperCase() : answer
+
+  return (
+    <div role="group" aria-labelledby={headingId} className="space-y-2 border-y border-line/70 py-3">
+      <h3 id={headingId} className="text-[14px] font-medium text-ink">Conferir resposta</h3>
+      {expected === undefined ? (
+        <>
+          <p className="text-[13px] text-mute">Essa questão é de demonstração - compara com a solução oficial</p>
+          <SolutionLink problem={problem} />
+        </>
+      ) : (
+        <>
+          {multipleChoice ? (
+            <div className="flex flex-wrap gap-1.5">
+              {ANSWER_CHOICES.map(choice => (
+                <Button
+                  key={choice}
+                  aria-pressed={choice === value}
+                  className="min-w-11 aria-pressed:border-violet aria-pressed:bg-violet/15"
+                  onClick={() => {
+                    setValue(choice)
+                    setFeedback(choice === expected ? 'Acertou!' : 'Errou.')
+                  }}
+                >
+                  {choice}
+                </Button>
+              ))}
+            </div>
+          ) : (
+            <form className="space-y-2" onSubmit={event => {
+              event.preventDefault()
+              setFeedback(matchesAnswer(value, expected) ? 'Bateu!' : 'Não bateu.')
+            }}>
+              <Field label="Sua resposta">
+                <input
+                  className={inputClass}
+                  value={value}
+                  onChange={event => {
+                    setValue(event.target.value)
+                    setFeedback('')
+                  }}
+                />
+              </Field>
+              <Button type="submit" disabled={!value.trim()}>Conferir</Button>
+            </form>
+          )}
+          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
+            Ver resposta
+          </Button>
+          <div role="status" className="space-y-1 text-[13px] text-ink">
+            {feedback && <p>{feedback}</p>}
+            <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {expected}</>}</p>
+          </div>
+        </>
+      )}
+    </div>
+  )
+}

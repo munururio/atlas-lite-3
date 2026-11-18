@@ -1,5 +1,6 @@
 import { isTimestamp, stageIndex, type SkillStage } from './knowledge'
 import vocab from '../data/bank/vocab.json'
+import { isProblemAnswer, PROBLEM_ANSWER_ERROR } from './answer'
 
 /*
  * Banco olímpico do Atlas — independente do curso.
@@ -34,8 +35,11 @@ export interface OlympicProblem {
   source: OlympicSource
   /** link https da prova ou da questão */
   url: string
-  /** link https da solução oficial (a tela só mostra depois de uma tentativa) */
+  /** link https da solução oficial */
   solutionUrl?: string
+  /** Formato e resposta final curta, quando vindos do banco v2. */
+  format?: OlympicProblemV2['format']
+  answer?: string
   /** habilidades que o problema treina */
   skills: string[]
   /** habilidades que ele exige além dessas */
@@ -98,6 +102,8 @@ export interface OlympicProblemV2 {
     solutionKind: typeof SOLUTION_KINDS[number]
   }
   format: typeof PROBLEM_FORMATS[number]
+  /** Resposta final curta opcional, de até 60 caracteres. */
+  answer?: string
   type: OlympicProblemType
   mainSkill: string
   alsoSkills: string[]
@@ -404,7 +410,7 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
  */
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
-  if (['links', 'format', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
+  if (['links', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
   const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
   // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
@@ -467,10 +473,10 @@ const isBankDate = (value: unknown): value is string => {
  */
 export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblemV2 | string {
   if (!isRecord(raw)) return 'schema v2: formato inválido'
-  const { id, source, links, review } = raw
+  const { id, source, links, review, answer } = raw
   if (!isBankId(id)) return 'schema v2: id deve seguir o padrão [a-z0-9]+(-[a-z0-9]+)*'
   const fail = (reason: string) => `${id}: ${reason}`
-  const extra = extraField(raw, ['id', 'source', 'links', 'format', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
+  const extra = extraField(raw, ['id', 'source', 'links', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
   if (extra) return fail(`campo não permitido (${extra})`)
   if (raw.origin !== undefined && raw.origin !== origin) return fail('origin não corresponde à origem informada')
   if (!isRecord(source)) return fail('falta source')
@@ -492,6 +498,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     if (links.solution !== undefined) return fail('links.solution deve estar ausente quando solutionKind é nenhuma')
   } else if (!isText(links.solution) || !isHttpsUrl(links.solution)) return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
   if (!oneOf(raw.format, PROBLEM_FORMATS)) return fail('format inválido')
+  if (answer !== undefined && !isProblemAnswer(answer, raw.format)) return fail(PROBLEM_ANSWER_ERROR)
   if (!vocabularyKey(raw.type, PROBLEM_TYPES)) return fail('type fora do vocabulário')
   if (!isText(raw.mainSkill) || !knownSkills.has(raw.mainSkill)) return fail('mainSkill desconhecida ou ausente')
   if (!isStringList(raw.alsoSkills) || !isUnique(raw.alsoSkills) || raw.alsoSkills.includes(raw.mainSkill) || raw.alsoSkills.some(skill => !knownSkills.has(skill))) return fail('alsoSkills inválidas, repetidas ou iguais à principal')
@@ -543,6 +550,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     },
     links: { statement: links.statement, solutionKind: links.solutionKind, ...(typeof links.solution === 'string' && { solution: links.solution }) },
     format: raw.format,
+    ...(answer !== undefined && { answer }),
     type: raw.type,
     mainSkill: raw.mainSkill,
     alsoSkills: [...raw.alsoSkills],

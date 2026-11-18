@@ -66,7 +66,7 @@ export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   )
 }
 
-/** Solução oficial: só depois de tentar (conferir, não substituir a tentativa). */
+/** Link de conferência para a solução oficial do registro. */
 export function SolutionLink({ problem }: { problem: OlympicProblem }) {
   if (!problem.solutionUrl) return null
   return (
