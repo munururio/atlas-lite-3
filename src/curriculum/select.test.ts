@@ -1042,7 +1042,8 @@ describe('com o banco atual', () => {
 
   it('o banco carrega com as classificações v2', () => {
     expect(getBankSnapshot().issues).toEqual([])
-    expect(getBankSnapshot().classifications).toHaveLength(176)
+    // 229 problemas até o lote B4c
+    expect(getBankSnapshot().classifications.length).toBeGreaterThanOrEqual(229)
   })
 
   it('PFC "Sei usar": a sessão começa com dois problemas de Sólido com PFC como principal, de tipos diferentes', () => {

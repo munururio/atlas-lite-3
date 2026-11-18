@@ -1,4 +1,4 @@
-import { loadBank } from '../state/bank'
+import { getBankSnapshot, loadBank } from '../state/bank'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import bankFile from '../data/olympicBank.json'
 import { buildCatalog } from '../state/catalog'
@@ -313,8 +313,7 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
     const state = { olympic: { problems: [personal], attempts } }
     const before = structuredClone(state)
     const view = olympicOf(state)
-    // 176 problemas do banco (PR-B2, B4a e B4b) e um problema pessoal
-    expect(view.problems).toHaveLength(177)
+    expect(view.problems).toHaveLength(getBankSnapshot().problems.length + 1)
     for (const id of ids) expect(view.problems.filter(p => p.id === id), id).toHaveLength(1)
     expect(view.problems.find(p => p.id === personal.id)).toEqual({ ...personal, review: { status: 'a-reclassificar' } })
     expect(view.attempts).toEqual(attempts)
