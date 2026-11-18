@@ -89,6 +89,28 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     expect(raw).toEqual(before)
   })
 
+  it('aceita resposta ausente e preserva o texto com até 60 caracteres', () => {
+    const raw = problemV2()
+    expect(validateProblemV2(raw, 'atlas', known)).not.toHaveProperty('answer')
+    for (const answer of ['50° ou 40°', 'x'.repeat(60)]) {
+      expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toEqual({ ...raw, answer })
+    }
+  })
+
+  it.each([null, 42, [], {}, '', ' ', ' 42', '42 ', 'x'.repeat(61)])('recusa resposta inválida: %j', (answer) => {
+    expect(validateProblemV2({ ...problemV2(), answer }, 'atlas', known)).toMatch(/answer/)
+  })
+
+  it('aceita uma letra de A a E em múltipla escolha', () => {
+    const raw = { ...problemV2(), format: 'multipla-escolha' }
+    for (const answer of ['A', 'e']) {
+      expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toEqual({ ...raw, answer })
+    }
+    for (const answer of ['F', 'AB', '42']) {
+      expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toMatch(/answer/)
+    }
+  })
+
   it('preserva o aviso de curadoria na validação e na revalidação', () => {
     const raw = { ...problemV2(), warning: 'A solução oficial contém erro no item (b). A errata não corrige.' }
     const result = validateProblemV2(raw, 'atlas', known)
