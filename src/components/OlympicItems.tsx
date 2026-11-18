@@ -1,5 +1,5 @@
 import { ExternalLink, Lightbulb, Pause } from 'lucide-react'
-import { useState, useSyncExternalStore, type FormEvent } from 'react'
+import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import {
   ATTEMPT_LABEL,
   ATTEMPT_OPTIONS,
@@ -29,6 +29,7 @@ import { uid } from '../lib/text'
 import { useOlympic } from '../state/olympic'
 import { dispatch, getState, type Action } from '../state/store'
 import { ChoiceGroup, Field, inputClass } from './ModuleForms'
+import { ProblemText } from './ProblemText'
 import { Sheet } from './Sheet'
 import { TogglePill } from './SkillMeta'
 import { toast } from './Toast'
@@ -50,33 +51,75 @@ export function DifficultyDots({ value }: { value: OlympicProblem['difficulty'] 
   )
 }
 
-/** Link para a prova original (o enunciado não é copiado). */
 export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   return (
-    <a
-      href={problem.url}
-      target="_blank"
-      rel="noopener noreferrer"
-      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
-    >
-      Abrir a prova
-      <ExternalLink size={14} aria-hidden />
-      <span className="sr-only"> (abre em nova aba)</span>
-    </a>
+    <div className="flex flex-wrap items-center gap-x-2">
+      {problem.content && <span className="text-[12px] text-faint">{problem.content.credit}</span>}
+      <a
+        href={problem.url}
+        target="_blank"
+        rel="noopener noreferrer"
+        className={cn('inline-flex h-10 items-center gap-1.5 text-[13px]', problem.content
+          ? 'text-mute underline underline-offset-2 hover:text-ink'
+          : 'rounded-full border border-line px-3 text-ink hover:border-violet/50')}
+      >
+        {problem.content ? 'Ver referência oficial' : 'Abrir a prova'}
+        <ExternalLink size={14} aria-hidden />
+        <span className="sr-only"> (abre em nova aba)</span>
+      </a>
+    </div>
   )
 }
 
-/** Link de conferência para a solução oficial do registro. */
-export function SolutionLink({ problem }: { problem: OlympicProblem }) {
+export function ProblemSolution({ problem, recordHelp = false }: {
+  problem: OlympicProblem
+  recordHelp?: boolean
+}) {
+  const solutionId = useId()
+  const [open, setOpen] = useState(false)
+  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
+  const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
+  const markViewed = () => {
+    if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
+  }
+  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', recordHelp
+    ? 'border border-line text-ink hover:border-violet/50'
+    : 'text-mute underline-offset-2 hover:text-ink hover:underline')
+  const localSolution = problem.content?.solution
+  if (localSolution) return (
+    <div className="w-full min-w-0">
+      <button
+        type="button"
+        className={controlClass}
+        aria-expanded={open}
+        aria-controls={solutionId}
+        onClick={() => {
+          if (!open) markViewed()
+          setOpen(!open)
+        }}
+      >
+        {open ? 'Ocultar a solução' : label}
+      </button>
+      <div id={solutionId} role="region" aria-label="Solução" hidden={!open} className="mt-2 rounded-xl bg-raised p-3">
+        {open && (
+          <>
+            <ProblemText text={localSolution} figures={problem.content?.figures} />
+            <ProblemLink problem={problem} />
+          </>
+        )}
+      </div>
+    </div>
+  )
   if (!problem.solutionUrl) return null
   return (
     <a
       href={problem.solutionUrl}
       target="_blank"
       rel="noopener noreferrer"
-      className="inline-flex h-10 items-center gap-1.5 rounded-full px-3 text-[13px] text-mute underline-offset-2 hover:text-ink hover:underline"
+      onClick={markViewed}
+      className={controlClass}
     >
-      Conferir a solução oficial
+      {label}
       <ExternalLink size={14} aria-hidden />
       <span className="sr-only"> (abre em nova aba)</span>
     </a>
@@ -118,19 +161,8 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
     if (next === 'solucao') setOfferSolution(true)
     else if (next) dispatch({ type: 'useHelp', problemId: problem.id, help: next })
   }
-  const solutionLink = (label: string) => (
-    <a
-      href={problem.solutionUrl}
-      target="_blank"
-      rel="noopener noreferrer"
-      onClick={() => dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })}
-      className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
-    >
-      {label}
-      <ExternalLink size={14} aria-hidden />
-      <span className="sr-only"> (abre em nova aba)</span>
-    </a>
-  )
+  const solutionSeen = seen === 'solucao'
+  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
   return (
     <div className="space-y-2">
       {shownHints.map((hint, i) => (
@@ -139,21 +171,20 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
           {hint}
         </p>
       ))}
-      {seen === 'solucao' ? (
-        <div className="flex flex-wrap items-center gap-2">
-          {solutionLink('Abrir a solução oficial')}
-          <span className="text-[12px] text-faint">Com a solução vista, a tentativa conta como com apoio.</span>
-        </div>
-      ) : offerSolution && next === 'solucao' ? (
+      {solutionSeen || (offerSolution && next === 'solucao') ? (
         <div className="space-y-2">
           <p className="text-[12px] leading-relaxed text-faint">
-            {problem.hints?.length ? 'As dicas acabaram: a próxima ajuda é a solução oficial.' : 'Este problema ainda não tem dica conferida: a ajuda é a solução oficial.'}
+            {solutionSeen ? 'Com a solução vista, a tentativa conta como com apoio.' : problem.hints?.length
+              ? `As dicas acabaram: a próxima ajuda é ${solutionName}.`
+              : `Este problema ainda não tem dica conferida: a ajuda é ${solutionName}.`}
           </p>
           <div className="flex flex-wrap gap-2">
-            {solutionLink('Abrir a solução oficial')}
-            <button type="button" onClick={() => setOfferSolution(false)} className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute">
-              Agora não
-            </button>
+            <ProblemSolution problem={problem} recordHelp />
+            {!solutionSeen && (
+              <button type="button" onClick={() => setOfferSolution(false)} className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute">
+                Agora não
+              </button>
+            )}
           </div>
         </div>
       ) : (
@@ -260,6 +291,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   const open = inProgress[problem.id]
   const seen = moreHelp(attempt.help, open?.help)
   const next = helpAfterMissingIdea(problem, attempt, open)
+  const solutionName = problem.content?.solution ? 'a solução' : 'a solução oficial'
   const shown = (problem.hints ?? []).filter((_, i) => seen && HELP_LEVELS.indexOf(seen) >= i)
   if (attempt.missing !== 'ideia' || (!next && !shown.length && seen !== 'solucao')) return null
   return (
@@ -287,26 +319,16 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
           </button>
         </>
       )}
-      {(next === 'solucao' || seen === 'solucao') && problem.solutionUrl && (
+      {(next === 'solucao' || seen === 'solucao') && (problem.content?.solution || problem.solutionUrl) && (
         <>
           <p className="text-[12px] leading-relaxed text-faint">
             {seen === 'solucao'
               ? 'Solução vista: vale anotar a ideia em poucas linhas.'
               : problem.hints?.length
-                ? 'As dicas acabaram: agora, a solução oficial. Vale anotar a ideia em poucas linhas.'
-                : 'Este problema ainda não tem dica conferida: a ajuda é a solução oficial.'}
+                ? `As dicas acabaram: agora, ${solutionName}. Vale anotar a ideia em poucas linhas.`
+                : `Este problema ainda não tem dica conferida: a ajuda é ${solutionName}.`}
           </p>
-          <a
-            href={problem.solutionUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            onClick={() => dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
-          >
-            Abrir a solução oficial
-            <ExternalLink size={14} aria-hidden />
-            <span className="sr-only"> (abre em nova aba)</span>
-          </a>
+          <ProblemSolution problem={problem} recordHelp />
         </>
       )}
     </div>
@@ -475,7 +497,7 @@ export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onC
     <Sheet open={open} onClose={close} title="Cadastrar desafio">
       <form onSubmit={submit} className="space-y-5">
         <p className="text-[13px] leading-relaxed text-faint">
-          Guarde só a referência e o link da prova oficial. O enunciado fica na prova; o Atlas não o copia.
+          Cadastre a referência e o link da prova para consultar o enunciado.
         </p>
         <div className="grid grid-cols-2 gap-3">
           <Field label="Competição">

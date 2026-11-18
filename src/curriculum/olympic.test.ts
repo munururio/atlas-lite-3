@@ -97,17 +97,6 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     }
   })
 
-  it('aceita enunciado, alternativas e figuras opcionais e os preserva sem alterar a entrada', () => {
-    const raw = problemV2()
-    expect(validateProblemV2(raw, 'atlas', known)).not.toHaveProperty('statement')
-    const withText = { ...raw, statement: 'Quanto vale $1+1$?' }
-    expect(validateProblemV2(withText, 'atlas', known)).toEqual(withText)
-    const choice = { ...raw, format: 'multipla-escolha' as const, answer: 'B', statement: 'Veja a figura. Quanto vale $x$?', choices: ['1', '$2$', '3', '4', '5'], figures: [{ src: 'figuras/modelo/teste-1.png', alt: 'Triângulo ABC' }] }
-    const before = structuredClone(choice)
-    expect(validateProblemV2(choice, 'atlas', known)).toEqual(before)
-    expect(choice).toEqual(before)
-  })
-
   it.each([null, 42, [], {}, '', ' ', ' 42', '42 ', 'x'.repeat(61)])('recusa resposta inválida: %j', (answer) => {
     expect(validateProblemV2({ ...problemV2(), answer }, 'atlas', known)).toMatch(/answer/)
   })
@@ -120,6 +109,37 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     for (const answer of ['F', 'AB', '42']) {
       expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toMatch(/answer/)
     }
+  })
+
+  it('preserva o enunciado, as alternativas, as figuras e a solução local', () => {
+    const raw: OlympicProblemV2 = {
+      ...problemV2(),
+      format: 'multipla-escolha',
+      links: { statement: 'https://example.org/prova.pdf', solutionKind: 'oficial' },
+      content: {
+        statement: 'Observe o gráfico de $y=x^2$.\n\n[[fig:1]]',
+        choices: ['$x$', '$y$', '$z$', 'Zero', 'Um'],
+        figures: [{ src: '/figuras/exemplo/teste.png', alt: 'Gráfico de uma parábola.' }],
+        solution: 'Ao substituir $x=0$, obtemos $y=0$.',
+        credit: 'Fonte de teste',
+      },
+    }
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+    expect(validateProblemV2({ ...raw, format: 'discursiva' }, 'atlas', known)).toMatch(/content.choices/)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, choices: ['Zero'] } }, 'atlas', known)).toMatch(/content.choices/)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, figures: undefined } }, 'atlas', known)).toMatch(/figura inexistente/)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, figures: [{ src: '//example.org/teste.png', alt: 'Parábola.' }] } }, 'atlas', known)).toMatch(/content.figures/)
+  })
+
+  it('content sem solução em texto: a solução continua sendo o link oficial, que então é obrigatório', () => {
+    const raw: OlympicProblemV2 = {
+      ...problemV2(),
+      content: { statement: 'Quanto vale $1+1$?', credit: 'Fonte de teste' },
+    }
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, solution: ' com espaços ' } }, 'atlas', known)).toMatch(/content.solution/)
+    const { solution: _link, ...links } = raw.links
+    expect(validateProblemV2({ ...raw, links }, 'atlas', known)).toMatch(/links.solution/)
   })
 
   it('preserva o aviso de curadoria na validação e na revalidação', () => {
@@ -262,13 +282,7 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     ['dupla passada sem concordância', p => { delete p.hints; p.confidence = 'baixa' }, /confidence/],
     ['conferência sem data', p => { p.verifiedAt = '' }, /verifiedAt/],
     ['data impossível', p => { p.verifiedAt = '2026-02-30' }, /verifiedAt/],
-    ['solução copiada', p => { p.solution = 'Texto que não deve entrar no banco.' }, /solution/],
-    ['enunciado com espaços nas pontas', p => { p.statement = ' Enunciado.' }, /statement/],
-    ['alternativas sem enunciado', p => { p.choices = ['1', '2', '3', '4', '5'] }, /statement/],
-    ['alternativas incompletas', p => { p.statement = 'Quanto é 1+1?'; p.choices = ['1', '2', '3'] }, /choices/],
-    ['alternativas fora de múltipla escolha', p => { p.statement = 'Quanto é 1+1?'; p.format = 'resposta'; p.choices = ['1', '2', '3', '4', '5']; delete p.answer }, /choices/],
-    ['figura fora de figuras/', p => { p.statement = 'Veja a figura.'; p.figures = [{ src: '../segredo.png', alt: 'Figura' }] }, /figures.*src/],
-    ['figura sem texto alternativo', p => { p.statement = 'Veja a figura.'; p.figures = [{ src: 'figuras/modelo/x.png', alt: '' }] }, /figures.*alt/],
+    ['enunciado fora de content', p => { p.statement = 'Enunciado de teste.' }, /statement/],
     ['conteúdo dentro dos links', p => { p.links.answer = 'A' }, /links.*answer/],
     ['formato misturado com o legado', p => { p.skills = ['cnt.pfc'] }, /skills/],
   ]
