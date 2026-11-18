@@ -1,12 +1,12 @@
 import { isTimestamp, stageIndex, type SkillStage } from './knowledge'
 import vocab from '../data/bank/vocab.json'
-import { isProblemAnswer, PROBLEM_ANSWER_ERROR } from './answer'
+import { ANSWER_CHOICES, isProblemAnswer, PROBLEM_ANSWER_ERROR } from './answer'
 
 /*
  * Banco olímpico do Atlas — independente do curso.
  *
- * Cada problema é uma REFERÊNCIA: prova, ano, nível, fase, número da questão e
- * o link oficial. O enunciado não é copiado; você resolve na prova original.
+ * Cada problema referencia a prova original por ano, nível, fase, questão e link.
+ * Quando há conteúdo local, a questão pode ser lida no Atlas.
  *
  *  • origem "atlas": seleção do Atlas, só com link conferido (`verifiedAt`).
  *  • origem "pessoal": problemas que você cadastrou (fonte + link).
@@ -30,6 +30,22 @@ export interface OlympicSource {
 
 export type OlympicOrigin = 'atlas' | 'pessoal'
 
+export interface ProblemFigure {
+  src: string
+  alt: string
+}
+
+export interface ProblemContent {
+  statement: string
+  choices?: string[]
+  figures?: ProblemFigure[]
+  solution: string
+  credit: string
+}
+
+// `[[fig:1]]` insere a primeira figura no ponto em que ela aparece no texto.
+export const PROBLEM_FIGURE_MARKER = String.raw`\[\[fig:(\d+)\]\]`
+
 export interface OlympicProblem {
   id: string
   source: OlympicSource
@@ -37,6 +53,7 @@ export interface OlympicProblem {
   url: string
   /** link https da solução oficial */
   solutionUrl?: string
+  content?: ProblemContent
   /** Formato e resposta final curta, quando vindos do banco v2. */
   format?: OlympicProblemV2['format']
   answer?: string
@@ -101,6 +118,7 @@ export interface OlympicProblemV2 {
     solution?: string
     solutionKind: typeof SOLUTION_KINDS[number]
   }
+  content?: ProblemContent
   format: typeof PROBLEM_FORMATS[number]
   /** Resposta final curta opcional, de até 60 caracteres. */
   answer?: string
@@ -246,13 +264,15 @@ export const moreHelp = (a: HelpLevel | undefined, b: HelpLevel | undefined): He
  * A ajuda que o problema oferece, em ordem (D9): dica 1 e dica 2 quando há dicas
  * confiáveis na classificação, depois a solução oficial. Sem dica, vai direto à solução.
  */
-export function helpSteps(problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>): HelpLevel[] {
+type ProblemHelp = Pick<OlympicProblem, 'hints' | 'solutionUrl' | 'content'>
+
+export function helpSteps(problem: ProblemHelp): HelpLevel[] {
   const hints = (problem.hints ?? []).slice(0, 2).map((_, i) => HELP_LEVELS[i])
-  return problem.solutionUrl ? [...hints, 'solucao'] : hints
+  return problem.content?.solution || problem.solutionUrl ? [...hints, 'solucao'] : hints
 }
 
 /** A próxima ajuda depois da que você já viu, ou nada se não há mais. */
-export function nextHelp(problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>, seen: HelpLevel | undefined): HelpLevel | undefined {
+export function nextHelp(problem: ProblemHelp, seen: HelpLevel | undefined): HelpLevel | undefined {
   return helpSteps(problem).find((step) => helpRank(step) > helpRank(seen))
 }
 
@@ -263,7 +283,7 @@ export function nextHelp(problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>,
  * do problema, que guarda a ajuda vista depois da tentativa.
  */
 export function helpAfterMissingIdea(
-  problem: Pick<OlympicProblem, 'hints' | 'solutionUrl'>,
+  problem: ProblemHelp,
   attempt: Pick<Attempt, 'result' | 'help' | 'missing'>,
   open?: Pick<InProgress, 'help'>,
 ): HelpLevel | undefined {
@@ -410,7 +430,7 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
  */
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
-  if (['links', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
+  if (['links', 'content', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
   const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
   // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
@@ -459,6 +479,39 @@ const vocabularyKey = <T extends object>(value: unknown, vocabulary: T): value i
   typeof value === 'string' && Object.hasOwn(vocabulary, value)
 const extraField = (record: Record<string, unknown>, allowed: readonly string[]) => Object.keys(record).find(key => !allowed.includes(key))
 
+function validateProblemContent(raw: unknown, format: OlympicProblemV2['format']): ProblemContent | string {
+  if (!isRecord(raw)) return 'content precisa ser um objeto'
+  const extra = extraField(raw, ['statement', 'choices', 'figures', 'solution', 'credit'])
+  if (extra) return `content: campo não permitido (${extra})`
+  const { statement, choices, figures, solution, credit } = raw
+  if (!isText(statement)) return 'content.statement precisa ter o enunciado'
+  if (!isText(solution)) return 'content.solution precisa ter a solução'
+  if (!isText(credit)) return 'content.credit precisa ter o crédito da fonte'
+  let localChoices: string[] | undefined
+  if (format === 'multipla-escolha') {
+    if (!isStringList(choices) || choices.length !== ANSWER_CHOICES.length) return 'content.choices precisa ter as alternativas de A a E'
+    localChoices = [...choices]
+  } else if (choices !== undefined) return 'content.choices só é permitido em múltipla escolha'
+  const localFigures: ProblemFigure[] = []
+  if (figures !== undefined) {
+    if (!Array.isArray(figures) || !figures.length) return 'content.figures precisa ser uma lista de figuras'
+    for (const [i, figure] of figures.entries()) {
+      if (!isRecord(figure) || extraField(figure, ['src', 'alt']) || !isText(figure.alt) ||
+        !isText(figure.src) || !/^\/figuras\/(?:[a-z0-9-]+\/)*[a-z0-9-]+\.(?:png|webp|jpe?g)$/.test(figure.src)) {
+        return `content.figures[${i}] precisa ter imagem local em /figuras/ e descrição alternativa`
+      }
+      localFigures.push({ src: figure.src, alt: figure.alt })
+    }
+  }
+  const marker = new RegExp(PROBLEM_FIGURE_MARKER, 'g')
+  for (const text of [statement, solution, ...(localChoices ?? [])]) {
+    for (const [, index] of text.matchAll(marker)) {
+      if (+index < 1 || +index > localFigures.length) return `content: referência a figura inexistente ([[fig:${index}]])`
+    }
+  }
+  return { statement, solution, credit, ...(localChoices && { choices: localChoices }), ...(localFigures.length && { figures: localFigures }) }
+}
+
 /** ISO, com dia do calendário válido; Date.parse sozinho aceita 30 de fevereiro. */
 const isBankDate = (value: unknown): value is string => {
   if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}(?:T(?:[01]\d|2[0-3]):[0-5]\d:[0-5]\d(?:\.\d{1,3})?(?:Z|[+-](?:[01]\d|2[0-3]):[0-5]\d)?)?$/.test(value)) return false
@@ -468,15 +521,15 @@ const isBankDate = (value: unknown): value is string => {
 
 /**
  * Valida C1/C2 sem converter o formato legado nem adivinhar classificação.
- * Campos extras são recusados, inclusive conteúdo de prova/solução. A validade
- * estrutural não certifica links ou a qualidade da curadoria (tarefa B2).
+ * Campos extras são recusados. A validade estrutural não certifica links ou a
+ * qualidade da curadoria (tarefa B2).
  */
 export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblemV2 | string {
   if (!isRecord(raw)) return 'schema v2: formato inválido'
   const { id, source, links, review, answer } = raw
   if (!isBankId(id)) return 'schema v2: id deve seguir o padrão [a-z0-9]+(-[a-z0-9]+)*'
   const fail = (reason: string) => `${id}: ${reason}`
-  const extra = extraField(raw, ['id', 'source', 'links', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
+  const extra = extraField(raw, ['id', 'source', 'links', 'content', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
   if (extra) return fail(`campo não permitido (${extra})`)
   if (raw.origin !== undefined && raw.origin !== origin) return fail('origin não corresponde à origem informada')
   if (!isRecord(source)) return fail('falta source')
@@ -494,10 +547,14 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (linksExtra) return fail(`links: campo não permitido (${linksExtra})`)
   if (!isText(links.statement) || !isHttpsUrl(links.statement)) return fail('links.statement precisa ser https, sem espaços nas extremidades')
   if (!oneOf(links.solutionKind, SOLUTION_KINDS)) return fail('links.solutionKind inválido')
-  if (links.solutionKind === 'nenhuma') {
-    if (links.solution !== undefined) return fail('links.solution deve estar ausente quando solutionKind é nenhuma')
-  } else if (!isText(links.solution) || !isHttpsUrl(links.solution)) return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
   if (!oneOf(raw.format, PROBLEM_FORMATS)) return fail('format inválido')
+  const content = raw.content === undefined ? undefined : validateProblemContent(raw.content, raw.format)
+  if (typeof content === 'string') return fail(content)
+  if (links.solutionKind === 'nenhuma') {
+    if (links.solution !== undefined || content) return fail('links.solution e content.solution devem estar ausentes quando solutionKind é nenhuma')
+  } else if ((links.solution !== undefined || !content) && (!isText(links.solution) || !isHttpsUrl(links.solution))) {
+    return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
+  }
   if (answer !== undefined && !isProblemAnswer(answer, raw.format)) return fail(PROBLEM_ANSWER_ERROR)
   if (!vocabularyKey(raw.type, PROBLEM_TYPES)) return fail('type fora do vocabulário')
   if (!isText(raw.mainSkill) || !knownSkills.has(raw.mainSkill)) return fail('mainSkill desconhecida ou ausente')
@@ -549,6 +606,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
       ...(typeof source.phase === 'string' && { phase: source.phase }),
     },
     links: { statement: links.statement, solutionKind: links.solutionKind, ...(typeof links.solution === 'string' && { solution: links.solution }) },
+    ...(content && { content }),
     format: raw.format,
     ...(answer !== undefined && { answer }),
     type: raw.type,

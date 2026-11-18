@@ -111,6 +111,26 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     }
   })
 
+  it('preserva o enunciado, as alternativas, as figuras e a solução local', () => {
+    const raw: OlympicProblemV2 = {
+      ...problemV2(),
+      format: 'multipla-escolha',
+      links: { statement: 'https://example.org/prova.pdf', solutionKind: 'oficial' },
+      content: {
+        statement: 'Observe o gráfico de $y=x^2$.\n\n[[fig:1]]',
+        choices: ['$x$', '$y$', '$z$', 'Zero', 'Um'],
+        figures: [{ src: '/figuras/exemplo/teste.png', alt: 'Gráfico de uma parábola.' }],
+        solution: 'Ao substituir $x=0$, obtemos $y=0$.',
+        credit: 'Fonte de teste',
+      },
+    }
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
+    expect(validateProblemV2({ ...raw, format: 'discursiva' }, 'atlas', known)).toMatch(/content.choices/)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, choices: ['Zero'] } }, 'atlas', known)).toMatch(/content.choices/)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, figures: undefined } }, 'atlas', known)).toMatch(/figura inexistente/)
+    expect(validateProblemV2({ ...raw, content: { ...raw.content, figures: [{ src: '//example.org/teste.png', alt: 'Parábola.' }] } }, 'atlas', known)).toMatch(/content.figures/)
+  })
+
   it('preserva o aviso de curadoria na validação e na revalidação', () => {
     const raw = { ...problemV2(), warning: 'A solução oficial contém erro no item (b). A errata não corrige.' }
     const result = validateProblemV2(raw, 'atlas', known)
@@ -251,7 +271,7 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     ['dupla passada sem concordância', p => { delete p.hints; p.confidence = 'baixa' }, /confidence/],
     ['conferência sem data', p => { p.verifiedAt = '' }, /verifiedAt/],
     ['data impossível', p => { p.verifiedAt = '2026-02-30' }, /verifiedAt/],
-    ['enunciado copiado', p => { p.statement = 'Texto que não deve entrar no banco.' }, /statement/],
+    ['enunciado fora de content', p => { p.statement = 'Enunciado de teste.' }, /statement/],
     ['conteúdo dentro dos links', p => { p.links.answer = 'A' }, /links.*answer/],
     ['formato misturado com o legado', p => { p.skills = ['cnt.pfc'] }, /skills/],
   ]
