@@ -1,4 +1,4 @@
-import { loadBank } from '../state/bank'
+import { getBankSnapshot, loadBank } from '../state/bank'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import bankFile from '../data/olympicBank.json'
 import { buildCatalog } from '../state/catalog'
@@ -87,6 +87,28 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     const before = structuredClone(raw)
     expect(validateProblemV2(raw, 'atlas', known)).toEqual(before)
     expect(raw).toEqual(before)
+  })
+
+  it('aceita resposta ausente e preserva o texto com até 60 caracteres', () => {
+    const raw = problemV2()
+    expect(validateProblemV2(raw, 'atlas', known)).not.toHaveProperty('answer')
+    for (const answer of ['50° ou 40°', 'x'.repeat(60)]) {
+      expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toEqual({ ...raw, answer })
+    }
+  })
+
+  it.each([null, 42, [], {}, '', ' ', ' 42', '42 ', 'x'.repeat(61)])('recusa resposta inválida: %j', (answer) => {
+    expect(validateProblemV2({ ...problemV2(), answer }, 'atlas', known)).toMatch(/answer/)
+  })
+
+  it('aceita uma letra de A a E em múltipla escolha', () => {
+    const raw = { ...problemV2(), format: 'multipla-escolha' }
+    for (const answer of ['A', 'e']) {
+      expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toEqual({ ...raw, answer })
+    }
+    for (const answer of ['F', 'AB', '42']) {
+      expect(validateProblemV2({ ...raw, answer }, 'atlas', known)).toMatch(/answer/)
+    }
   })
 
   it('preserva o aviso de curadoria na validação e na revalidação', () => {
@@ -291,8 +313,7 @@ describe('compatibilidade do schema: dados e tentativas existentes', () => {
     const state = { olympic: { problems: [personal], attempts } }
     const before = structuredClone(state)
     const view = olympicOf(state)
-    // os 45 antigos e o pessoal continuam lá; o banco pode ter mais problemas de outras fontes (lotes B4)
-    expect(view.problems.length).toBeGreaterThanOrEqual(46)
+    expect(view.problems).toHaveLength(getBankSnapshot().problems.length + 1)
     for (const id of ids) expect(view.problems.filter(p => p.id === id), id).toHaveLength(1)
     expect(view.problems.find(p => p.id === personal.id)).toEqual({ ...personal, review: { status: 'a-reclassificar' } })
     expect(view.attempts).toEqual(attempts)
@@ -420,6 +441,19 @@ describe('recomendação de desafios', () => {
     expect(nextChallenge(challengesFor('cnt.pfc', problems, attempts, ready))?.problem.id).toBe('medio')
     const all = ['facil', 'medio', 'dificil'].map((id, i) => ({ id: `a${i}`, problemId: id, at: '2026-10-21T10:00:00.000Z', result: 'sozinho' as const }))
     expect(challengeGap(challengesFor('cnt.pfc', problems, all, ready))).toBe('all-solved')
+  })
+
+  it('na mesma faixa, a Olimpíada Exemplo continua na frente da Olimpíada Modelo (ordem das fontes do plano); o id só desempata dentro da fonte', () => {
+    const ready = stages({ 'cnt.pfc': 'desafiar' })
+    const from = (competition: string) => ({ source: { competition, year: 2020, number: '1' }, difficulty: 2 as const })
+    const problems = [problem('p-8', from('Olimpíada Modelo')), problem('p-2', from('Olimpíada Exemplo')), problem('p-11', from('Olimpíada Exemplo'))]
+    expect(challengesFor('cnt.pfc', problems, [], ready).map(v => v.problem.id)).toEqual(['p-11', 'p-2', 'p-8'])
+    // a faixa vem antes da fonte: um problema mais fácil da Olimpíada Modelo continua na frente
+    const easier = [...problems, problem('p-19', { ...from('Olimpíada Modelo'), difficulty: 1 })]
+    expect(nextChallenge(challengesFor('cnt.pfc', easier, [], ready))?.problem.id).toBe('p-19')
+    // fonte fora da lista (problema pessoal, por exemplo) empata com a primeira: vale o id, como antes
+    const personal = [...problems, problem('a-pessoal', from('Olimpíada Teste'))]
+    expect(challengesFor('cnt.pfc', personal, [], ready).map(v => v.problem.id)).toEqual(['a-pessoal', 'p-11', 'p-2', 'p-8'])
   })
 })
 
