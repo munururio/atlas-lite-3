@@ -12,6 +12,8 @@ export function normalizeAnswer(value: string): string {
     .replace(/\d+(?:[. ]\d+)*/g, (number) =>
       /^[1-9]\d{0,2}(?:[. ]\d{3})+$/.test(number) ? number.replace(/[. ]/g, '') : number,
     )
+    // O preenchimento com zeros de um grid de 4 dígitos vale só para respostas inteiras isoladas.
+    .replace(/^0+([1-9]\d*|0)$/, '$1')
     .split(' ou ').sort().join(' ou ')
 }
 
