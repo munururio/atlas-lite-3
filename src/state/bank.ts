@@ -23,6 +23,7 @@ export function bankProblem(problem: OlympicProblemV2): OlympicProblem {
     id: problem.id, origin: problem.origin,
     source: { competition: problem.source.contest, year: problem.source.year, level: problem.source.level, phase: problem.source.phase, number: problem.source.number },
     url: problem.links.statement, solutionUrl: problem.links.solution,
+    ...(problem.content && { content: problem.content }),
     format: problem.format,
     ...(problem.answer !== undefined && { answer: problem.answer }),
     skills: [problem.mainSkill, ...problem.alsoSkills], requires: problem.requires.map(r => r.skill),

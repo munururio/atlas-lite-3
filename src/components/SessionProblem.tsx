@@ -8,8 +8,9 @@ import type { PlannedTask } from '../planner/types'
 import { useOlympic } from '../state/olympic'
 import { getTodayChoices, setNudge } from '../state/today'
 import { AnswerCheck } from './AnswerCheck'
-import { AttemptButtons, ProblemLink, SolutionLink } from './OlympicItems'
+import { AttemptButtons, ProblemLink, ProblemSolution } from './OlympicItems'
 import { minutesLabel } from './PlanItems'
+import { ProblemStatement } from './ProblemText'
 import { KIND_META, StatusIcon } from './StudyMeta'
 import { toast } from './Toast'
 
@@ -29,7 +30,7 @@ const ROLE_LABEL = { andamento: 'Em andamento', manutencao: 'Manutenção' } as 
 
 /**
  * Um problema da sessão (plano D7 e D8), na tela Hoje: abre no lugar, sem sair da sessão.
- * Dentro: o link da prova, a conferência da resposta, o registro em 1 toque e, só na
+ * Dentro: o enunciado disponível, a conferência da resposta, o registro em 1 toque e, só na
  * sessão de hoje, os botões "mais fácil", "mais difícil" e "outro", que valem só para a
  * próxima escolha.
  */
@@ -110,9 +111,10 @@ export function ProblemTaskRow({
           )}
           {problem ? (
             <>
+              <ProblemStatement content={problem.content} />
               <div className="flex flex-wrap items-center gap-2">
                 <ProblemLink problem={problem} />
-                {mine.length > 0 && (problem.origin === 'pessoal' || problem.answer !== undefined) && <SolutionLink problem={problem} />}
+                {mine.length > 0 && (problem.origin === 'pessoal' || problem.answer !== undefined) && <ProblemSolution key={problem.id} problem={problem} />}
               </div>
               {problem.origin === 'atlas' && <AnswerCheck key={problem.id} problem={problem} />}
               <AttemptButtons problem={problem} />

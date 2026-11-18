@@ -700,7 +700,11 @@ describe('problema em andamento (D7)', () => {
   })
 
   it('depois de 3 sessões em andamento, oferece a próxima dica; a solução só depois das dicas', () => {
-    const hinted = [problem('pausado', PFC, 'solido', { hints: ['dica fictícia 1', 'dica fictícia 2'] })]
+    const hinted = [problem('pausado', PFC, 'solido', {
+      hints: ['dica fictícia 1', 'dica fictícia 2'],
+      links: { statement: 'https://example.org/prova.pdf', solutionKind: 'oficial' },
+      content: { statement: 'Enunciado de teste.', solution: 'Solução de teste.', credit: 'Fonte de teste' },
+    })]
     const open = (pauses: number[], help?: InProgress['help']) => ({ pausado: { pauses: pauses.map(at), ...(help && { help }) } })
     const offer = (inProgress: Record<string, InProgress>, list = hinted) => problemsOf(session({ declared, problems: list, inProgress }))[0].offerHelp
     expect(offer(open([1, 2]))).toBeUndefined()

@@ -5,7 +5,8 @@ import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, skillNames, SolutionLink } from '../components/OlympicItems'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, skillNames } from '../components/OlympicItems'
+import { ProblemStatement } from '../components/ProblemText'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
 import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
@@ -26,6 +27,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
   const { attempts, inProgress } = useOlympic()
   const bank = useBank()
   const { status } = useSkills()
+  const [statementOpen, setStatementOpen] = useState(false)
   const mine = attempts.filter((a) => a.problemId === problem.id)
   const missing = bank.status === 'ready' ? missingFor(problem, status) : []
   return (
@@ -43,9 +45,15 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         {missing.length > 0 && (
           <p className="mt-2 text-[12px] leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
         )}
+        {problem.content && (
+          <details className="mt-3 rounded-2xl border border-line px-3" onToggle={event => setStatementOpen(event.currentTarget.open)}>
+            <summary className="cursor-pointer py-2 text-[14px] font-medium text-ink">Enunciado</summary>
+            {statementOpen && <div className="pb-3"><ProblemStatement content={problem.content} /></div>}
+          </details>
+        )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ProblemLink problem={problem} />
-          {mine.length > 0 && <SolutionLink problem={problem} />}
+          {mine.length > 0 && <ProblemSolution problem={problem} />}
           {problem.origin === 'pessoal' && (
             <button
               type="button"
@@ -152,7 +160,7 @@ export default function BankPage() {
       </div>
       <h1 className="pt-4 font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">Banco olímpico</h1>
       <p className="mt-2 text-[15px] leading-relaxed text-mute">
-        Desafios de olimpíada (nível 3), independentes do curso. Cada um é uma referência à prova original: você resolve lá e registra como foi.
+        Desafios de olimpíada (nível 3), independentes do curso. Consulte o enunciado no Atlas quando disponível e registre sua tentativa.
       </p>
 
       <BankStatus />
