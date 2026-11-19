@@ -37,6 +37,7 @@ describe('o enunciado sai renderizado já no HTML, sem estado intermediário com
   it('em toda questão do banco com enunciado: uma fórmula KaTeX por fórmula do texto, nenhum erro do KaTeX e nenhum LaTeX cru à vista', () => {
     expect(withContent.length).toBeGreaterThanOrEqual(250)
     expect(withContent.filter((p) => p.id.startsWith('p-32'))).toHaveLength(45)
+    expect(withContent.filter((p) => p.id.startsWith('p-40'))).toHaveLength(45)
     let total = 0
     for (const p of withContent) {
       const html = renderToStaticMarkup(<ProblemStatement content={p.content} />)
