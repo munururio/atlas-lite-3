@@ -1,10 +1,13 @@
-import { lazy, Suspense, type ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { PROBLEM_FIGURE_MARKER, type ProblemContent, type ProblemFigure } from '../curriculum/olympic'
+import ProblemFormula from './ProblemFormula'
 
 const inlineMath = String.raw`(?<!\\)\$((?!\s)(?:\\.|[^$\\\n])+?)(?<!\s)\$`
 const tokens = new RegExp(`${inlineMath}|${PROBLEM_FIGURE_MARKER}`, 'g')
 const figureMarker = new RegExp(PROBLEM_FIGURE_MARKER, 'g')
-const ProblemFormula = lazy(() => import('./ProblemFormula'))
+// ProblemFormula é importado de forma estática, de propósito. Quando ele era um chunk preguiçoso, o Suspense mostrava o
+// LaTeX cru (`\displaystyle \begin{array}...`) enquanto o chunk não chegava, e para sempre se o pedido atrasasse ou
+// travasse (visto no preview da Vercel, E2d). Sem carga assíncrona, a fórmula nunca existe em estado intermediário.
 
 function Figure({ figure }: { figure: ProblemFigure }) {
   return (
@@ -26,11 +29,7 @@ function renderLine(text: string, figures: ProblemFigure[]): ReactNode[] {
     const start = match.index!
     children.push(text.slice(end, start).replaceAll('\\$', '$'))
     if (math !== undefined) {
-      children.push(
-        <Suspense key={start} fallback={<span>{math}</span>}>
-          <ProblemFormula latex={math} />
-        </Suspense>,
-      )
+      children.push(<ProblemFormula key={start} latex={math} />)
     } else {
       const figure = figures[Number(figureIndex) - 1]
       if (figure) children.push(<Figure key={start} figure={figure} />)

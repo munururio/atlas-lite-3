@@ -1,3 +1,4 @@
+import { ExternalLink } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ANSWER_CHOICES, matchesAnswer } from '../curriculum/answer'
 import type { OlympicProblem } from '../curriculum/olympic'
@@ -18,7 +19,27 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
   return (
     <div role="group" aria-labelledby={headingId} className="space-y-2 border-y border-line/70 py-3">
       <h3 id={headingId} className="text-[14px] font-medium text-ink">Conferir resposta</h3>
-      {expected === undefined ? (
+      {expected === undefined && problem.warning ? (
+        // com aviso e sem resposta (ex.: questão anulada): nada é conferido nem tratado como demonstração
+        <div className="space-y-2">
+          <p className="text-[13px] leading-relaxed text-mute">
+            Não há resposta para conferir nesta questão: veja o aviso acima. Sem conferência automática.
+          </p>
+          {/* só consulta: o gabarito mostra a anulação, não uma resolução. Não grava ajuda nem põe o problema em andamento. */}
+          {problem.solutionUrl && (
+            <a
+              href={problem.solutionUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-mute underline underline-offset-2 hover:text-ink"
+            >
+              Ver a anulação no gabarito oficial
+              <ExternalLink size={14} aria-hidden />
+              <span className="sr-only"> (abre em nova aba)</span>
+            </a>
+          )}
+        </div>
+      ) : expected === undefined ? (
         <>
           <p className="text-[13px] text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'
@@ -61,6 +82,8 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
               <Button type="submit" disabled={!value.trim()}>Conferir</Button>
             </form>
           )}
+          {/* Revelar só a resposta (a letra ou o gabarito) NÃO é ajuda: não grava nada. Ajuda de solução é abrir a solução
+              completa, por "Pedir dica" (decisão de produto, PR37). */}
           <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
             Ver resposta
           </Button>

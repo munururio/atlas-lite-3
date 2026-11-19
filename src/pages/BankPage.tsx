@@ -5,7 +5,8 @@ import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, skillNames } from '../components/OlympicItems'
+import { AnswerCheck } from '../components/AnswerCheck'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
@@ -24,7 +25,7 @@ const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =
   [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
 
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
-  const { attempts, inProgress } = useOlympic()
+  const { attempts, excluded, inProgress } = useOlympic()
   const bank = useBank()
   const { status } = useSkills()
   const [statementOpen, setStatementOpen] = useState(false)
@@ -45,15 +46,16 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         {missing.length > 0 && (
           <p className="mt-2 text-[12px] leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
         )}
+        {problem.warning && <div className="mt-3"><ProblemWarning problem={problem} /></div>}
         {problem.content && (
           <details className="mt-3 rounded-2xl border border-line px-3" onToggle={event => setStatementOpen(event.currentTarget.open)}>
             <summary className="cursor-pointer py-2 text-[14px] font-medium text-ink">Enunciado</summary>
-            {statementOpen && <div className="pb-3"><ProblemStatement content={problem.content} /></div>}
+            {statementOpen && <div className="-mx-2 pb-3"><ProblemStatement content={problem.content} /></div>}
           </details>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ProblemLink problem={problem} />
-          {mine.length > 0 && <ProblemSolution problem={problem} />}
+          {mine.length > 0 && (problem.origin === 'pessoal' || problem.answer !== undefined) && <ProblemSolution problem={problem} />}
           {problem.origin === 'pessoal' && (
             <button
               type="button"
@@ -68,6 +70,15 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
             </button>
           )}
         </div>
+        {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} /></div>}
+        {/* tentativas antigas salvas em questão anulada: guardadas, mas fora das contas (nada some em silêncio) */}
+        {excluded.some((a) => a.problemId === problem.id) && (
+          <p className="mt-3 text-[12px] leading-relaxed text-faint">
+            {excluded.filter((a) => a.problemId === problem.id).length === 1
+              ? '1 registro antigo desta questão continua guardado, mas não conta para nível, faixa, histórico nem plano.'
+              : `${excluded.filter((a) => a.problemId === problem.id).length} registros antigos desta questão continuam guardados, mas não contam para nível, faixa, histórico nem plano.`}
+          </p>
+        )}
         <div className="mt-3">
           <AttemptButtons problem={problem} />
           <AttemptFollowUp problemId={problem.id} />

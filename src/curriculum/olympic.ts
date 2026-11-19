@@ -58,6 +58,10 @@ export interface OlympicProblem {
   /** Formato e resposta final curta, quando vindos do banco v2. */
   format?: OlympicProblemV2['format']
   answer?: string
+  /** Aviso de curadoria da fonte (ex.: questão anulada). Aparece junto da questão, onde quer que ela seja estudada. */
+  warning?: string
+  /** Tipo da solução oficial: com `gabarito`, a fonte publica só as respostas, não a resolução. */
+  solutionKind?: OlympicProblemV2['links']['solutionKind']
   /** habilidades que o problema treina */
   skills: string[]
   /** habilidades que ele exige além dessas */
@@ -265,10 +269,21 @@ export const moreHelp = (a: HelpLevel | undefined, b: HelpLevel | undefined): He
  * A ajuda que o problema oferece, em ordem (D9): dica 1 e dica 2 quando há dicas
  * confiáveis na classificação, depois a solução oficial. Sem dica, vai direto à solução.
  */
-type ProblemHelp = Pick<OlympicProblem, 'hints' | 'solutionUrl' | 'content'>
+type ProblemHelp = Pick<OlympicProblem, 'hints' | 'solutionUrl' | 'content' | 'warning' | 'answer' | 'format'>
+
+/**
+ * Questão sem gabarito válido (anulada pela fonte): objetiva, com aviso de curadoria e sem `answer`. Não há resposta
+ * para conferir nem resolução a consultar: o link da fonte só mostra a anulação. É só consulta (decisão de produto, PR37):
+ *  • consultá-la não é ajuda de resolução (não grava `help`, não leva o problema a "em andamento" em Hoje);
+ *  • ela não conta para nada: tentativa, faixa, evidência, histórico, progresso nem plano. `olympicOf` deixa as
+ *    tentativas e o andamento que já estiverem salvos fora das contas, sem apagar nada do que foi guardado.
+ */
+export const isAnswerless = (problem: Pick<OlympicProblem, 'warning' | 'answer' | 'format'>) =>
+  !!problem.warning && problem.answer === undefined && problem.format !== 'demonstracao'
 
 export function helpSteps(problem: ProblemHelp): HelpLevel[] {
   const hints = (problem.hints ?? []).slice(0, 2).map((_, i) => HELP_LEVELS[i])
+  if (isAnswerless(problem)) return hints
   return problem.content?.solution || problem.solutionUrl ? [...hints, 'solucao'] : hints
 }
 
@@ -404,6 +419,19 @@ export const DIFFICULTY_LABEL: Record<OlympicProblem['difficulty'], string> = {
   3: 'desafiador',
   4: 'difícil',
   5: 'muito difícil',
+}
+
+/**
+ * Recomendação automática (sessão de Hoje e desafios da trilha): só problemas cuja ajuda final é uma solução.
+ * Fonte que publica só o gabarito (vestibular) fica no banco, com filtros, contagens e enunciado, mas não é sugerida:
+ * a "ajuda final" dela seria entregar a resposta. Problemas seus (sem tipo de solução) continuam elegíveis.
+ */
+export const isRecommendable = (problem: { solutionKind?: OlympicProblemV2['links']['solutionKind'] }) => problem.solutionKind !== 'gabarito'
+
+/** Como chamar a ajuda final do problema: a solução em texto, a solução oficial ou, quando a fonte só publica respostas, o gabarito oficial. */
+export function solutionNoun(problem: Pick<OlympicProblem, 'content' | 'solutionKind'>): string {
+  if (problem.content?.solution) return 'a solução'
+  return problem.solutionKind === 'gabarito' ? 'o gabarito oficial' : 'a solução oficial'
 }
 
 export function problemLabel(problem: OlympicProblem): string {
@@ -659,6 +687,11 @@ export interface ChallengeView {
   solved: boolean
   /** habilidades que ainda faltam para o desafio ser recomendado */
   missing: string[]
+  /**
+   * Pode ser sugerido automaticamente (ver `isRecommendable`). Quem não pode (vestibular, só gabarito) continua na lista: o
+   * histórico e a contagem de tentativas da habilidade são de todos os problemas, a recomendação é só dos recomendáveis.
+   */
+  recommendable: boolean
 }
 
 /**
@@ -690,6 +723,7 @@ export function challengesFor(
         attempts: mine,
         solved: mine.some((a) => attemptMeaning(a) === 'independente'),
         missing: [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(stageOf(id))),
+        recommendable: isRecommendable(problem),
       }
     })
     .sort(
@@ -703,10 +737,12 @@ export function challengesFor(
 }
 
 /** O próximo desafio recomendado: acessível, não resolvido sozinho, o mais fácil primeiro. */
-export const nextChallenge = (views: ChallengeView[]) => views.find((v) => !v.missing.length && !v.solved)
+export const nextChallenge = (views: ChallengeView[]) => views.find((v) => v.recommendable && !v.missing.length && !v.solved)
 
 /** Por que não há desafio para recomendar — dito, nunca preenchido com outra coisa. */
-export function challengeGap(views: ChallengeView[]): 'none-registered' | 'blocked' | 'all-solved' | undefined {
+export function challengeGap(all: ChallengeView[]): 'none-registered' | 'blocked' | 'all-solved' | undefined {
+  // a lacuna é do que se pode recomendar; o que só entra no histórico não preenche nem cria lacuna
+  const views = all.filter((v) => v.recommendable)
   if (!views.length) return 'none-registered'
   if (nextChallenge(views)) return undefined
   if (views.some((v) => v.missing.length)) return 'blocked'

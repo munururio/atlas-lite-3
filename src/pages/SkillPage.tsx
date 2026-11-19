@@ -5,7 +5,7 @@ import { ArrowLeft, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, ProblemSolution, skillNames } from '../components/OlympicItems'
+import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
@@ -94,6 +94,8 @@ function SkillPageContent() {
   const challenges = challengesFor(skill.id, olympicView.problems, olympicView.attempts, (id) => view.status.get(id)?.stage)
   const next = readyForChallenges(status.stage) ? nextChallenge(challenges) : undefined
   const gap = challengeGap(challenges)
+  // as mensagens de "quantos desafios" falam do que o Atlas pode recomendar; o histórico e a contagem abaixo, de todos
+  const offered = challenges.filter((c) => c.recommendable)
   // os já tentados ficam à vista (o último primeiro), com a solução oficial para conferir —
   // inclusive o que você acabou de resolver, que sai da frente como próximo desafio
   const lastAt = (c: (typeof challenges)[number]) => c.attempts.at(-1)?.at ?? ''
@@ -205,6 +207,7 @@ function SkillPageContent() {
               <DifficultyDots value={next.problem.difficulty} />
             </div>
             {next.attempts.length > 0 && <p className="mt-1 text-[12px] text-faint">{next.attempts.length} tentativa(s) antes</p>}
+            {next.problem.warning && <div className="mt-3"><ProblemWarning problem={next.problem} /></div>}
             {next.problem.content && <div className="mt-3"><ProblemStatement content={next.problem.content} /></div>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
               <ProblemLink problem={next.problem} />
@@ -220,9 +223,9 @@ function SkillPageContent() {
               ? knowsTheory
                 ? // com a teoria conhecida, os problemas já entram na sessão, pela faixa de trabalho (plano D8 e D10)
                   `Os problemas desta habilidade entram na sessão de Hoje, pela faixa de trabalho${workBand ? ` (${BAND_LABEL[workBand]})` : ''}. Concluir o curso não é requisito para nenhum problema.`
-                : `Os desafios entram no nível 3: depois do Embasamento indo bem${challenges.length ? ` (${challenges.length} cadastrados para esta habilidade)` : ''}.`
+                : `Os desafios entram no nível 3: depois do Embasamento indo bem${offered.length ? ` (${offered.length} cadastrados para esta habilidade)` : ''}.`
               : gap === 'blocked'
-                ? `Há ${challenges.length} desafio(s), mas eles pedem também: ${skillNames([...new Set(challenges.flatMap((c) => c.missing))].filter((id) => id !== skill.id))}.`
+                ? `Há ${offered.length} desafio(s), mas eles pedem também: ${skillNames([...new Set(offered.flatMap((c) => c.missing))].filter((id) => id !== skill.id))}.`
                 : gap === 'all-solved'
                   ? 'Você resolveu sozinho todos os desafios cadastrados desta habilidade.'
                   : 'Nenhum desafio cadastrado para esta habilidade. O Atlas não inventa problemas: cadastre um com fonte e link.'}
@@ -247,6 +250,8 @@ function SkillPageContent() {
                   {problemLabel(c.problem)} <span className="text-faint">· {attemptLabel(c.attempts.at(-1)!)}</span>
                 </span>
                 <ProblemSolution problem={c.problem} />
+                {/* o aviso de curadoria (erro conhecido da fonte) acompanha o registro e o link da solução, como no Banco */}
+                {c.problem.warning && <div className="mt-1 w-full"><ProblemWarning problem={c.problem} /></div>}
               </li>
             ))}
           </ul>

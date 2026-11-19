@@ -2,6 +2,7 @@ import { useMemo } from 'react'
 import {
   cleanTechniques,
   finalizeAttempt,
+  isAnswerless,
   isHelpLevel,
   isMissingPiece,
   validateAttempt,
@@ -20,7 +21,13 @@ const KNOWN_SKILLS = new Set(SKILLS.map((s) => s.id))
 export interface OlympicView {
   /** seleção do Atlas + os seus */
   problems: OlympicProblem[]
+  /** tentativas que contam (para habilidade, faixa, evidência, histórico, progresso e plano) */
   attempts: Attempt[]
+  /**
+   * Tentativas salvas em questão sem gabarito válido (a anulada): continuam guardadas e nos backups, mas ficam fora de
+   * `attempts` e de todas as contas. Só o cartão da questão as mostra, para nada sumir em silêncio.
+   */
+  excluded: Attempt[]
   /** problemas em andamento (pausados ou com ajuda pedida), por id do problema */
   inProgress: Record<string, InProgress>
   bankSize: number
@@ -46,7 +53,10 @@ export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
       personal.push({ ...problem, review: { status: 'a-reclassificar' } })
     }
   }
+  // questão anulada: só consulta, fora das contas (as tentativas e o andamento antigos ficam salvos, não entram aqui)
+  const consultOnly = new Set(olympicBank.problems.filter(isAnswerless).map((p) => p.id))
   const attempts: Attempt[] = []
+  const excluded: Attempt[] = []
   for (const raw of Array.isArray(saved.attempts) ? saved.attempts : []) {
     if (!isRecord(raw)) continue
     // o essencial precisa estar certo; um campo opcional estragado fica de fora, a tentativa não
@@ -54,7 +64,7 @@ export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
     const attempt = validateAttempt({ id, problemId, at, result })
     if (typeof attempt === 'string' || !ids.has(attempt.problemId)) continue
     const tech = Array.isArray(techniques) ? cleanTechniques(techniques.filter((t): t is string => typeof t === 'string')) : []
-    attempts.push(
+    ;(consultOnly.has(attempt.problemId) ? excluded : attempts).push(
       finalizeAttempt({
         ...attempt,
         ...(isHelpLevel(help) && { help }),
@@ -68,9 +78,9 @@ export function olympicOf(state: Pick<AtlasState, 'olympic'>): OlympicView {
   const inProgress: Record<string, InProgress> = {}
   for (const [problemId, raw] of Object.entries(isRecord(saved.inProgress) ? saved.inProgress : {})) {
     const entry = validateInProgress(raw)
-    if (typeof entry !== 'string' && ids.has(problemId)) inProgress[problemId] = entry
+    if (typeof entry !== 'string' && ids.has(problemId) && !consultOnly.has(problemId)) inProgress[problemId] = entry
   }
-  return { problems: [...olympicBank.problems, ...personal], attempts, inProgress, bankSize: olympicBank.problems.length }
+  return { problems: [...olympicBank.problems, ...personal], attempts, excluded, inProgress, bankSize: olympicBank.problems.length }
 }
 
 export function useOlympic(): OlympicView {

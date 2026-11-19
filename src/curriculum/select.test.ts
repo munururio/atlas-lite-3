@@ -172,6 +172,14 @@ describe('candidatos (D8.1)', () => {
   })
 })
 
+describe('fonte só com gabarito (Vestibular Exemplo, E2d)', () => {
+  it('não é candidata à sessão: a ajuda final seria entregar a resposta; a outra fonte da mesma faixa continua', () => {
+    const gabarito = (id: string) => problem(id, PFC, 'aquecimento', { links: { statement: 'https://example.org/prova.pdf', solution: 'https://example.org/gabarito.pdf', solutionKind: 'gabarito' }, review: { status: 'ia', from: 'gabarito', at: '2026-11-18' }, confidence: 'baixa' })
+    expect(chosenId({ problems: [gabarito('a-gabarito')] })).toBeUndefined()
+    expect(chosenId({ problems: [gabarito('a-gabarito'), problem('b-oficial', PFC, 'aquecimento')] })).toBe('b-oficial')
+  })
+})
+
 describe('pré-requisitos por nível (D8.1)', () => {
   const base = (requires: OlympicProblemV2['requires'] = [], also: string[] = []): OlympicProblemV2[] => [problem('p', PFC, 'aquecimento', { requires, alsoSkills: also })]
 

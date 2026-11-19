@@ -8,7 +8,7 @@ import type { PlannedTask } from '../planner/types'
 import { useOlympic } from '../state/olympic'
 import { getTodayChoices, setNudge } from '../state/today'
 import { AnswerCheck } from './AnswerCheck'
-import { AttemptButtons, ProblemLink, ProblemSolution } from './OlympicItems'
+import { AttemptButtons, ProblemLink, ProblemSolution, ProblemWarning } from './OlympicItems'
 import { minutesLabel } from './PlanItems'
 import { ProblemStatement } from './ProblemText'
 import { KIND_META, StatusIcon } from './StudyMeta'
@@ -96,6 +96,7 @@ export function ProblemTaskRow({
               {planned?.band && <span>{BAND_LABEL[planned.band]}</span>}
               <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
               {status && <span className={cn(!task.done && 'text-violet-soft')}>{status}</span>}
+              {problem?.warning && <span className="text-warn">Com aviso</span>}
             </span>
           </span>
           <ChevronDown size={16} className={cn('shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
@@ -111,6 +112,7 @@ export function ProblemTaskRow({
           )}
           {problem ? (
             <>
+              <ProblemWarning problem={problem} />
               <ProblemStatement content={problem.content} />
               <div className="flex flex-wrap items-center gap-2">
                 <ProblemLink problem={problem} />
