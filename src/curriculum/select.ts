@@ -703,7 +703,7 @@ export function planSession(request: SessionRequest): SessionPlan {
     const minutes = spent === undefined ? estimate : Math.max(slack, estimate - spent)
     if (minutes > room()) continue
     const sessions = new Set(open.pauses.map((p) => toDateKey(new Date(p)))).size
-    const offerHelp = problem && sessions >= SELECT.helpAfterSessions ? nextHelp({ hints: problem.hints, solutionUrl: problem.links.solution, content: problem.content }, open.help) : undefined
+    const offerHelp = problem && sessions >= SELECT.helpAfterSessions ? nextHelp({ hints: problem.hints, solutionUrl: problem.links.solution, content: problem.content, warning: problem.warning, answer: problem.answer, format: problem.format }, open.help) : undefined
     add({
       kind: 'problema',
       role: 'andamento',

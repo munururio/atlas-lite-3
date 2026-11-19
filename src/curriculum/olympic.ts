@@ -269,10 +269,19 @@ export const moreHelp = (a: HelpLevel | undefined, b: HelpLevel | undefined): He
  * A ajuda que o problema oferece, em ordem (D9): dica 1 e dica 2 quando há dicas
  * confiáveis na classificação, depois a solução oficial. Sem dica, vai direto à solução.
  */
-type ProblemHelp = Pick<OlympicProblem, 'hints' | 'solutionUrl' | 'content'>
+type ProblemHelp = Pick<OlympicProblem, 'hints' | 'solutionUrl' | 'content' | 'warning' | 'answer' | 'format'>
+
+/**
+ * Questão sem gabarito válido (anulada pela fonte): objetiva, com aviso de curadoria e sem `answer`. Não há resposta
+ * para conferir nem resolução a consultar: o link da fonte só mostra a anulação. Por isso consultá-lo não é ajuda de
+ * resolução (não grava `help`, não tira "Resolvi sozinho", não leva o problema a "em andamento" em Hoje).
+ */
+export const isAnswerless = (problem: Pick<OlympicProblem, 'warning' | 'answer' | 'format'>) =>
+  !!problem.warning && problem.answer === undefined && problem.format !== 'demonstracao'
 
 export function helpSteps(problem: ProblemHelp): HelpLevel[] {
   const hints = (problem.hints ?? []).slice(0, 2).map((_, i) => HELP_LEVELS[i])
+  if (isAnswerless(problem)) return hints
   return problem.content?.solution || problem.solutionUrl ? [...hints, 'solucao'] : hints
 }
 
@@ -676,6 +685,11 @@ export interface ChallengeView {
   solved: boolean
   /** habilidades que ainda faltam para o desafio ser recomendado */
   missing: string[]
+  /**
+   * Pode ser sugerido automaticamente (ver `isRecommendable`). Quem não pode (vestibular, só gabarito) continua na lista: o
+   * histórico e a contagem de tentativas da habilidade são de todos os problemas, a recomendação é só dos recomendáveis.
+   */
+  recommendable: boolean
 }
 
 /**
@@ -699,7 +713,7 @@ export function challengesFor(
   stageOf: (skillId: string) => SkillStage | undefined,
 ): ChallengeView[] {
   return problems
-    .filter((p) => p.skills.includes(skillId) && isRecommendable(p))
+    .filter((p) => p.skills.includes(skillId))
     .map((problem) => {
       const mine = attempts.filter((a) => a.problemId === problem.id).sort((a, b) => a.at.localeCompare(b.at))
       return {
@@ -707,6 +721,7 @@ export function challengesFor(
         attempts: mine,
         solved: mine.some((a) => attemptMeaning(a) === 'independente'),
         missing: [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(stageOf(id))),
+        recommendable: isRecommendable(problem),
       }
     })
     .sort(
@@ -720,10 +735,12 @@ export function challengesFor(
 }
 
 /** O próximo desafio recomendado: acessível, não resolvido sozinho, o mais fácil primeiro. */
-export const nextChallenge = (views: ChallengeView[]) => views.find((v) => !v.missing.length && !v.solved)
+export const nextChallenge = (views: ChallengeView[]) => views.find((v) => v.recommendable && !v.missing.length && !v.solved)
 
 /** Por que não há desafio para recomendar — dito, nunca preenchido com outra coisa. */
-export function challengeGap(views: ChallengeView[]): 'none-registered' | 'blocked' | 'all-solved' | undefined {
+export function challengeGap(all: ChallengeView[]): 'none-registered' | 'blocked' | 'all-solved' | undefined {
+  // a lacuna é do que se pode recomendar; o que só entra no histórico não preenche nem cria lacuna
+  const views = all.filter((v) => v.recommendable)
   if (!views.length) return 'none-registered'
   if (nextChallenge(views)) return undefined
   if (views.some((v) => v.missing.length)) return 'blocked'

@@ -163,7 +163,7 @@ export function buildQueue(args: {
       else gap(skillId, 'nothing-pending')
     } else if (step === 'desafiar') {
       const views = challengesFor(skillId, args.problems, args.attempts, stageOf)
-      const ready = views.filter((v) => !v.missing.length && !v.solved).map((v) => problemActivity(v.problem))
+      const ready = views.filter((v) => v.recommendable && !v.missing.length && !v.solved).map((v) => problemActivity(v.problem))
       if (ready.length) {
         queue.push({ ...base, step, activities: ready })
         return

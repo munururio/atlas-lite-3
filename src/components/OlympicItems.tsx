@@ -86,20 +86,23 @@ export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   )
 }
 
-export function ProblemSolution({ problem, recordHelp = false }: {
+export function ProblemSolution({ problem, recordHelp = false, quiet = !recordHelp }: {
   problem: OlympicProblem
+  /** abrir a solução conta como ajuda `solucao` (a regra de D9) */
   recordHelp?: boolean
+  /** aparência de link discreto, em vez de botão (padrão: link quando não grava ajuda) */
+  quiet?: boolean
 }) {
   const solutionId = useId()
   const [open, setOpen] = useState(false)
   const solutionName = solutionNoun(problem)
-  const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
+  const label = `${quiet ? 'Conferir' : 'Abrir'} ${solutionName}`
   const markViewed = () => {
     if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
   }
-  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', recordHelp
-    ? 'border border-line text-ink hover:border-violet/50'
-    : 'text-mute underline-offset-2 hover:text-ink hover:underline')
+  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', quiet
+    ? 'text-mute underline-offset-2 hover:text-ink hover:underline'
+    : 'border border-line text-ink hover:border-violet/50')
   const localSolution = problem.content?.solution
   if (localSolution) return (
     <div className="w-full min-w-0">

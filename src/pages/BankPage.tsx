@@ -5,6 +5,7 @@ import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum
 import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router'
+import { AnswerCheck } from '../components/AnswerCheck'
 import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { toast } from '../components/Toast'
@@ -54,7 +55,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ProblemLink problem={problem} />
-          {mine.length > 0 && <ProblemSolution problem={problem} />}
+          {mine.length > 0 && (problem.origin === 'pessoal' || problem.answer !== undefined) && <ProblemSolution problem={problem} />}
           {problem.origin === 'pessoal' && (
             <button
               type="button"
@@ -69,6 +70,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
             </button>
           )}
         </div>
+        {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} /></div>}
         <div className="mt-3">
           <AttemptButtons problem={problem} />
           <AttemptFollowUp problemId={problem.id} />
