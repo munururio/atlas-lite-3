@@ -372,89 +372,135 @@ function checkTuples(input: string, spec: TuplesSpec): Outcome {
   return sameSet(new Set(keys), wanted) ? SAME : DIFFERENT
 }
 
-/** Parênteses que embrulham a expressão toda (antes de uma unidade final) não mudam nada: (17+12√2) cm² é 17+12√2 cm². */
-function unwrap(s: string): string {
-  const m = s.match(/^\((.*)\)((?:mm|cm|dm|km|m)[²³]?)?$/)
-  if (!m) return s
-  let depth = 0
-  for (const ch of m[1]) {
-    depth += ch === '(' ? 1 : ch === ')' ? -1 : 0
-    if (depth < 0) return s // o primeiro parêntese fecha antes do fim: não embrulha tudo
-  }
-  return depth === 0 ? m[1] + (m[2] ?? '') : s
-}
+// ── Expressões: um léxico e uma gramática para tudo ──────────────────────────
+// A mesma leitura decide se a resposta bate, se é uma resposta bem formada e se o valor cadastrado (e o seu `show`) é válido.
+// Primeiro vem a leitura léxica e sintática INTEIRA; só depois a igualdade. Os tokens são lidos no texto como foi escrito:
+// um token de vários caracteres (`**`, `<=`, `sqrt`, `cm²`, um número) tem de estar colado. O espaço nunca junta pedaços
+// ("* *" não é `**`, "s q r t(10)" não é `sqrt(10)`, "6 6" não é 66) e nada é avaliado.
 
-/** Expressão escrita igual, depois de espaços, sinais, grafias triviais da unidade e parênteses externos. Nada é avaliado. */
-export function canonicalExpression(raw: string): string {
-  const s = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-')
-    // dígitos separados por espaço não se juntam: "6 6" não é 66 (o marcador impede a igualdade)
-    .replace(/(\d)\s+(?=\d)/g, '$1\u0001').replace(/\s+/g, '')
-    .replace(/\*\*/g, '^').replace(/[×·]/g, '*')
-    .replace(/(?:sqrt|raiz)\((\d+)\)/g, '√$1').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/\.$/, '')
-    .replace(/(mm|cm|dm|km|m)(?:\^?2|²)$/, '$1²').replace(/(mm|cm|dm|km|m)(?:\^?3|³)$/, '$1³')
-  return unwrap(s)
-}
+const RELATIONS = new Set(['<=', '>=', '<', '>', '=', '≤', '≥', '≠'])
+const isConnector = (t: string | undefined) => t === ';' || t === ',' || t === 'ou' || t === 'e'
+const isLetter = (t: string | undefined) => !!t && /^[a-zπ]$/.test(t)
+const isNumberToken = (t: string | undefined) => !!t && /^\d/.test(t)
+const isUnitToken = (t: string | undefined) => !!t && /^(mm|cm|dm|km|m)(\^?[23]|[²³])?$/.test(t)
+const LEXER_SOURCE = /\s*(\d+(?:[.,]\d+)?|\*\*|<=|>=|sqrt|raiz|ou(?![a-zπ])|(?:mm|cm|dm|km|m)(?:\^?[23]|[²³])?(?![a-zπ])|[a-zπ]|[+\-*/^!()√≤≥<>=≠×·;,°])/y.source
 
-export function canonicalText(raw: string): string {
-  return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!]+$/, '')
-}
-
-/**
- * A entrada é uma expressão bem formada? Só a sintaxe, em gramática pequena (números, √, ^, !, + - * / e juntar fatores,
- * parênteses, comparações, uma unidade no fim, listas com "e", "ou", ";" ou ","), sem avaliar nada. As letras permitidas são
- * só as do próprio valor cadastrado: "banana" não é uma expressão para √10, e "!!!1!!!" também não.
- */
-export function isWellFormedExpression(raw: string, spec: string): boolean {
-  const allowed = new Set((spec.toLowerCase().match(/[a-zπ]+/g) ?? []).filter((w) => !/^(mm|cm|dm|km|m|sqrt|raiz|e|ou)$/.test(w)).flatMap((w) => [...w]))
-  const text = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-').replace(/(mm|cm|dm|km|m)\s*\^?\s*([23])(?!\d)/g, (_, u, p) => u + (p === '2' ? '²' : '³'))
+function lexExpression(raw: string): string[] | null {
+  const text = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-')
+  const lexer = new RegExp(LEXER_SOURCE, 'y')
   const tokens: string[] = []
-  const lex = /\s*(\d+(?:[.,]\d+)?|<=|>=|sqrt|raiz|ou\b|(?:mm|cm|dm|km|m)[²³]?|[a-zπ]|[+\-*/^!()√≤≥<>=≠×·;,])/gy
-  let at = 0
-  for (let m = lex.exec(text); m; m = lex.exec(text)) { tokens.push(m[1]); at = lex.lastIndex }
-  if (text.slice(at).trim() !== '' || !tokens.length) return false
+  let end = 0
+  for (let m = lexer.exec(text); m; m = lexer.exec(text)) {
+    tokens.push(m[1])
+    end = lexer.lastIndex
+  }
+  return tokens.length && text.slice(end).trim() === '' ? tokens : null
+}
+
+/** O que a resposta cadastrada permite: relações e listas só onde ela as tem, e as letras que ela usa. */
+interface ExpressionShape { relation: boolean; list: boolean; letters: Set<string> }
+
+function shapeOf(spec: string): ExpressionShape | null {
+  const tokens = lexExpression(spec)
+  if (!tokens) return null
+  return {
+    relation: tokens.some((t) => RELATIONS.has(t)),
+    list: tokens.some(isConnector),
+    letters: new Set(tokens.filter((t) => isLetter(t) && t !== 'e')),
+  }
+}
+
+function wellFormedTokens(tokens: string[], shape: ExpressionShape): boolean {
   let i = 0
   const peek = () => tokens[i]
   const eat = (t: string) => (peek() === t ? (i++, true) : false)
-  const isUnit = (t: string | undefined) => !!t && /^(mm|cm|dm|km|m)[²³]?$/.test(t)
-  const isNumber = (t: string | undefined) => !!t && /^\d/.test(t)
-  const isVariable = (t: string | undefined) => !!t && /^[a-zπ]$/.test(t) && allowed.has(t) && t !== 'e'
-  const startsAtom = (t: string | undefined) => isNumber(t) || t === '(' || t === '√' || t === 'sqrt' || t === 'raiz' || isVariable(t)
+  const isVariable = (t: string | undefined) => isLetter(t) && t !== 'e' && shape.letters.has(t as string)
+  const startsFactor = (t: string | undefined) => isNumberToken(t) || t === '(' || t === '√' || t === 'sqrt' || t === 'raiz' || isVariable(t)
+  // dentro de parênteses e de raiz só cabe uma conta: nem relação nem lista (√(1=2) e √(1, 2) não são radicandos)
   const atom = (): boolean => {
     const t = peek()
-    if (isNumber(t) || isVariable(t)) { i++; return true }
-    if (t === '(') { i++; return list() && eat(')') }
+    if (isNumberToken(t)) { i++; eat('°'); return true }
+    if (isVariable(t)) { i++; return true }
+    if (t === '(') { i++; return sum() && eat(')') }
     if (t === '√') { i++; return atom() }
-    if (t === 'sqrt' || t === 'raiz') { i++; return eat('(') && list() && eat(')') }
+    if (t === 'sqrt' || t === 'raiz') { i++; return eat('(') && sum() && eat(')') }
     return false
   }
   const post = () => { if (!atom()) return false; eat('!'); return true }
-  const pow = () => { if (!post()) return false; if (eat('^')) { eat('-'); return post() } return true }
+  const pow = () => { if (!post()) return false; if (eat('^') || eat('**')) { eat('-'); return post() } return true }
   const prod = (): boolean => {
     if (!pow()) return false
     for (;;) {
       if (eat('*') || eat('×') || eat('·') || eat('/')) { if (!pow()) return false }
       // juntar fatores vale com raiz, parêntese ou letra (2√2, 3(4), 2x), nunca com outro número: "6 6" não é 6·6 nem 66
-      else if (startsAtom(peek()) && !isNumber(peek())) { if (!pow()) return false } else return true
+      else if (startsFactor(peek()) && !isNumberToken(peek())) { if (!pow()) return false } else return true
     }
   }
-  const sum = () => {
+  function sum(): boolean {
     eat('+') || eat('-')
     if (!prod()) return false
     while (peek() === '+' || peek() === '-') { i++; if (!prod()) return false }
-    if (isUnit(peek())) i++
+    if (isUnitToken(peek())) i++
     return true
   }
-  const rel = () => {
+  const relation = () => {
     if (!sum()) return false
-    while (['<=', '>=', '<', '>', '=', '≤', '≥', '≠'].includes(peek() ?? '')) { i++; if (!sum()) return false }
+    while (shape.relation && RELATIONS.has(peek() ?? '')) { i++; if (!sum()) return false }
     return true
   }
-  function list(): boolean {
-    if (!rel()) return false
-    while (peek() === ';' || peek() === ',' || peek() === 'ou' || peek() === 'e') { i++; if (!rel()) return false }
+  const list = () => {
+    if (!relation()) return false
+    while (shape.list && isConnector(peek())) { i++; if (!relation()) return false }
     return true
   }
   return list() && i === tokens.length
+}
+
+/** A forma canônica: grafias equivalentes dos mesmos tokens (`**` e `^`, `<=` e `≤`, `sqrt(10)` e `√10`, `cm2` e `cm²`). */
+function canonicalTokens(tokens: string[]): string {
+  let out = tokens.map((t) => {
+    if (t === '**') return '^'
+    if (t === '×' || t === '·') return '*'
+    if (t === '<=') return '≤'
+    if (t === '>=') return '≥'
+    if (t === 'sqrt' || t === 'raiz') return '√'
+    if (isNumberToken(t)) return t.replace(',', '.')
+    const unit = t.match(/^(mm|cm|dm|km|m)(?:\^?([23])|([²³]))$/)
+    return unit ? unit[1] + (unit[2] ? (unit[2] === '2' ? '²' : '³') : unit[3]) : t
+  })
+  // √(10) é √10
+  for (let i = 0; i + 3 < out.length; i++) {
+    if (out[i] === '√' && out[i + 1] === '(' && isNumberToken(out[i + 2]) && out[i + 3] === ')') out = [...out.slice(0, i + 1), out[i + 2], ...out.slice(i + 4)]
+  }
+  // parênteses que embrulham a expressão toda (antes de uma unidade final) não mudam nada: (17+12√2) cm² é 17+12√2 cm²
+  if (out[0] === '(') {
+    const unit = isUnitToken(out.at(-1)) && out.at(-1) !== ')' ? 1 : 0
+    const close = out.length - 1 - unit
+    let depth = 0
+    let wraps = out[close] === ')'
+    for (let i = 0; i <= close && wraps; i++) {
+      depth += out[i] === '(' ? 1 : out[i] === ')' ? -1 : 0
+      if (depth === 0 && i < close) wraps = false
+    }
+    if (wraps) out = [...out.slice(1, close), ...out.slice(close + 1)]
+  }
+  return out.join('\u0001')
+}
+
+/** A expressão lida por inteiro e em forma canônica, ou nulo se não for bem formada para esta resposta cadastrada. */
+function parseExpression(raw: string, shape: ExpressionShape): string | null {
+  const tokens = lexExpression(raw)
+  return tokens && wellFormedTokens(tokens, shape) ? canonicalTokens(tokens) : null
+}
+
+/** A entrada é uma expressão bem formada por inteiro (como a resposta cadastrada)? Só a sintaxe, sem avaliar nada. */
+export function isWellFormedExpression(raw: string, spec: string): boolean {
+  const shape = shapeOf(spec)
+  return !!shape && parseExpression(raw, shape) !== null
+}
+
+export function canonicalText(raw: string): string {
+  return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!]+$/, '')
 }
 
 function checkOne(input: string, spec: AnswerSpec, name: string | undefined): Outcome {
@@ -463,7 +509,13 @@ function checkOne(input: string, spec: AnswerSpec, name: string | undefined): Ou
     case 'set': return checkList(input, spec.values, false, name, spec.unit === '°')
     case 'multiset': return checkList(input, spec.values, true, name, spec.unit === '°')
     case 'tuples': return checkTuples(input, spec)
-    case 'expression': return canonicalExpression(input) === canonicalExpression(spec.value) ? SAME : unreadable('comparacao', isWellFormedExpression(input, spec.value))
+    case 'expression': {
+      // a leitura inteira vem ANTES da igualdade, e é a mesma para bater, errar, contar como preenchida e validar o banco
+      const shape = shapeOf(spec.value)
+      const want = shape && parseExpression(spec.value, shape)
+      const got = shape && parseExpression(input, shape)
+      return want && got && want === got ? SAME : unreadable('comparacao', got !== null && got !== undefined)
+    }
     // texto que não confere não permite saber se é uma resposta: fica manual e não conta como preenchido (só o override conta)
     case 'text': return canonicalText(input) === canonicalText(spec.value) ? SAME : unreadable('comparacao', false)
   }
@@ -582,6 +634,8 @@ function validShape(raw: Record<string, unknown>): boolean {
       return new Set(raw.tuples.map((t: string[]) => t.map((v) => ratKey(parseCanonical(v) as Rat)).join('|'))).size === raw.tuples.length
     }
     case 'expression':
+      // o valor cadastrado tem de ser uma expressão bem formada pela mesma leitura que confere as respostas
+      return keysOnly(raw, [...base, 'value']) && shortText(raw.value, 60) && isWellFormedExpression(raw.value, raw.value)
     case 'text':
       return keysOnly(raw, [...base, 'value']) && shortText(raw.value, 60)
     default:

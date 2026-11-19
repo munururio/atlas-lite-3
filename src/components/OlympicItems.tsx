@@ -136,6 +136,8 @@ export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
       target="_blank"
       rel="noopener noreferrer"
       onClick={markViewed}
+      // o clique do meio abre o link em outra aba sem passar por onClick: é uma abertura real, igual ao clique normal
+      onAuxClick={(event) => { if (event.button === 1) markViewed() }}
       className={controlClass}
     >
       {label}

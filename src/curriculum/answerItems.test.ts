@@ -780,3 +780,109 @@ describe('escapes compostos: valide todos os valores antes de concluir "manual v
     for (const input of ['6 6', 'x = 6 6', '6°6', '5 ,5']) expect(filled(input, a) && status(input, a) !== 'nao-bateu', input).toBe(false)
   })
 })
+
+describe('expressões: uma leitura léxica e sintática inteira, antes da igualdade (tokens não nascem juntando partes com espaço)', () => {
+  const power = item({ type: 'expression', value: '7^1234' })
+  const root = item({ type: 'expression', value: '√10' })
+  const range = item({ type: 'expression', value: '1000 ≤ n ≤ 2000' })
+  const filled = (input: string, it: AnswerItem) => isFilled(checkItem(input, it))
+
+  it('o espaço nunca junta pedaços: "* *" não é "**", "s q r t(10)" não é "sqrt(10)"', () => {
+    for (const input of ['7* *1234', '7 * * 1234', '7*  *1234', '7 ** * 1234']) {
+      expect(status(input, power), JSON.stringify(input)).toBe('manual')
+      expect(filled(input, power), JSON.stringify(input)).toBe(false)
+    }
+    for (const input of ['s q r t(10)', 's qrt(10)', 'sq rt(10)', 'sqr t(10)', 'r a i z(10)', 'ra iz(10)', 'sqrt(1 0)']) {
+      expect(status(input, root), input).toBe('manual')
+      expect(filled(input, root), input).toBe(false)
+    }
+    for (const input of ['1000 < = n ≤ 2000', '1000 ≤ n > = 2000', '1000 ≤ n ≤ 2 000', '10 00 ≤ n ≤ 2000']) {
+      expect(status(input, range), input).toBe('manual')
+      expect(filled(input, range), input).toBe(false)
+    }
+    const area = item({ type: 'expression', value: '1 + 2√5 cm²' })
+    for (const input of ['1 + 2√5 c m²', '1 + 2√5 cm 2', '1 + 2√5 cm ²', '1 + 2√5 c m 2']) {
+      expect(status(input, area), input).toBe('manual')
+      expect(filled(input, area), input).toBe(false)
+    }
+  })
+
+  it('o espaço entre tokens inteiros continua sem importar', () => {
+    for (const input of ['7 ** 1234', '7**1234', ' 7 ^ 1234 ', '7 ^1234', '7^ 1234']) expect(status(input, power), input).toBe('bateu')
+    for (const input of ['sqrt (10)', 'sqrt( 10 )', '√ 10', 'raiz(10)', '√(10)', '√ ( 10 )']) expect(status(input, root), input).toBe('bateu')
+    for (const input of ['1000 <= n <= 2000', '1000≤n≤2000', ' 1000 ≤ n ≤ 2000 ']) expect(status(input, range), input).toBe('bateu')
+    for (const input of ['1 + 2√5 cm²', '1+2√5cm2', '1 + 2√5 cm^2', '(1 + 2√5) cm²']) expect(status(input, area0), input).toBe('bateu')
+  })
+  const area0 = item({ type: 'expression', value: '1 + 2√5 cm²' })
+
+  it('radicando e parênteses só aceitam uma conta: sem relação nem lista', () => {
+    for (const input of ['√(1=2)', '√(1, 2)', '√(1 e 2)', '√(1 ou 2)', '√(1; 2)', '√(1<2)', 'sqrt(1=2)', 'sqrt(1, 2)', '√((1=2))', '(1=2)', '(1, 2)', '(1 e 2)']) {
+      expect(status(input, root), input).toBe('manual')
+      expect(filled(input, root), input).toBe(false)
+    }
+    // dentro dos parênteses a relação também não vale onde a resposta cadastrada a tem no nível de cima
+    expect(filled('√(1≤2)', range)).toBe(false)
+    expect(filled('(1000 ≤ n) ≤ 2000', range)).toBe(false)
+    // relação e lista só existem onde a resposta cadastrada as tem
+    expect(filled('1=2', root)).toBe(false)
+    expect(filled('1, 2', root)).toBe(false)
+    expect(filled('1, 2', power)).toBe(false)
+    expect(filled('1 e 2', power)).toBe(false)
+    for (const input of ['√(2+1)', '√(10)', '√(1+2*3)', '√((1+2))', '√(10)!']) expect(filled(input, root), input).toBe(true)
+    expect(status('√(10)', root)).toBe('bateu')
+  })
+
+  it('a mesma leitura vale para igual e divergente: 7^1233, 7**1233 e 7**1234', () => {
+    expect([status('7^1234', power), status('7**1234', power)]).toEqual(['bateu', 'bateu'])
+    for (const input of ['7^1233', '7**1233', '7 ** 1233', '8**1234', '7**1235']) {
+      expect(status(input, power), input).toBe('manual')
+      expect(filled(input, power), input).toBe(true)
+    }
+  })
+
+  it('o grau tem a mesma leitura com e sem ele: 30°,60°,240/8°,90° e 30,60,240/8,90', () => {
+    const angles = item({ type: 'expression', value: '10°, 20°, 30° e 40°' })
+    for (const input of ['30°,60°,240/8°,90°', '30,60,240/8,90', '30°, 60°, 240/8°, 90°', '30° e 60°', '10, 20, 30 e 40', '10°, 20°, 30° e 40°']) {
+      expect(filled(input, angles), input).toBe(true)
+    }
+    expect(status('10°, 20°, 30° e 40°', angles)).toBe('bateu')
+    expect(status('10°,20°,30°e40°', angles)).toBe('bateu')
+    for (const input of ['30°,60°,240/8°,90°°', '10°°', '°30', '30°°, 60', '6°6', '30° 60°']) expect(filled(input, angles), input).toBe(false)
+  })
+
+  it('o schema usa a mesma leitura: show e value precisam ser expressões bem formadas e iguais', () => {
+    const shown = (value: string, show: string) => validateAnswerItems([{ label: 'a', accept: [{ type: 'expression', value, show }] }])
+    for (const bad of ['7* *1234', '7 * * 1234', '7^1 234', '7^1233', '7^1234 ^', '√(1=2)']) expect(typeof shown('7^1234', bad), bad).toBe('string')
+    for (const good of ['7**1234', '7 ^ 1234', '7^1234']) expect(typeof shown('7^1234', good), good).toBe('object')
+    expect(typeof shown('√10', 's q r t(10)')).toBe('string')
+    expect(typeof shown('√10', 'sqrt(10)')).toBe('object')
+    const valued = (value: string) => validateAnswerItems([{ label: 'a', accept: [{ type: 'expression', value }] }])
+    for (const bad of ['√(1=2)', '√(1, 2)', '7* *1234', '!!!1!!!', '1 +', '6 6', '(1', '7^1 234']) expect(typeof valued(bad), bad).toBe('string')
+    for (const good of ['7^1234', '7**1234', '√10', '3 + 2√7 cm²', '(√3−1)/2 e (√5+1)/2', '1000 ≤ n ≤ 2000', '10°, 20°, 30° e 40°', '5!/2^3', 'h = a + b']) expect(typeof valued(good), good).toBe('object')
+  })
+
+  it('propriedade: bater, ser resposta bem formada e o schema decidem pela mesma leitura (entradas geradas)', () => {
+    const specs = ['7^1234', '√10', '1000 ≤ n ≤ 2000', '10°, 20°, 30° e 40°', '3 + 2√7 cm²', '(√3−1)/2 e (√5+1)/2']
+    const alphabet = ['0', '1', '2', '3', '4', '5', '8', ' ', ' ', '*', '*', '^', '(', ')', '√', 's', 'q', 'r', 't', 'e', '=', '<', '≤', ',', ';', '°', '!', '-', '+', '/', 'c', 'm', '²', 'n', 'u']
+    let seed = 12345
+    const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
+    const generated: string[] = []
+    for (let i = 0; i < 4000; i++) generated.push(Array.from({ length: 1 + Math.floor(next() * 12) }, () => alphabet[Math.floor(next() * alphabet.length)]).join(''))
+    for (const value of specs) {
+      const spec = item({ type: 'expression', value })
+      const samples = [...generated, value, value.replace(/ /g, ''), value.replace(/\^/g, '**')]
+      for (const input of samples) {
+        const result = checkItem(input, spec)
+        const wellFormed = isWellFormedExpression(input, value)
+        // 1. quem bate é bem formado; 2. ser resposta preenchida é exatamente ser bem formado (expressão só bate ou fica manual)
+        if (result.status === 'bateu') expect(wellFormed, `${value} ← ${JSON.stringify(input)}`).toBe(true)
+        expect(isFilled(result), `${value} ← ${JSON.stringify(input)}`).toBe(wellFormed)
+        // 3. o schema aceita como `show` exatamente o que bate
+        if (input.trim() && input === input.trim() && input.length <= 60) {
+          const accepted = typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'expression', value, show: input }] }]) === 'object'
+          expect(accepted, `${value} show ${JSON.stringify(input)}`).toBe(result.status === 'bateu')
+        }
+      }
+    }
+  })
+})

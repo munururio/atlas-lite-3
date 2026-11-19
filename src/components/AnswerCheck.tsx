@@ -209,7 +209,9 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
           )}
           {hasSolution && (solutionOpen ? (
             <div className="space-y-1">
-              <ProblemSolution problem={problem} onOpened={() => setOpened(true)} />
+              {/* só a abertura que veio de os campos terem sido preenchidos fica depois de apagar um campo; abrir pelo atalho de quem já
+                  tinha tentativa não vira permanente: se o único registro for desfeito, a solução volta a ficar fechada */}
+              <ProblemSolution problem={problem} onOpened={() => { if (eligible) setOpened(true) }} />
               <p className="text-[12px] leading-relaxed text-faint">
                 Depois de responder, conferir a solução não conta como ajuda. Antes de responder, a solução só vem por “Pedir dica”.
               </p>
