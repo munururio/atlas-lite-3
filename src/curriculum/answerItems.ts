@@ -180,7 +180,7 @@ export const MANUAL_REASONS: Record<string, string> = {
   unidade: 'O número bate, mas falta a unidade. Confira na solução.',
   conversao: 'Não consigo converter essa unidade com segurança. Confira na solução.',
   grau: 'Este item não pede grau. Escreva só o valor, ou confira na solução.',
-  cientifica: 'Notação científica (como 660e-1) não é lida aqui. Escreva o número por extenso, ou confira na solução.',
+  cientifica: 'Notação científica não é lida aqui. Escreva o número só com algarismos, sem a letra e (por exemplo, 1200 em vez de 1,2e3), ou confira na solução.',
   percentual: 'Percentual só vale como alternativa em itens de razão ou probabilidade. Confira na solução.',
   variavel: 'A variável escrita não é a deste item. Confira na solução.',
   comparacao: 'Não consigo comparar este tipo de resposta automaticamente. Confira na solução.',
@@ -278,8 +278,9 @@ function checkNumber(input: string, spec: NumberSpec, name: string | undefined):
   if (!expected) return unreadable('comparacao')
   const prefix = input.trim().match(PREFIX)
   const mismatch = !!prefix && !(name && prefix[1].toLowerCase() === name.toLowerCase())
-  // notação científica colada (660e-1, 6,6E1) não é lida: o "e" não pode virar separador de lista e dar um "Não bateu" falso
-  if (SCIENTIFIC.test((prefix ? prefix[2] : input).trim().replace(/\.$/, ''))) return unreadable('cientifica')
+  // notação científica colada (1,2e3, 5E−1) não é lida: o "e" não pode virar separador de lista e dar um "Não bateu" falso.
+  // A guarda vê o texto com a MESMA normalização da lista (espaços e variantes do sinal de menos), senão "e−1" escaparia dela.
+  if (SCIENTIFIC.test((prefix ? prefix[2] : input).replace(SPACES, ' ').replace(MINUS, '-').trim().replace(/\.$/, ''))) return unreadable('cientifica')
   const { number, unit } = splitUnit(prefix ? prefix[2] : input)
   const readings = numberReadings(number)
   // outra variável que não a do item nunca é descartada em silêncio; só conta como resposta com um valor inteiro

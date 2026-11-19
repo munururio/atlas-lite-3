@@ -965,3 +965,36 @@ describe('notação científica em item numérico: manual honesto, nunca "Não b
     expect(status('660e-1', item({ type: 'expression', value: '66' }))).toBe('manual')
   })
 })
+
+describe('guarda científica lexicalmente consistente: variantes Unicode do sinal antes da guarda', () => {
+  it('660e−1 (U+2212), 660e–1 e 6,6E−1 ficam manuais e não contam como resposta, como 660e-1', () => {
+    for (const input of ['660e-1', '660e−1', '660e–1', '660e—1', '660E−1', '6,6E−1', 'x = 660e−1', '660e−1.', '−6,6e−1', '6,6e＋1']) {
+      const result = checkItem(input, a)
+      expect(result.status, input).toBe('manual')
+      expect(isFilled(result), input).toBe(false)
+      expect(result.status === 'manual' && result.reason, input).not.toMatch(/extenso/)
+    }
+    for (const input of ['660e−1', '660e–1', '6,6E−1']) {
+      const result = checkItem(input, a)
+      expect(result.status === 'manual' && result.reason, input).toMatch(/Notação científica não é lida/)
+    }
+    // a mensagem não usa um exemplo que seja a resposta do item
+    const message = checkItem('660e−1', a)
+    expect(message.status === 'manual' && message.reason).not.toMatch(/\b66\b|660e/)
+  })
+
+  it('com espaço, o "e" continua separador de lista; no conjunto, 8e16 continua sendo 8 e 16', () => {
+    expect(status('66 e −1', a)).toBe('nao-bateu')
+    expect(status('8e16', c)).toBe('bateu')
+    expect(status('8 e 16', c)).toBe('bateu')
+    // uma leitura científica nunca seria um conjunto de dois valores
+    expect(status('8e−1', c)).toBe('nao-bateu')
+  })
+
+  it('o schema não aceita notação científica como show de um número', () => {
+    for (const show of ['660e-1', '660e−1', '6,6E1']) {
+      expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'number', value: '66', show }] }]), show).toBe('string')
+    }
+    expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'number', value: '66', show: '66' }] }])).toBe('object')
+  })
+})

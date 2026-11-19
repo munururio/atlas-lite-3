@@ -56,7 +56,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
   const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
   // `helpOpen`: a solução já foi aberta como ajuda ("Pedir dica"). O painel da ajuda É a solução, e a ajuda fica registrada; a
   // conferência não renderiza um segundo painel igual (um só painel e um só controle, no Banco e em Hoje).
-  const helpNote = <p className="text-[12px] leading-relaxed text-faint">A solução já está aberta pela ajuda (“Pedir dica”), logo abaixo.</p>
+  const helpNote = <p className="text-[12px] leading-relaxed text-faint">Você já viu a solução pela ajuda (“Pedir dica”): ela fica no controle da ajuda, logo abaixo.</p>
 
   const submit = (i: number) => {
     const check = checkItem(at(values, i) ?? '', items[i])
