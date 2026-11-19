@@ -54,6 +54,10 @@ O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos 
 - A agenda **não tem dados de demonstração**: o `schoolCalendar2026.json` vem vazio até ser preenchido com o calendário oficial da escola.
 - `Carregar exemplos`, na Revisão, cria 3 revisões marcadas como `demo`. Os intervalos são fixos (2 e 7 dias).
 
+## Conferência de resposta por item
+
+No Banco e em Hoje, cada item (a, b, c…) de uma questão com resposta tem o próprio campo e a própria conferência (`src/curriculum/answerItems.ts`). A comparação é local, sem IA nem serviço externo, e tem três resultados: **Bateu**, **Não bateu** (só quando a resposta foi lida com segurança) e **Conferência manual** (quando o Atlas não sabe comparar, como expressões, texto livre ou unidade faltando). Conjuntos são sem ordem (`8 ou 16` = `16, 8`), tuplas mantêm a ordem, subconjunto e superset não batem. "Minha resposta equivale à oficial" é uma marcação local para falso negativo e não grava nada. Itens de demonstração só mostram a solução.
+
 
 ## Motor de planejamento (v0.4 → v0.9)
 

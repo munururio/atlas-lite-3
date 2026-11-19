@@ -26,6 +26,7 @@ export function bankProblem(problem: OlympicProblemV2): OlympicProblem {
     ...(problem.content && { content: problem.content }),
     format: problem.format,
     ...(problem.answer !== undefined && { answer: problem.answer }),
+    ...(problem.answerItems && { answerItems: problem.answerItems }),
     ...(problem.warning !== undefined && { warning: problem.warning }),
     solutionKind: problem.links.solutionKind,
     skills: [problem.mainSkill, ...problem.alsoSkills], requires: problem.requires.map(r => r.skill),

@@ -1,25 +1,68 @@
 import { ExternalLink } from 'lucide-react'
 import { useId, useState } from 'react'
-import { ANSWER_CHOICES, matchesAnswer } from '../curriculum/answer'
+import { ANSWER_CHOICES } from '../curriculum/answer'
+import { checkItem, formatItemAnswer, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
 import type { OlympicProblem } from '../curriculum/olympic'
-import { Field, inputClass } from './ModuleForms'
+import { cn } from '../lib/cn'
+import { inputClass } from './ModuleForms'
 import { ProblemSolution } from './OlympicItems'
 import { Button } from './ui'
+
+/** O que cada item mostra depois de conferido. "Bateu" e "Não bateu" só saem de uma leitura segura; o resto é manual. */
+function feedbackOf(check: ItemCheck | undefined, claimed: boolean): string {
+  if (claimed) return 'Você marcou: sua resposta equivale à oficial.'
+  switch (check?.status) {
+    case 'bateu': return 'Bateu!'
+    case 'nao-bateu': return 'Não bateu.'
+    case 'manual': return `Conferência manual. ${check.reason}`
+    default: return ''
+  }
+}
+
+const itemName = (item: AnswerItem) => (item.label ? `${item.label})` : '')
 
 export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
   const headingId = useId()
   const answerId = useId()
-  const [value, setValue] = useState('')
-  const [feedback, setFeedback] = useState('')
+  const items = itemsOf(problem)
+  const multipleChoice = problem.format === 'multipla-escolha'
+  const expectedChoice = problem.answer?.toUpperCase()
+  const [choice, setChoice] = useState('')
+  const [choiceFeedback, setChoiceFeedback] = useState('')
+  const [values, setValues] = useState<string[]>([])
+  const [checks, setChecks] = useState<Array<ItemCheck | undefined>>([])
+  const [claimed, setClaimed] = useState<boolean[]>([])
   const [revealed, setRevealed] = useState(false)
-  const { answer, format } = problem
-  const multipleChoice = format === 'multipla-escolha'
-  const expected = multipleChoice ? answer?.toUpperCase() : answer
+  const at = <T,>(list: T[], i: number): T | undefined => list[i]
+  const patch = <T,>(list: T[], i: number, value: T) => Object.assign([...list], { [i]: value })
+
+  const checkable = items.filter(item => !item.proof)
+  const many = items.length > 1
+  // Responder (conferir ou marcar como equivalente) é o que abre a solução como simples conferência. Antes disso, a solução
+  // só vem pela ajuda ("Pedir dica"), e a ajuda continua sendo ajuda: nada aqui reclassifica o que já foi aberto.
+  const answered = checks.some(check => check && check.status !== 'vazio') || claimed.some(Boolean)
+  const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
+
+  const submit = (i: number) => {
+    const check = checkItem(at(values, i) ?? '', items[i])
+    if (check.status === 'vazio') return
+    setChecks(list => patch(list, i, check))
+    setClaimed(list => patch(list, i, false))
+  }
+  const edit = (i: number, value: string) => {
+    setValues(list => patch(list, i, value))
+    setChecks(list => patch(list, i, undefined))
+    setClaimed(list => patch(list, i, false))
+  }
+
+  const reveal = problem.answerItems
+    ? items.map(item => `${itemName(item)} ${formatItemAnswer(item)}`.trim())
+    : [problem.answer ?? '']
 
   return (
     <div role="group" aria-labelledby={headingId} className="space-y-2 border-y border-line/70 py-3">
       <h3 id={headingId} className="text-[14px] font-medium text-ink">Conferir resposta</h3>
-      {expected === undefined && problem.warning ? (
+      {problem.answer === undefined && problem.warning ? (
         // com aviso e sem resposta (ex.: questão anulada): nada é conferido nem tratado como demonstração
         <div className="space-y-2">
           <p className="text-[13px] leading-relaxed text-mute">
@@ -39,58 +82,122 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
             </a>
           )}
         </div>
-      ) : expected === undefined ? (
+      ) : problem.answer === undefined ? (
         <>
           <p className="text-[13px] text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'
             : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
           <ProblemSolution problem={problem} />
         </>
-      ) : (
+      ) : multipleChoice ? (
         <>
-          {multipleChoice ? (
-            <div className="flex flex-wrap gap-1.5">
-              {ANSWER_CHOICES.map(choice => (
-                <Button
-                  key={choice}
-                  aria-pressed={choice === value}
-                  className="min-w-11 aria-pressed:border-violet aria-pressed:bg-violet/15"
-                  onClick={() => {
-                    setValue(choice)
-                    setFeedback(choice === expected ? 'Acertou!' : 'Errou.')
-                  }}
-                >
-                  {choice}
-                </Button>
-              ))}
-            </div>
-          ) : (
-            <form className="space-y-2" onSubmit={event => {
-              event.preventDefault()
-              setFeedback(matchesAnswer(value, expected) ? 'Bateu!' : 'Não bateu.')
-            }}>
-              <Field label="Sua resposta">
-                <input
-                  className={inputClass}
-                  value={value}
-                  onChange={event => {
-                    setValue(event.target.value)
-                    setFeedback('')
-                  }}
-                />
-              </Field>
-              <Button type="submit" disabled={!value.trim()}>Conferir</Button>
-            </form>
-          )}
+          <div className="flex flex-wrap gap-1.5">
+            {ANSWER_CHOICES.map(letter => (
+              <Button
+                key={letter}
+                aria-pressed={letter === choice}
+                className="min-w-11 aria-pressed:border-violet aria-pressed:bg-violet/15"
+                onClick={() => {
+                  setChoice(letter)
+                  setChoiceFeedback(letter === expectedChoice ? 'Acertou!' : 'Errou.')
+                }}
+              >
+                {letter}
+              </Button>
+            ))}
+          </div>
           {/* Revelar só a resposta (a letra ou o gabarito) NÃO é ajuda: não grava nada. Ajuda de solução é abrir a solução
               completa, por "Pedir dica" (decisão de produto, PR37). */}
           <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
             Ver resposta
           </Button>
           <div role="status" className="space-y-1 text-[13px] text-ink">
-            {feedback && <p>{feedback}</p>}
-            <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {expected}</>}</p>
+            {choiceFeedback && <p>{choiceFeedback}</p>}
+            <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {expectedChoice}</>}</p>
           </div>
+        </>
+      ) : (
+        <>
+          {many && (
+            <p className="text-[12px] leading-relaxed text-faint">
+              Cada item é conferido separadamente. {checkable.length < items.length && 'Demonstração e texto livre: o Atlas só mostra a solução, não julga.'}
+            </p>
+          )}
+          <div className={cn(many && 'space-y-3')}>
+            {items.map((item, i) => {
+              const check = at(checks, i)
+              const isClaimed = !!at(claimed, i)
+              const feedback = feedbackOf(check, isClaimed)
+              const canClaim = !isClaimed && (check?.status === 'nao-bateu' || check?.status === 'manual')
+              const label = item.label ? `${item.label})` : ''
+              const claim = canClaim && (
+                <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => setClaimed(list => patch(list, i, true))}>
+                  Minha resposta equivale à oficial
+                </Button>
+              )
+              if (item.proof) {
+                return (
+                  <p key={i} role="group" aria-label={`Item ${item.label}`} className="text-[13px] leading-relaxed text-mute">
+                    <span className="font-mono text-ink">{label}</span> Demonstração ou texto livre: sem campo de resposta. Compare com a solução.
+                  </p>
+                )
+              }
+              return (
+                <div key={i} role="group" aria-label={many ? `Item ${item.label}` : undefined} className="space-y-2">
+                  <form className="space-y-2" onSubmit={event => { event.preventDefault(); submit(i) }}>
+                    <label className="block">
+                      <span className="mb-1.5 block text-[13px] text-mute">
+                        {many
+                          ? <><span className="font-mono text-ink">{label}</span>{item.ask ? ` ${item.ask}` : ''}</>
+                          : 'Sua resposta'}
+                      </span>
+                      <input
+                        className={inputClass}
+                        value={at(values, i) ?? ''}
+                        autoComplete="off"
+                        onChange={event => edit(i, event.target.value)}
+                      />
+                    </label>
+                    <Button type="submit" disabled={!(at(values, i) ?? '').trim()}>Conferir</Button>
+                  </form>
+                  {many ? (
+                    <p role="status" className="text-[13px] text-ink">{feedback}</p>
+                  ) : (
+                    // um item só: o retorno e a resposta revelada ficam no mesmo aviso, como sempre foi
+                    <div role="status" className="space-y-1 text-[13px] text-ink">
+                      {feedback && <p>{feedback}</p>}
+                      <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {reveal[0]}</>}</p>
+                    </div>
+                  )}
+                  {claim}
+                  {isClaimed && (
+                    <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => setClaimed(list => patch(list, i, false))}>
+                      Desfazer a marcação
+                    </Button>
+                  )}
+                </div>
+              )
+            })}
+          </div>
+          {/* Revelar só a resposta NÃO é ajuda: não grava nada. */}
+          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
+            Ver resposta
+          </Button>
+          {many && (
+            <div role="status" className="text-[13px] text-ink">
+              <ul id={answerId} hidden={!revealed} className="space-y-0.5 wrap-anywhere">
+                {revealed && reveal.map(line => <li key={line}>{line}</li>)}
+              </ul>
+            </div>
+          )}
+          {answered && hasSolution && (
+            <div className="space-y-1">
+              <ProblemSolution problem={problem} />
+              <p className="text-[12px] leading-relaxed text-faint">
+                Depois de responder, conferir a solução não conta como ajuda. Antes de responder, a solução só vem por “Pedir dica”.
+              </p>
+            </div>
+          )}
         </>
       )}
     </div>

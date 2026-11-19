@@ -1,6 +1,7 @@
 import { isTimestamp, stageIndex, type SkillStage } from './knowledge'
 import vocab from '../data/bank/vocab.json'
 import { ANSWER_CHOICES, isProblemAnswer, PROBLEM_ANSWER_ERROR } from './answer'
+import { validateAnswerItems, type AnswerItem } from './answerItems'
 
 /*
  * Banco olímpico do Atlas — independente do curso.
@@ -58,6 +59,8 @@ export interface OlympicProblem {
   /** Formato e resposta final curta, quando vindos do banco v2. */
   format?: OlympicProblemV2['format']
   answer?: string
+  /** Resposta por item (a, b, c…), quando o banco a modela. Sem ela, `answer` é um item único. */
+  answerItems?: AnswerItem[]
   /** Aviso de curadoria da fonte (ex.: questão anulada). Aparece junto da questão, onde quer que ela seja estudada. */
   warning?: string
   /** Tipo da solução oficial: com `gabarito`, a fonte publica só as respostas, não a resolução. */
@@ -127,6 +130,11 @@ export interface OlympicProblemV2 {
   format: typeof PROBLEM_FORMATS[number]
   /** Resposta final curta opcional, de até 60 caracteres. */
   answer?: string
+  /**
+   * Resposta por item, com a forma de cada uma (número, conjunto, tuplas, expressão, texto ou demonstração).
+   * Exige `answer` (o resumo da resposta) e só vale para respostas e discursivas.
+   */
+  answerItems?: AnswerItem[]
   type: OlympicProblemType
   mainSkill: string
   alsoSkills: string[]
@@ -459,7 +467,7 @@ const strings = (value: unknown) => (Array.isArray(value) ? value.filter((v): v 
  */
 export function validateProblem(raw: unknown, origin: OlympicOrigin, knownSkills: Set<string>): OlympicProblem | string {
   if (!isRecord(raw)) return 'formato inválido'
-  if (['links', 'content', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
+  if (['links', 'content', 'format', 'answer', 'answerItems', 'type', 'mainSkill', 'alsoSkills', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'sameAs'].some(key => key in raw)) return 'schema v2: use validateProblemV2 para preservar os metadados'
   const { id, source, url, solutionUrl, skills, requires, difficulty, techniques, verifiedAt } = raw
   if (typeof id !== 'string' || !id.trim()) return 'falta o id'
   // Tolera o marcador derivado de uma leitura anterior, mas não descarta uma revisão real.
@@ -558,7 +566,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   const { id, source, links, review, answer } = raw
   if (!isBankId(id)) return 'schema v2: id deve seguir o padrão [a-z0-9]+(-[a-z0-9]+)*'
   const fail = (reason: string) => `${id}: ${reason}`
-  const extra = extraField(raw, ['id', 'source', 'links', 'content', 'format', 'answer', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
+  const extra = extraField(raw, ['id', 'source', 'links', 'content', 'format', 'answer', 'answerItems', 'type', 'mainSkill', 'alsoSkills', 'requires', 'solutionTechniques', 'band', 'withinBand', 'comparedTo', 'confidence', 'minutes', 'hints', 'warning', 'review', 'sameAs', 'verifiedAt', 'origin'])
   if (extra) return fail(`campo não permitido (${extra})`)
   if (raw.origin !== undefined && raw.origin !== origin) return fail('origin não corresponde à origem informada')
   if (!isRecord(source)) return fail('falta source')
@@ -585,6 +593,13 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
   }
   if (answer !== undefined && !isProblemAnswer(answer, raw.format)) return fail(PROBLEM_ANSWER_ERROR)
+  let answerItems: AnswerItem[] | undefined
+  if (raw.answerItems !== undefined) {
+    if (answer === undefined || raw.format === 'multipla-escolha' || raw.format === 'demonstracao') return fail('answerItems exige answer e formato resposta ou discursiva')
+    const checked = validateAnswerItems(raw.answerItems)
+    if (typeof checked === 'string') return fail(checked)
+    answerItems = checked
+  }
   if (!vocabularyKey(raw.type, PROBLEM_TYPES)) return fail('type fora do vocabulário')
   if (!isText(raw.mainSkill) || !knownSkills.has(raw.mainSkill)) return fail('mainSkill desconhecida ou ausente')
   if (!isStringList(raw.alsoSkills) || !isUnique(raw.alsoSkills) || raw.alsoSkills.includes(raw.mainSkill) || raw.alsoSkills.some(skill => !knownSkills.has(skill))) return fail('alsoSkills inválidas, repetidas ou iguais à principal')
@@ -638,6 +653,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     ...(content && { content }),
     format: raw.format,
     ...(answer !== undefined && { answer }),
+    ...(answerItems && { answerItems }),
     type: raw.type,
     mainSkill: raw.mainSkill,
     alsoSkills: [...raw.alsoSkills],
