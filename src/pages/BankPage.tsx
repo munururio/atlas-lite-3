@@ -25,7 +25,7 @@ const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =
   [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
 
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
-  const { attempts, inProgress } = useOlympic()
+  const { attempts, excluded, inProgress } = useOlympic()
   const bank = useBank()
   const { status } = useSkills()
   const [statementOpen, setStatementOpen] = useState(false)
@@ -71,6 +71,14 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
           )}
         </div>
         {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} /></div>}
+        {/* tentativas antigas salvas em questão anulada: guardadas, mas fora das contas (nada some em silêncio) */}
+        {excluded.some((a) => a.problemId === problem.id) && (
+          <p className="mt-3 text-[12px] leading-relaxed text-faint">
+            {excluded.filter((a) => a.problemId === problem.id).length === 1
+              ? '1 registro antigo desta questão continua guardado, mas não conta para nível, faixa, histórico nem plano.'
+              : `${excluded.filter((a) => a.problemId === problem.id).length} registros antigos desta questão continuam guardados, mas não contam para nível, faixa, histórico nem plano.`}
+          </p>
+        )}
         <div className="mt-3">
           <AttemptButtons problem={problem} />
           <AttemptFollowUp problemId={problem.id} />

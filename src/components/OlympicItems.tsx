@@ -10,6 +10,7 @@ import {
   HELP_LEVELS,
   helpAfterMissingIdea,
   helpSteps,
+  isAnswerless,
   MAX_TECHNIQUE_LENGTH,
   MISSING_LABEL,
   MISSING_PIECES,
@@ -86,23 +87,20 @@ export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   )
 }
 
-export function ProblemSolution({ problem, recordHelp = false, quiet = !recordHelp }: {
+export function ProblemSolution({ problem, recordHelp = false }: {
   problem: OlympicProblem
-  /** abrir a solução conta como ajuda `solucao` (a regra de D9) */
   recordHelp?: boolean
-  /** aparência de link discreto, em vez de botão (padrão: link quando não grava ajuda) */
-  quiet?: boolean
 }) {
   const solutionId = useId()
   const [open, setOpen] = useState(false)
   const solutionName = solutionNoun(problem)
-  const label = `${quiet ? 'Conferir' : 'Abrir'} ${solutionName}`
+  const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
   const markViewed = () => {
     if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
   }
-  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', quiet
-    ? 'text-mute underline-offset-2 hover:text-ink hover:underline'
-    : 'border border-line text-ink hover:border-violet/50')
+  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', recordHelp
+    ? 'border border-line text-ink hover:border-violet/50'
+    : 'text-mute underline-offset-2 hover:text-ink hover:underline')
   const localSolution = problem.content?.solution
   if (localSolution) return (
     <div className="w-full min-w-0">
@@ -251,6 +249,14 @@ export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
       // desfaz só esta pausa: a ajuda vista depois dela continua registrada
       onAction: () => dispatch({ type: 'undoPause', problemId: problem.id, pausedAt }),
     })
+  }
+  // questão anulada: só consulta. Nenhum botão que prometa progresso, e nada do que se faz nela conta para o nível
+  if (isAnswerless(problem)) {
+    return (
+      <p className="rounded-2xl border border-line px-3 py-2 text-[13px] leading-relaxed text-mute">
+        Só consulta: esta questão foi anulada e não conta para o seu nível, faixa, histórico nem plano.
+      </p>
+    )
   }
   // depois de qualquer ajuda, "sozinho" não é verdade: a opção some e "com dica" diz qual
   const options = ATTEMPT_OPTIONS.filter((result) => !(help && result === 'sozinho'))

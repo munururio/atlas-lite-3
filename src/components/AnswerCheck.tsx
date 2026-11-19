@@ -2,7 +2,6 @@ import { ExternalLink } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ANSWER_CHOICES, matchesAnswer } from '../curriculum/answer'
 import type { OlympicProblem } from '../curriculum/olympic'
-import { dispatch } from '../state/store'
 import { Field, inputClass } from './ModuleForms'
 import { ProblemSolution } from './OlympicItems'
 import { Button } from './ui'
@@ -45,8 +44,7 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
           <p className="text-[13px] text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'
             : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
-          {/* revelar a solução é a ajuda `solucao` de D9: a tentativa seguinte deixa de poder ser "sozinho" */}
-          <ProblemSolution problem={problem} recordHelp quiet />
+          <ProblemSolution problem={problem} />
         </>
       ) : (
         <>
@@ -84,16 +82,9 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
               <Button type="submit" disabled={!value.trim()}>Conferir</Button>
             </form>
           )}
-          <Button
-            variant="ghost"
-            aria-expanded={revealed}
-            aria-controls={answerId}
-            onClick={() => {
-              setRevealed(true)
-              // ver a resposta é ver a solução: a regra de ajuda de D9 vale (some "Resolvi sozinho", o problema fica em andamento)
-              dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
-            }}
-          >
+          {/* Revelar só a resposta (a letra ou o gabarito) NÃO é ajuda: não grava nada. Ajuda de solução é abrir a solução
+              completa, por "Pedir dica" (decisão de produto, PR37). */}
+          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
             Ver resposta
           </Button>
           <div role="status" className="space-y-1 text-[13px] text-ink">

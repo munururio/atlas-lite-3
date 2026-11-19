@@ -250,7 +250,6 @@ function SkillPageContent() {
                   {problemLabel(c.problem)} <span className="text-faint">· {attemptLabel(c.attempts.at(-1)!)}</span>
                 </span>
                 <ProblemSolution problem={c.problem} />
-                {c.problem.warning && <div className="mt-1 w-full"><ProblemWarning problem={c.problem} /></div>}
               </li>
             ))}
           </ul>

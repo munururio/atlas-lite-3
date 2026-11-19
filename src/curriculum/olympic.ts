@@ -273,8 +273,10 @@ type ProblemHelp = Pick<OlympicProblem, 'hints' | 'solutionUrl' | 'content' | 'w
 
 /**
  * Questão sem gabarito válido (anulada pela fonte): objetiva, com aviso de curadoria e sem `answer`. Não há resposta
- * para conferir nem resolução a consultar: o link da fonte só mostra a anulação. Por isso consultá-lo não é ajuda de
- * resolução (não grava `help`, não tira "Resolvi sozinho", não leva o problema a "em andamento" em Hoje).
+ * para conferir nem resolução a consultar: o link da fonte só mostra a anulação. É só consulta (decisão de produto, PR37):
+ *  • consultá-la não é ajuda de resolução (não grava `help`, não leva o problema a "em andamento" em Hoje);
+ *  • ela não conta para nada: tentativa, faixa, evidência, histórico, progresso nem plano. `olympicOf` deixa as
+ *    tentativas e o andamento que já estiverem salvos fora das contas, sem apagar nada do que foi guardado.
  */
 export const isAnswerless = (problem: Pick<OlympicProblem, 'warning' | 'answer' | 'format'>) =>
   !!problem.warning && problem.answer === undefined && problem.format !== 'demonstracao'
