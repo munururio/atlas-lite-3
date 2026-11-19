@@ -886,3 +886,82 @@ describe('expressões: uma leitura léxica e sintática inteira, antes da iguald
     }
   })
 })
+
+describe('pontuação final de frase: um ponto no fim é aceito, sem afrouxar o léxico', () => {
+  const area = item({ type: 'expression', value: '1 + 2√5 cm²' })
+  const root = item({ type: 'expression', value: '√10' })
+  const power = item({ type: 'expression', value: '7^1234' })
+  const filled = (input: string, it: AnswerItem) => isFilled(checkItem(input, it))
+
+  it('√10., 7^1234. e (1+2√5) cm². batem como sem o ponto', () => {
+    for (const [input, it] of [['√10.', root], ['√10 .', root], ['7^1234.', power], ['7 ^ 1234 .', power], ['(1+2√5) cm².', area], ['1 + 2√5 cm².', area], ['1+2√5cm2.', area]] as const) {
+      expect(status(input, it), input).toBe('bateu')
+    }
+  })
+
+  it('dois pontos, ponto no meio ou ponto sozinho continuam inválidos; o ponto não vira decimal novo', () => {
+    for (const [input, it] of [['√10..', root], ['√10. .', root], ['.√10', root], ['.', root], ['√1.0', root], ['7^1234..', power], ['7^12.34', power], ['(1+2√5). cm²', area], ['1 + 2√5 cm².', root]] as const) {
+      expect(status(input, it), input).not.toBe('bateu')
+    }
+    for (const [input, it] of [['√10..', root], ['√10. .', root], ['.√10', root], ['.', root], ['7^1234..', power], ['(1+2√5). cm²', area]] as const) {
+      expect(filled(input, it), input).toBe(false)
+    }
+    // um decimal continua decimal: 13.5 não é 13 com ponto final
+    expect(status('√10.5', root)).toBe('manual')
+    expect(filled('√10.5', root)).toBe(true)
+    expect(status('√10.5.', root)).toBe('manual')
+  })
+
+  it('número, lista e o schema com ponto final seguem a mesma leitura', () => {
+    expect([status('66.', a), status('x = 66.', a), status('66..', a)]).toEqual(['bateu', 'bateu', 'manual'])
+    expect(isFilled(checkItem('66..', a))).toBe(false)
+    expect([status('8 e 16.', c), status('8 e 16..', c)]).toEqual(['bateu', 'manual'])
+    const shown = (show: string) => validateAnswerItems([{ label: 'a', accept: [{ type: 'expression', value: '√10', show }] }])
+    expect(typeof shown('√10.')).toBe('object')
+    expect(typeof shown('√10..')).toBe('string')
+    expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'expression', value: '√10..' }] }])).toBe('string')
+  })
+
+  it('propriedade com ponto no alfabeto: bater, preencher e o schema seguem a mesma leitura', () => {
+    const alphabet = ['1', '3', '2', '8', '0', '4', '.', '.', ' ', '√', '^', '*', '(', ')', '+', 'c', 'm', '²', ',', 'e']
+    let seed = 777
+    const next = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff
+    for (const value of ['√10', '7^1234', '1 + 2√5 cm²', '1000 ≤ n ≤ 2000']) {
+      const spec = item({ type: 'expression', value })
+      for (let i = 0; i < 3000; i++) {
+        const input = Array.from({ length: 1 + Math.floor(next() * 10) }, () => alphabet[Math.floor(next() * alphabet.length)]).join('')
+        const result = checkItem(input, spec)
+        const wellFormed = isWellFormedExpression(input, value)
+        if (result.status === 'bateu') expect(wellFormed, `${value} ← ${JSON.stringify(input)}`).toBe(true)
+        expect(isFilled(result), `${value} ← ${JSON.stringify(input)}`).toBe(wellFormed)
+        // nunca mais de um ponto final é tolerado
+        if (/\.\s*\.\s*$/.test(input)) expect(result.status, input).not.toBe('bateu')
+        if (input.trim() && input === input.trim()) {
+          const accepted = typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'expression', value, show: input }] }]) === 'object'
+          expect(accepted, `${value} show ${JSON.stringify(input)}`).toBe(result.status === 'bateu')
+        }
+      }
+    }
+  })
+})
+
+describe('notação científica em item numérico: manual honesto, nunca "Não bateu" falso', () => {
+  it('660e-1, 6,6E1 e 66e0 (que valem 66) não viram lista nem "Não bateu"', () => {
+    for (const input of ['660e-1', '6.6e1', '6,6E1', '66e0', '660E-1', '6.6e+1', 'x = 660e-1', '660e-1.', '+660e-1']) {
+      const result = checkItem(input, a)
+      expect(result.status, input).toBe('manual')
+      expect(result.status === 'manual' && result.reason, input).toMatch(/Notação científica/)
+      expect(isFilled(result), input).toBe(false)
+    }
+    // com espaços, "66 e 1" é a lista 66 e 1 (dois valores): continua não sendo um número só
+    expect(status('66 e 1', a)).toBe('nao-bateu')
+    expect(status('66', a)).toBe('bateu')
+  })
+
+  it('no conjunto, "8e16" segue sendo 8 e 16 (forma aprovada); uma leitura científica nunca seria um conjunto de dois valores', () => {
+    expect(status('8e16', c)).toBe('bateu')
+    expect(status('8e-1', c)).toBe('nao-bateu')
+    // na expressão, a notação científica não é parte da gramática
+    expect(status('660e-1', item({ type: 'expression', value: '66' }))).toBe('manual')
+  })
+})

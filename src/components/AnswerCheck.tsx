@@ -23,9 +23,10 @@ const itemName = (item: AnswerItem) => (item.label ? `${item.label})` : '')
 
 /**
  * `hadAttempt`: já existe tentativa registrada deste problema. A solução aberta como conferência continua disponível
- * para quem já respondeu antes, como era quando o controle ficava ao lado do enunciado.
+ * para quem já respondeu antes, como era quando o controle ficava ao lado do enunciado. `helpOpen`: a solução já está aberta
+ * como ajuda neste problema (andamento com ajuda `solucao`).
  */
-export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicProblem; hadAttempt?: boolean }) {
+export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: { problem: OlympicProblem; hadAttempt?: boolean; helpOpen?: boolean }) {
   const headingId = useId()
   const answerId = useId()
   const items = itemsOf(problem)
@@ -53,6 +54,9 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
   const eligible = checkable.length > 0 && items.every((item, i) => item.proof || at(claimed, i) || isFilled(at(checks, i)))
   const solutionOpen = hadAttempt || opened || eligible
   const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
+  // `helpOpen`: a solução já foi aberta como ajuda ("Pedir dica"). O painel da ajuda É a solução, e a ajuda fica registrada; a
+  // conferência não renderiza um segundo painel igual (um só painel e um só controle, no Banco e em Hoje).
+  const helpNote = <p className="text-[12px] leading-relaxed text-faint">A solução já está aberta pela ajuda (“Pedir dica”), logo abaixo.</p>
 
   const submit = (i: number) => {
     const check = checkItem(at(values, i) ?? '', items[i])
@@ -99,7 +103,7 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
           <p className="text-[13px] text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'
             : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
-          <ProblemSolution problem={problem} />
+          {helpOpen ? helpNote : <ProblemSolution problem={problem} />}
         </>
       ) : multipleChoice ? (
         <>
@@ -207,7 +211,7 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
               </ul>
             </div>
           )}
-          {hasSolution && (solutionOpen ? (
+          {hasSolution && (helpOpen ? helpNote : solutionOpen ? (
             <div className="space-y-1">
               {/* só a abertura que veio de os campos terem sido preenchidos fica depois de apagar um campo; abrir pelo atalho de quem já
                   tinha tentativa não vira permanente: se o único registro for desfeito, a solução volta a ficar fechada */}

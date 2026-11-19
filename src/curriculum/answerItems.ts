@@ -109,6 +109,7 @@ const canonicalOf = (r: Rat) => (r.d === 1n ? `${r.n}` : `${r.n}/${r.d}`)
 const SPACES = /[\u00a0\u2007\u2009\u202f]/g
 const MINUS = /[\u2212\u2013\u2014]/g
 const PREFIX = /^([a-zA-Z]{1,2})\s*=\s*([\s\S]*)$/
+const SCIENTIFIC = /^[+-]?\d+(?:[.,]\d+)?[eE][+-]?\d+$/
 /** O grau é só o símbolo do fim do número: "6°6" não é 66. */
 const stripDegree = (s: string) => s.replace(/\s*[°º]\s*$/, '')
 
@@ -179,6 +180,7 @@ export const MANUAL_REASONS: Record<string, string> = {
   unidade: 'O número bate, mas falta a unidade. Confira na solução.',
   conversao: 'Não consigo converter essa unidade com segurança. Confira na solução.',
   grau: 'Este item não pede grau. Escreva só o valor, ou confira na solução.',
+  cientifica: 'Notação científica (como 660e-1) não é lida aqui. Escreva o número por extenso, ou confira na solução.',
   percentual: 'Percentual só vale como alternativa em itens de razão ou probabilidade. Confira na solução.',
   variavel: 'A variável escrita não é a deste item. Confira na solução.',
   comparacao: 'Não consigo comparar este tipo de resposta automaticamente. Confira na solução.',
@@ -276,6 +278,8 @@ function checkNumber(input: string, spec: NumberSpec, name: string | undefined):
   if (!expected) return unreadable('comparacao')
   const prefix = input.trim().match(PREFIX)
   const mismatch = !!prefix && !(name && prefix[1].toLowerCase() === name.toLowerCase())
+  // notação científica colada (660e-1, 6,6E1) não é lida: o "e" não pode virar separador de lista e dar um "Não bateu" falso
+  if (SCIENTIFIC.test((prefix ? prefix[2] : input).trim().replace(/\.$/, ''))) return unreadable('cientifica')
   const { number, unit } = splitUnit(prefix ? prefix[2] : input)
   const readings = numberReadings(number)
   // outra variável que não a do item nunca é descartada em silêncio; só conta como resposta com um valor inteiro
@@ -386,7 +390,8 @@ const isUnitToken = (t: string | undefined) => !!t && /^(mm|cm|dm|km|m)(\^?[23]|
 const LEXER_SOURCE = /\s*(\d+(?:[.,]\d+)?|\*\*|<=|>=|sqrt|raiz|ou(?![a-zπ])|(?:mm|cm|dm|km|m)(?:\^?[23]|[²³])?(?![a-zπ])|[a-zπ]|[+\-*/^!()√≤≥<>=≠×·;,°])/y.source
 
 function lexExpression(raw: string): string[] | null {
-  const text = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-')
+  // um único ponto final de frase ("√10.", "(1+2√5) cm².") não faz parte da expressão; dois pontos ("√10..") continuam inválidos
+  const text = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-').trimEnd().replace(/(?<!\.)\.$/, '')
   const lexer = new RegExp(LEXER_SOURCE, 'y')
   const tokens: string[] = []
   let end = 0

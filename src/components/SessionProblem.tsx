@@ -116,9 +116,9 @@ export function ProblemTaskRow({
               <ProblemStatement content={problem.content} />
               <div className="flex flex-wrap items-center gap-2">
                 <ProblemLink problem={problem} />
-                {mine.length > 0 && (problem.origin === 'pessoal' || (problem.answer !== undefined && problem.format === 'multipla-escolha')) && <ProblemSolution key={problem.id} problem={problem} />}
+                {mine.length > 0 && (problem.origin === 'pessoal' || (problem.answer !== undefined && problem.format === 'multipla-escolha')) && inProgress[problem.id]?.help !== 'solucao' && <ProblemSolution key={problem.id} problem={problem} />}
               </div>
-              {problem.origin === 'atlas' && <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} />}
+              {problem.origin === 'atlas' && <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={inProgress[problem.id]?.help === 'solucao'} />}
               <AttemptButtons problem={problem} />
             </>
           ) : (
