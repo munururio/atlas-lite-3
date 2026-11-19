@@ -130,11 +130,15 @@ describe('número', () => {
     expect(status('25', area), 'número diferente erra com ou sem unidade').toBe('nao-bateu')
   })
 
-  it('grau é só o símbolo, opcional como sempre foi', () => {
+  it('grau: opcional em item de ângulo; num item sem grau, 66° não é 66', () => {
     expect(status('60', n('60', '°'))).toBe('bateu')
     expect(status('60°', n('60', '°'))).toBe('bateu')
     expect(status('60 graus', n('60', '°'))).toBe('bateu')
-    expect(status(' 50 ° ', n('50'))).toBe('bateu')
+    const noDegree = checkItem(' 50 ° ', n('50'))
+    expect(noDegree.status, 'a questão não é de ângulo').toBe('manual')
+    expect(noDegree.status === 'manual' && noDegree.valid).toBe(true)
+    expect(noDegree.status === 'manual' && noDegree.reason).toMatch(/não pede grau/)
+    expect(status('50', n('50'))).toBe('bateu')
     expect(status('60 cm', n('60', '°')), 'sem conversão entre grau e comprimento').toBe('manual')
     expect(status('66 cm', n('66')), 'unidade onde o banco não pede nenhuma').toBe('manual')
   })
@@ -233,7 +237,7 @@ describe('conjunto', () => {
   const s = (...values: string[]) => item({ type: 'set', values })
 
   it('ordem, separador e repetição não importam; o conjunto precisa ser exatamente o mesmo', () => {
-    const angles = s('80', '100')
+    const angles = item({ type: 'set', values: ['80', '100'], unit: '°' })
     for (const input of ['80 e 100', '100, 80', '80°, 80°, 100°, 100°', '80 ou 100', '100° e 80°']) expect(status(input, angles), input).toBe('bateu')
     for (const input of ['80', '100', '80 e 100 e 60', '80 e 90']) expect(status(input, angles), input).toBe('nao-bateu')
   })
@@ -315,7 +319,8 @@ describe('resposta antiga, escrita como um texto só', () => {
     expect(legacyAccept('24 cm²')).toEqual([{ type: 'number', value: '24', unit: 'cm²' }])
     expect(legacyAccept('1/3')).toEqual([{ type: 'number', value: '1/3' }])
     expect(legacyAccept('1.234.567')).toEqual([{ type: 'number', value: '1234567' }])
-    expect(legacyAccept('50° ou 1.234.567')).toEqual([{ type: 'set', values: ['50', '1234567'] }])
+    expect(legacyAccept('50° ou 1.234.567')).toEqual([{ type: 'set', values: ['50', '1234567'], unit: '°' }])
+    expect(legacyAccept('50 ou 1.234.567')).toEqual([{ type: 'set', values: ['50', '1234567'] }])
     expect(legacyAccept('Impossível')).toEqual([{ type: 'text', value: 'Impossível' }])
     expect(legacyAccept('Não é possível')).toEqual([{ type: 'text', value: 'Não é possível' }])
     for (const answer of ['2√2/3', '5^321', '5!/2^3', '1000 ≤ n ≤ 2000', 'h = a + b', '10°, 20°, 30° e 40°', '1 + 2√5 cm²', '(√3−1)/2 e (√5+1)/2']) {
@@ -326,7 +331,9 @@ describe('resposta antiga, escrita como um texto só', () => {
   it('mantém o que a conferência antiga já fazia, e troca o falso "Não bateu" por conferência manual', () => {
     const one = (answer: string) => itemsOf({ answer })[0]
     expect(status('1 234 567', one('1.234.567'))).toBe('bateu')
-    expect(status('40° OU 50 °', one('50 ou 40'))).toBe('bateu')
+    expect(status('40 OU 50', one('50 ou 40'))).toBe('bateu')
+    expect(status('40° OU 50 °', one('50° ou 40°'))).toBe('bateu')
+    expect(status('40° OU 50 °', one('50 ou 40')), 'resposta sem grau não recebe grau').toBe('manual')
     expect(status('  TRIÂNGULO  ', one('triângulo'))).toBe('bateu')
     expect(status('5', one('0005'))).toBe('bateu')
     expect(status('123456', one('1.234.567'))).toBe('nao-bateu')
@@ -462,9 +469,11 @@ describe('variável e grau: nada de apagar informação relevante', () => {
   it('o grau só vale no fim do número: 6°6 não é 66', () => {
     const fiftyFive = item({ type: 'number', value: '66' })
     expect(status('6°6', fiftyFive)).toBe('manual')
-    expect(status('66°', fiftyFive)).toBe('bateu')
-    const set = item({ type: 'set', values: ['4', '20'] })
+    expect(status('66°', fiftyFive), 'item sem grau').toBe('manual')
+    expect(status('66°', item({ type: 'number', value: '66', unit: '°' }))).toBe('bateu')
+    const set = item({ type: 'set', values: ['4', '20'], unit: '°' })
     expect(status('4°, 20°', set)).toBe('bateu')
+    expect(status('4°, 20°', item({ type: 'set', values: ['4', '20'] })), 'sem grau no item').toBe('manual')
     expect(status('4°0, 20', set), '4°0 não vira 40, nem 4 nem 0').toBe('manual')
     expect(status('2°0 e 4', set)).toBe('manual')
     expect(status('4 e 2°0', set)).toBe('manual')
@@ -493,21 +502,21 @@ describe('o que conta como item preenchido', () => {
     expect(isFilled(checkItem('√11', root))).toBe(true)
     expect(isFilled(checkItem('3,1623', root))).toBe(true)
     expect(isFilled(checkItem('uma frase qualquer sem conta nenhuma', root))).toBe(false)
+    // texto que não confere não permite saber se é uma resposta: não conta (só o override conta)
     const word = item({ type: 'text', value: 'Impossível' })
-    expect(isFilled(checkItem('nao da', word))).toBe(true)
-    expect(isFilled(checkItem('123', word))).toBe(false)
+    expect(isFilled(checkItem('impossivel', word))).toBe(true)
+    for (const input of ['nao da', 'banana', '123', 'sim']) expect(isFilled(checkItem(input, word)), input).toBe(false)
   })
 })
 
-describe('resposta antiga de um item não identificado (unconfirmed)', () => {
-  const stored = { unconfirmed: true as const, accept: [{ type: 'number', value: '105', unit: 'cm²' } as AnswerSpec] }
-  it('só confirma o que bate; o resto é manual, nunca "Não bateu" da questão inteira', () => {
-    expect(status('105 cm²', stored)).toBe('bateu')
-    expect(status('0,0105 m²', stored)).toBe('bateu')
-    const other = checkItem('18 cm²', stored)
+describe('gabarito contestado pelo aviso da questão (disputed)', () => {
+  const stored = { disputed: true as const, accept: [{ type: 'number', value: '9' } as AnswerSpec] }
+  it('só confirma o que bate com o gabarito oficial; o resto é manual, nunca "Não bateu"', () => {
+    expect(status('9', stored)).toBe('bateu')
+    const other = checkItem('8', stored)
     expect(other.status).toBe('manual')
-    expect(other.status === 'manual' && other.valid).toBe(true)
-    expect(other.status === 'manual' && other.reason).toMatch(/um dos itens/)
+    expect(other.status === 'manual' && other.valid, 'um número é uma resposta bem formada').toBe(true)
+    expect(other.status === 'manual' && other.reason).toMatch(/aviso desta questão/)
   })
 })
 
@@ -565,12 +574,15 @@ describe('contrato do banco: o que valida é o que se mostra e se aceita', () =>
     expect(typeof one({ type: 'set', values: ['80', '80', '100'] })).toBe('string')
   })
 
-  it('var e unconfirmed', () => {
+  it('var e disputed e note', () => {
     expect(typeof one({ type: 'number', value: '1' }, { var: 'x' })).toBe('object')
     for (const bad of ['', 'xyz', '1', 'x y', 5]) expect(typeof one({ type: 'number', value: '1' }, { var: bad }), String(bad)).toBe('string')
-    expect(typeof validateAnswerItems([{ unconfirmed: true, accept: [{ type: 'number', value: '1' }] }])).toBe('object')
-    expect(typeof validateAnswerItems([{ label: 'a', unconfirmed: true, accept: [{ type: 'number', value: '1' }] }, { label: 'b', proof: true }])).toBe('string')
-    expect(typeof validateAnswerItems([{ unconfirmed: true, proof: true }])).toBe('string')
+    expect(typeof validateAnswerItems([{ disputed: true, accept: [{ type: 'number', value: '1' }] }])).toBe('object')
+    expect(typeof validateAnswerItems([{ disputed: true, proof: true }, { label: 'b', proof: true }])).toBe('string')
+    expect(typeof validateAnswerItems([{ label: 'a', disputed: 1, accept: [{ type: 'number', value: '1' }] }])).toBe('string')
+    // a nota só existe em item sem campo
+    expect(typeof validateAnswerItems([{ label: 'a', proof: true, note: 'sem resposta' }, { label: 'b', accept: [{ type: 'number', value: '1' }] }])).toBe('object')
+    expect(typeof validateAnswerItems([{ label: 'a', note: 'x', accept: [{ type: 'number', value: '1' }] }])).toBe('string')
   })
 
   it('o que "Ver resposta" mostra sempre bate com a própria entrada', () => {
@@ -584,5 +596,104 @@ describe('contrato do banco: o que valida é o que se mostra e se aceita', () =>
       { type: 'text', value: 'Impossível' },
     ]
     for (const spec of specs) expect(status(formatSpec(spec), item(spec)), formatSpec(spec)).toBe('bateu')
+  })
+})
+
+describe('entradas que não são resposta nunca contam como preenchidas (escapes da revisão final)', () => {
+  const filled = (input: string, it: AnswerItem) => isFilled(checkItem(input, it))
+
+  it('prefixo de variável sem valor: "d=" não é resposta', () => {
+    for (const input of ['d=', 'd =', 'x=', 'x =  ', 'y= ou y=', 'd=,']) {
+      expect(filled(input, a), input).toBe(false)
+      expect(filled(input, c), input).toBe(false)
+    }
+    // com valor inteiro, a variável errada é uma resposta bem formada, só que de outro item
+    expect(filled('d=66', a)).toBe(true)
+    expect(status('d=66', a)).toBe('manual')
+  })
+
+  it('expressão: só uma expressão bem formada conta, entendida por inteiro', () => {
+    const root = item({ type: 'expression', value: '3 − 2√2' })
+    for (const bad of ['!!!1!!!', '!!!', '1!!!!1', '((1', '1 + ', '+*3', 'banana', '1 2 banana', '√', '3 −', '(1+2', '1+2)', '', '   ']) {
+      expect(filled(bad, root), JSON.stringify(bad)).toBe(false)
+    }
+    for (const good of ['3 - √2', '3−2√2', '√2', '2√2 + 3', '(3 − 2√2)', '3 - 2*sqrt(2)', '2^3', '10!/2^3', '1,5', '3 − 2√2 cm²']) {
+      expect(filled(good, root), good).toBe(true)
+    }
+    // as letras permitidas são as do valor cadastrado
+    const eq = item({ type: 'expression', value: 'h = a + b' })
+    expect(filled('h = b + a', eq)).toBe(true)
+    expect(filled('h = x + y', eq), 'x e y não existem nesta resposta').toBe(false)
+    expect(status('h=a+b', eq)).toBe('bateu')
+    const range = item({ type: 'expression', value: '1000 ≤ n ≤ 2000' })
+    expect(filled('1200<=n<=1500', range)).toBe(true)
+    expect(filled('n entre 1000 e 2000', range)).toBe(false)
+  })
+
+  it('texto que não confere (banana) fica manual e não conta; só o texto igual bate', () => {
+    const word = item({ type: 'text', value: 'Não é possível' })
+    for (const input of ['banana', 'impossível', 'sim', 'não dá', '??', '1']) {
+      const result = checkItem(input, word)
+      expect(result.status, input).toBe('manual')
+      expect(isFilled(result), input).toBe(false)
+    }
+    expect(status('nao e possivel', word)).toBe('bateu')
+  })
+
+  it('só uma entrada que o Atlas entende conta: !!!1!!!, banana e d= em itens de número, conjunto e tupla', () => {
+    for (const input of ['!!!1!!!', 'banana', 'd=', '1 2 3', '--', '()', '(,)', ';;']) {
+      expect(filled(input, a), input).toBe(false)
+      expect(filled(input, c), input).toBe(false)
+    }
+  })
+})
+
+describe('grau e item de ângulo', () => {
+  it('66° em x e 8°e16° em y não batem numa questão sem grau', () => {
+    const x = checkItem('66°', a)
+    expect(x.status).toBe('manual')
+    expect(x.status === 'manual' && x.reason).toMatch(/não pede grau/)
+    const y = checkItem('8° e 16°', c)
+    expect(y.status).toBe('manual')
+    for (const input of ['8°e16°', '8°, 16°', '(8°; 16°)', '66 °']) expect(status(input, input.startsWith('66') ? a : c), input).toBe('manual')
+  })
+
+  it('os quatro ângulos 80°,100°,80°,100° são lidos com a vírgula depois do grau', () => {
+    const angles = item({ type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' })
+    for (const input of ['80°,100°,80°,100°', '80°, 100°, 80°, 100°', '100°;80°;100°;80°', '80, 100, 80, 100']) {
+      expect(status(input, angles), input).toBe('bateu')
+    }
+    expect(status('80°,100°,80°', angles)).toBe('nao-bateu')
+    expect(status('80,100,80,100', angles), 'vírgulas coladas sem grau: ambíguo').toBe('manual')
+  })
+})
+
+describe('expressão: equivalência conservadora', () => {
+  const area = item({ type: 'expression', value: '3 + 2√7 cm²' })
+  it('parênteses que embrulham tudo e a grafia da unidade não mudam a resposta', () => {
+    for (const input of ['3 + 2√7 cm²', '(3 + 2√7) cm²', '(3+2√7)cm²', '(3+2√7) cm2', '3+2√7 cm^2', '(3 + 2√7 cm²)', '(3+2sqrt(7)) cm²']) {
+      expect(status(input, area), input).toBe('bateu')
+    }
+  })
+  it('o que muda a conta continua manual, sem avaliar nada', () => {
+    for (const input of ['3 + 2√7', '2√7 + 3 cm²', '(3 + 2)√7 cm²', '3 + (2√7) cm²', '(3) + (2√7) cm²', '3 + 2√6 cm²']) {
+      expect(status(input, area), input).toBe('manual')
+    }
+    const frac = item({ type: 'expression', value: '(√3−1)/2 e (√5+1)/2' })
+    expect(status('(√3−1)/2 e (√5+1)/2', frac)).toBe('bateu')
+    expect(status('√3−1)/2 e (√5+1', frac)).toBe('manual')
+  })
+})
+
+describe('contrato: show com variável', () => {
+  it('um item com var x e valor 66 aceita show "x=66" (o show é conferido no contexto do item)', () => {
+    const ok = validateAnswerItems([{ label: 'a', var: 'x', accept: [{ type: 'number', value: '66', show: 'x=66' }] }])
+    expect(typeof ok).toBe('object')
+    expect(typeof validateAnswerItems([{ label: 'a', var: 'x', accept: [{ type: 'number', value: '66', show: 'x = 66' }] }])).toBe('object')
+    // outra variável, ou variável num item que não a declara, ou valor diferente: recusado
+    expect(typeof validateAnswerItems([{ label: 'a', var: 'x', accept: [{ type: 'number', value: '66', show: 'y=66' }] }])).toBe('string')
+    expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'number', value: '66', show: 'x=66' }] }])).toBe('string')
+    expect(typeof validateAnswerItems([{ label: 'a', var: 'x', accept: [{ type: 'number', value: '66', show: 'x=67' }] }])).toBe('string')
+    expect(typeof validateAnswerItems([{ label: 'a', var: 'y', accept: [{ type: 'set', values: ['8', '16'], show: 'y = 8 ou y = 16' }] }])).toBe('object')
   })
 })

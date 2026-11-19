@@ -50,13 +50,15 @@ export interface AnswerItem {
   var?: string
   /** Formas aceitas (qualquer uma). Ausente em item aberto. */
   accept?: AnswerSpec[]
-  /** Demonstração, construção ou texto livre: o app só mostra a solução e não julga. */
+  /** Sem campo: demonstração, construção, texto livre ou item sem resposta cadastrada. O app só mostra a solução e não julga. */
   proof?: true
+  /** Em item sem campo: o que dizer no lugar do texto padrão (ex.: uma divergência entre o enunciado e a fonte). */
+  note?: string
   /**
-   * Resposta antiga de uma questão de vários itens cujo item ainda não foi identificado na fonte. Só "bateu" é decidido:
-   * qualquer outra resposta vai para conferência manual, porque o valor pode ser de outro item.
+   * A resposta cadastrada vem de uma solução oficial que o aviso da questão contesta. O Atlas não a adota como certa: só
+   * "bateu" é decidido, e qualquer outra resposta vai para conferência manual (nunca "Não bateu").
    */
-  unconfirmed?: true
+  disputed?: true
 }
 
 export type ItemCheck =
@@ -132,17 +134,21 @@ function numberReadings(raw: string): Rat[] | null {
   return out.length ? out : null
 }
 
-/** Separa o prefixo "x =": vale só se for a variável do item; outro prefixo nunca é descartado em silêncio. */
-function takePrefix(raw: string, name: string | undefined): { body: string } | 'variavel' {
-  const m = raw.trim().match(PREFIX)
-  if (!m) return { body: raw }
-  return name && m[1].toLowerCase() === name.toLowerCase() ? { body: m[2] } : 'variavel'
-}
+type Token = { readings: Rat[] } | { error: 'variavel' | 'grau'; valid: boolean } | null
 
-/** Um número com prefixo opcional da variável do item e grau no fim. */
-function readToken(raw: string, name: string | undefined): Rat[] | 'variavel' | null {
-  const taken = takePrefix(raw, name)
-  return taken === 'variavel' ? taken : numberReadings(stripDegree(taken.body))
+/**
+ * Um número com prefixo opcional da variável do item e grau no fim. O prefixo só é aceito se for a variável do item
+ * (outro vai para manual, e só conta como resposta se vier com um valor inteiro). O grau só vale se o item pede grau.
+ */
+function readToken(raw: string, name: string | undefined, allowDegree: boolean): Token {
+  const m = raw.trim().match(PREFIX)
+  const body = m ? m[2] : raw
+  const mismatch = !!m && !(name && m[1].toLowerCase() === name.toLowerCase())
+  const degree = /[°º]\s*$/.test(body)
+  const readings = numberReadings(degree ? stripDegree(body) : body)
+  if (!readings) return mismatch ? { error: 'variavel', valid: false } : null
+  if (mismatch) return { error: 'variavel', valid: true }
+  return degree && !allowDegree ? { error: 'grau', valid: true } : { readings }
 }
 
 const UNIT_ALIASES: Record<string, string> = { 'º': '°', graus: '°', grau: '°', deg: '°' }
@@ -172,10 +178,11 @@ export const MANUAL_REASONS: Record<string, string> = {
   virgula: 'Uma vírgula entre números pode ser decimal ou separador. Separe os valores com “;” ou “e” e confira de novo.',
   unidade: 'O número bate, mas falta a unidade. Confira na solução.',
   conversao: 'Não consigo converter essa unidade com segurança. Confira na solução.',
+  grau: 'Este item não pede grau. Escreva só o valor, ou confira na solução.',
   percentual: 'Percentual só vale como alternativa em itens de razão ou probabilidade. Confira na solução.',
   variavel: 'A variável escrita não é a deste item. Confira na solução.',
   comparacao: 'Não consigo comparar este tipo de resposta automaticamente. Confira na solução.',
-  escopo: 'Esta é a resposta guardada de um dos itens da questão, e o Atlas ainda não sabe de qual: só confirmo quando bate. Confira na solução.',
+  contestada: 'O aviso desta questão diz que a solução oficial tem erro: só confirmo quando a resposta bate com o gabarito oficial. Confira na solução.',
 }
 
 const isInteger = (value: string) => /^-?\d+$/.test(value)
@@ -190,15 +197,16 @@ function stripOuterBrackets(s: string): string {
 const CONNECTOR = /(?<=[\d)°º])\s*(?:ou|e)\s*(?=[\d(+-]|[a-zA-Z]{1,2}\s*=)/gi
 
 /**
- * Parte uma lista em valores. Com separador explícito (`;`, "e", "ou" ou vírgula seguida de espaço), a vírgula dentro de
+ * Parte uma lista em valores. Com separador explícito (`;`, "e", "ou" ou vírgula fora de um decimal), a vírgula dentro de
  * um valor é decimal e é preservada. Só com vírgulas coladas ("16,8"), a vírgula pode ser separador quando o banco
  * espera inteiros e há uma só (ou, nas tuplas, qualquer quantidade); fora disso a leitura é ambígua.
  */
 function splitList(raw: string, wantInteger: boolean, bareMany = false): string[] | 'virgula' | null {
-  const s = raw.replace(SPACES, ' ').replace(MINUS, '-').trim().replace(CONNECTOR, ';')
-  const explicit = s.includes(';') || /,\s/.test(s)
+  // uma vírgula que não está entre dois dígitos ("80°,100°", "8, 16") é separador; só "16,8" pode ser decimal
+  const s = raw.replace(SPACES, ' ').replace(MINUS, '-').trim().replace(CONNECTOR, ';').replace(/(?<!\d),|,(?!\d)/g, ';')
+  const explicit = s.includes(';')
   let parts: string[]
-  if (explicit) parts = s.split(';').flatMap((p) => p.split(/,\s+/))
+  if (explicit) parts = s.split(';')
   else {
     const commas = (s.match(/,/g) ?? []).length
     if (commas === 0 || (commas === 1 && !wantInteger)) parts = [s]
@@ -220,18 +228,20 @@ function splitList(raw: string, wantInteger: boolean, bareMany = false): string[
   return parts
 }
 
-type Keys = { keys: string[] } | 'variavel' | 'formato'
+type Keys = { keys: string[] } | { error: 'variavel' | 'grau'; valid: boolean } | 'formato'
 
-function readKeys(parts: string[], wanted: Set<string>, name: string | undefined): Keys {
+function readKeys(parts: string[], wanted: Set<string>, name: string | undefined, allowDegree: boolean): Keys {
   const keys: string[] = []
   for (const part of parts) {
-    const readings = readToken(part, name)
-    if (readings === 'variavel') return 'variavel'
-    if (!readings) return 'formato'
-    keys.push(ratKey(readings.find((r) => wanted.has(ratKey(r))) ?? readings[0]))
+    const token = readToken(part, name, allowDegree)
+    if (!token) return 'formato'
+    if ('error' in token) return token
+    keys.push(ratKey(token.readings.find((r) => wanted.has(ratKey(r))) ?? token.readings[0]))
   }
   return { keys }
 }
+
+const keyError = (read: Exclude<Keys, { keys: string[] }>): Outcome => (read === 'formato' ? unreadable('formato') : unreadable(read.error === 'grau' ? 'grau' : 'variavel', read.valid))
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((k) => b.has(k))
 const sameBag = (a: string[], b: string[]) => a.length === b.length && [...a].sort().join('|') === [...b].sort().join('|')
@@ -258,16 +268,18 @@ const HUNDRED: Rat = { n: 100n, d: 1n }
 function checkNumber(input: string, spec: NumberSpec, name: string | undefined): Outcome {
   const expected = parseCanonical(spec.value)
   if (!expected) return unreadable('comparacao')
-  const taken = takePrefix(input, name)
-  if (taken === 'variavel') return unreadable('variavel', true)
-  const { number, unit } = splitUnit(taken.body)
+  const prefix = input.trim().match(PREFIX)
+  const mismatch = !!prefix && !(name && prefix[1].toLowerCase() === name.toLowerCase())
+  const { number, unit } = splitUnit(prefix ? prefix[2] : input)
   const readings = numberReadings(number)
+  // outra variável que não a do item nunca é descartada em silêncio; só conta como resposta com um valor inteiro
+  if (mismatch) return unreadable('variavel', !!readings)
   if (!readings) {
     // uma lista com vários valores nunca é um número só
     const parts = splitList(input, false)
     if (Array.isArray(parts) && parts.length > 1) {
-      const read = readKeys(parts, new Set(), name)
-      if (typeof read === 'object' && new Set(read.keys).size > 1) return DIFFERENT
+      const read = readKeys(parts, new Set(), name, true)
+      if (typeof read === 'object' && 'keys' in read && new Set(read.keys).size > 1) return DIFFERENT
     }
     return unreadable('formato')
   }
@@ -275,7 +287,9 @@ function checkNumber(input: string, spec: NumberSpec, name: string | undefined):
   const equal = sameValue(readings, expected)
 
   if (!wanted) {
-    if (unit === undefined || unit === '°') return equal ? SAME : DIFFERENT // o grau é só um símbolo opcional
+    if (unit === undefined) return equal ? SAME : DIFFERENT
+    // um item sem grau não recebe grau: 66° não é 66 (a questão não é de ângulo)
+    if (unit === '°') return unreadable('grau', true)
     if (unit === '%') {
       // 6,25% é a razão 1/16, mas só nos itens de razão ou probabilidade; numa contagem, 6600% não é 66
       if (!spec.percent) return unreadable('percentual', true)
@@ -286,6 +300,7 @@ function checkNumber(input: string, spec: NumberSpec, name: string | undefined):
     return unreadable('conversao', true)
   }
 
+  // item de ângulo: o símbolo de grau é opcional
   if (wanted === '°') return unit === undefined || unit === '°' ? (equal ? SAME : DIFFERENT) : unreadable('conversao', true)
 
   // sem unidade onde o banco pede uma: se o número bate em qualquer unidade possível, falta a unidade (manual); senão, é outro valor
@@ -309,16 +324,15 @@ function checkNumber(input: string, spec: NumberSpec, name: string | undefined):
   return sameValue(converted, expected) ? SAME : DIFFERENT
 }
 
-function checkList(input: string, values: string[], bag: boolean, name: string | undefined): Outcome {
+function checkList(input: string, values: string[], bag: boolean, name: string | undefined, degree: boolean): Outcome {
   const expected = values.map(parseCanonical)
   if (expected.some((r) => !r)) return unreadable('comparacao')
   const keys = (expected as Rat[]).map(ratKey)
   const parts = splitList(stripOuterBrackets(input), values.every(isInteger))
   if (parts === 'virgula') return unreadable('virgula')
   if (!parts) return unreadable('formato')
-  const read = readKeys(parts, new Set(keys), name)
-  if (read === 'variavel') return unreadable('variavel', true)
-  if (read === 'formato') return unreadable('formato')
+  const read = readKeys(parts, new Set(keys), name, degree)
+  if (read === 'formato' || 'error' in read) return keyError(read)
   return (bag ? sameBag(read.keys, keys) : sameSet(new Set(read.keys), new Set(keys))) ? SAME : DIFFERENT
 }
 
@@ -338,37 +352,103 @@ function checkTuples(input: string, spec: TuplesSpec): Outcome {
     const parts = splitList(body, commaSeparates, true)
     if (parts === 'virgula') return unreadable('virgula')
     if (!parts) return unreadable('formato')
-    const tuple = readKeys(parts, tupleWanted, undefined)
-    if (tuple === 'variavel') return unreadable('variavel', true)
-    if (tuple === 'formato') return unreadable('formato')
+    const tuple = readKeys(parts, tupleWanted, undefined, false)
+    if (tuple === 'formato' || 'error' in tuple) return keyError(tuple)
     keys.push(tuple.keys.join('|'))
   }
   return sameSet(new Set(keys), wanted) ? SAME : DIFFERENT
 }
 
-/** Expressão escrita igual, depois de espaços, sinais e grafias triviais. Nada é avaliado. */
+/** Parênteses que embrulham a expressão toda (antes de uma unidade final) não mudam nada: (17+12√2) cm² é 17+12√2 cm². */
+function unwrap(s: string): string {
+  const m = s.match(/^\((.*)\)((?:mm|cm|dm|km|m)[²³]?)?$/)
+  if (!m) return s
+  let depth = 0
+  for (const ch of m[1]) {
+    depth += ch === '(' ? 1 : ch === ')' ? -1 : 0
+    if (depth < 0) return s // o primeiro parêntese fecha antes do fim: não embrulha tudo
+  }
+  return depth === 0 ? m[1] + (m[2] ?? '') : s
+}
+
+/** Expressão escrita igual, depois de espaços, sinais, grafias triviais da unidade e parênteses externos. Nada é avaliado. */
 export function canonicalExpression(raw: string): string {
-  return raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-').replace(/\s+/g, '')
+  const s = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-').replace(/\s+/g, '')
     .replace(/\*\*/g, '^').replace(/[×·]/g, '*')
     .replace(/(?:sqrt|raiz)\((\d+)\)/g, '√$1').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/\.$/, '')
+    .replace(/(mm|cm|dm|km|m)(?:\^?2|²)$/, '$1²').replace(/(mm|cm|dm|km|m)(?:\^?3|³)$/, '$1³')
+  return unwrap(s)
 }
 
 export function canonicalText(raw: string): string {
-  return raw.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!]+$/, '')
+  return raw.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/\s+/g, ' ').trim().replace(/[.!]+$/, '')
 }
 
-/** Uma expressão plausível tem um número ou raiz e não é uma frase. Só a plausível conta como item preenchido. */
-const plausibleExpression = (s: string) => s.trim().length <= 60 && /[\d√]/.test(s) && !/[a-zA-ZÀ-ú]{6,}/.test(s.replace(/sqrt|raiz/gi, ''))
-const plausibleText = (s: string) => s.trim().length <= 60 && /\p{L}{2,}/u.test(s)
+/**
+ * A entrada é uma expressão bem formada? Só a sintaxe, em gramática pequena (números, √, ^, !, + - * / e juntar fatores,
+ * parênteses, comparações, uma unidade no fim, listas com "e", "ou", ";" ou ","), sem avaliar nada. As letras permitidas são
+ * só as do próprio valor cadastrado: "banana" não é uma expressão para √10, e "!!!1!!!" também não.
+ */
+export function isWellFormedExpression(raw: string, spec: string): boolean {
+  const allowed = new Set((spec.toLowerCase().match(/[a-zπ]+/g) ?? []).filter((w) => !/^(mm|cm|dm|km|m|sqrt|raiz|e|ou)$/.test(w)).flatMap((w) => [...w]))
+  const text = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-').replace(/(mm|cm|dm|km|m)\s*\^?\s*([23])(?!\d)/g, (_, u, p) => u + (p === '2' ? '²' : '³'))
+  const tokens: string[] = []
+  const lex = /\s*(\d+(?:[.,]\d+)?|<=|>=|sqrt|raiz|ou\b|(?:mm|cm|dm|km|m)[²³]?|[a-zπ]|[+\-*/^!()√≤≥<>=≠×·;,])/gy
+  let at = 0
+  for (let m = lex.exec(text); m; m = lex.exec(text)) { tokens.push(m[1]); at = lex.lastIndex }
+  if (text.slice(at).trim() !== '' || !tokens.length) return false
+  let i = 0
+  const peek = () => tokens[i]
+  const eat = (t: string) => (peek() === t ? (i++, true) : false)
+  const isUnit = (t: string | undefined) => !!t && /^(mm|cm|dm|km|m)[²³]?$/.test(t)
+  const isNumber = (t: string | undefined) => !!t && /^\d/.test(t)
+  const isVariable = (t: string | undefined) => !!t && /^[a-zπ]$/.test(t) && allowed.has(t) && t !== 'e'
+  const startsAtom = (t: string | undefined) => isNumber(t) || t === '(' || t === '√' || t === 'sqrt' || t === 'raiz' || isVariable(t)
+  const atom = (): boolean => {
+    const t = peek()
+    if (isNumber(t) || isVariable(t)) { i++; return true }
+    if (t === '(') { i++; return list() && eat(')') }
+    if (t === '√') { i++; return atom() }
+    if (t === 'sqrt' || t === 'raiz') { i++; return eat('(') && list() && eat(')') }
+    return false
+  }
+  const post = () => { if (!atom()) return false; eat('!'); return true }
+  const pow = () => { if (!post()) return false; if (eat('^')) { eat('-'); return post() } return true }
+  const prod = (): boolean => {
+    if (!pow()) return false
+    for (;;) {
+      if (eat('*') || eat('×') || eat('·') || eat('/')) { if (!pow()) return false } else if (startsAtom(peek())) { if (!pow()) return false } else return true
+    }
+  }
+  const sum = () => {
+    eat('+') || eat('-')
+    if (!prod()) return false
+    while (peek() === '+' || peek() === '-') { i++; if (!prod()) return false }
+    if (isUnit(peek())) i++
+    return true
+  }
+  const rel = () => {
+    if (!sum()) return false
+    while (['<=', '>=', '<', '>', '=', '≤', '≥', '≠'].includes(peek() ?? '')) { i++; if (!sum()) return false }
+    return true
+  }
+  function list(): boolean {
+    if (!rel()) return false
+    while (peek() === ';' || peek() === ',' || peek() === 'ou' || peek() === 'e') { i++; if (!rel()) return false }
+    return true
+  }
+  return list() && i === tokens.length
+}
 
 function checkOne(input: string, spec: AnswerSpec, name: string | undefined): Outcome {
   switch (spec.type) {
     case 'number': return checkNumber(input, spec, name)
-    case 'set': return checkList(input, spec.values, false, name)
-    case 'multiset': return checkList(input, spec.values, true, name)
+    case 'set': return checkList(input, spec.values, false, name, spec.unit === '°')
+    case 'multiset': return checkList(input, spec.values, true, name, spec.unit === '°')
     case 'tuples': return checkTuples(input, spec)
-    case 'expression': return canonicalExpression(input) === canonicalExpression(spec.value) ? SAME : unreadable('comparacao', plausibleExpression(input))
-    case 'text': return canonicalText(input) === canonicalText(spec.value) ? SAME : unreadable('comparacao', plausibleText(input))
+    case 'expression': return canonicalExpression(input) === canonicalExpression(spec.value) ? SAME : unreadable('comparacao', isWellFormedExpression(input, spec.value))
+    // texto que não confere não permite saber se é uma resposta: fica manual e não conta como preenchido (só o override conta)
+    case 'text': return canonicalText(input) === canonicalText(spec.value) ? SAME : unreadable('comparacao', false)
   }
 }
 
@@ -379,8 +459,8 @@ export function checkItem(input: string, item: AnswerItem): ItemCheck {
   const outcomes = item.accept.map((spec) => checkOne(input, spec, item.var))
   if (outcomes.some((o) => o.kind === 'bateu')) return { status: 'bateu' }
   if (outcomes.some((o) => o.kind === 'diferente')) {
-    // o valor guardado pode ser de outro item: diferente dele não prova que errou
-    return item.unconfirmed ? { status: 'manual', reason: MANUAL_REASONS.escopo, valid: true } : { status: 'nao-bateu' }
+    // o gabarito oficial é contestado pelo aviso da questão: diferente dele não prova que errou
+    return item.disputed ? { status: 'manual', reason: MANUAL_REASONS.contestada, valid: true } : { status: 'nao-bateu' }
   }
   const open = outcomes.filter((o): o is Extract<Outcome, { kind: 'indeterminado' }> => o.kind === 'indeterminado')
   const pick = open.find((o) => o.valid) ?? open[0]
@@ -410,7 +490,7 @@ export function legacyAccept(answer: string): AnswerSpec[] {
     const values = parts.map((p) => numberReadings(stripDegree(p))?.[0])
     if (values.every(Boolean)) {
       const keys = [...new Set((values as Rat[]).map(canonicalOf))]
-      if (keys.length > 1) return [{ type: 'set', values: keys }]
+      if (keys.length > 1) return [{ type: 'set', values: keys, ...(parts.some((p) => /[°º]\s*$/.test(p)) && { unit: '°' as const }) }]
     }
   }
   if (/^[\p{L}\s]+$/u.test(text)) return [{ type: 'text', value: text }]
@@ -492,13 +572,13 @@ function validShape(raw: Record<string, unknown>): boolean {
   }
 }
 
-function validSpec(raw: unknown): raw is AnswerSpec {
+function validSpec(raw: unknown, name?: string): raw is AnswerSpec {
   if (!isRecord(raw) || (raw.show !== undefined && !shortText(raw.show, 60)) || (raw.note !== undefined && !shortText(raw.note, 60))) return false
   if (!validShape(raw)) return false
   // o que "Ver resposta" mostra precisa ser aceito pelo próprio item: nada de revelar uma resposta e recusá-la na entrada
   if (raw.show !== undefined) {
     const { show: shown, ...rest } = raw
-    if (checkItem(shown as string, { accept: [rest as unknown as AnswerSpec] }).status !== 'bateu') return false
+    if (checkItem(shown as string, { ...(name && { var: name }), accept: [rest as unknown as AnswerSpec] }).status !== 'bateu') return false
   }
   return true
 }
@@ -509,21 +589,23 @@ export function validateAnswerItems(raw: unknown): AnswerItem[] | string {
   const labels = new Set<string>()
   const items: AnswerItem[] = []
   for (const entry of raw) {
-    if (!isRecord(entry) || !keysOnly(entry, ['label', 'ask', 'var', 'accept', 'proof', 'unconfirmed'])) return ANSWER_ITEMS_ERROR
+    if (!isRecord(entry) || !keysOnly(entry, ['label', 'ask', 'var', 'accept', 'proof', 'note', 'disputed'])) return ANSWER_ITEMS_ERROR
     if (entry.label === undefined ? raw.length > 1 : typeof entry.label !== 'string' || !/^[a-f]$/.test(entry.label) || labels.has(entry.label)) return ANSWER_ITEMS_ERROR
     if (typeof entry.label === 'string') labels.add(entry.label)
     if (entry.ask !== undefined && !shortText(entry.ask, 60)) return ANSWER_ITEMS_ERROR
     if (entry.var !== undefined && (typeof entry.var !== 'string' || !/^[a-zA-Z]{1,2}$/.test(entry.var) || entry.proof !== undefined)) return ANSWER_ITEMS_ERROR
-    if (entry.unconfirmed !== undefined && (entry.unconfirmed !== true || entry.proof !== undefined || raw.length !== 1)) return ANSWER_ITEMS_ERROR
+    if (entry.disputed !== undefined && (entry.disputed !== true || entry.proof !== undefined)) return ANSWER_ITEMS_ERROR
+    if (entry.note !== undefined && (!shortText(entry.note, 200) || entry.proof !== true)) return ANSWER_ITEMS_ERROR
     if (entry.proof !== undefined) {
       if (entry.proof !== true || entry.accept !== undefined) return ANSWER_ITEMS_ERROR
-    } else if (!Array.isArray(entry.accept) || entry.accept.length < 1 || entry.accept.length > 4 || !entry.accept.every(validSpec)) return ANSWER_ITEMS_ERROR
+    } else if (!Array.isArray(entry.accept) || entry.accept.length < 1 || entry.accept.length > 4 || !entry.accept.every((spec) => validSpec(spec, entry.var as string | undefined))) return ANSWER_ITEMS_ERROR
     items.push({
       ...(entry.label !== undefined && { label: entry.label as string }),
       ...(entry.ask !== undefined && { ask: entry.ask as string }),
       ...(entry.var !== undefined && { var: entry.var as string }),
       ...(entry.proof === true && { proof: true as const }),
-      ...(entry.unconfirmed === true && { unconfirmed: true as const }),
+      ...(entry.note !== undefined && { note: entry.note as string }),
+      ...(entry.disputed === true && { disputed: true as const }),
       ...(Array.isArray(entry.accept) && { accept: entry.accept as AnswerSpec[] }),
     })
   }

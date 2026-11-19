@@ -37,36 +37,30 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
   const [checks, setChecks] = useState<Array<ItemCheck | undefined>>([])
   const [claimed, setClaimed] = useState<boolean[]>([])
   const [revealed, setRevealed] = useState(false)
-  // Depois de liberada, a solução fica: editar um campo não a fecha nem apaga o que já foi mostrado.
-  const [unlocked, setUnlocked] = useState(false)
+  // A solução já foi aberta como conferência (abertura legítima): daí em diante ela fica, e editar um campo não a fecha.
+  const [opened, setOpened] = useState(false)
   const at = <T,>(list: T[], i: number): T | undefined => list[i]
   const patch = <T,>(list: T[], i: number, value: T) => Object.assign([...list], { [i]: value })
 
   const checkable = items.filter(item => !item.proof)
   const many = items.length > 1
-  // Decisão de produto: a solução abre como simples conferência quando TODOS os itens com resposta foram preenchidos com uma
-  // entrada válida (acertar não é exigido; demonstração e texto livre não contam; uma parte ou um texto sem sentido, não).
-  // Antes disso a solução só vem pela ajuda ("Pedir dica"), e a ajuda continua sendo ajuda: nada aqui reclassifica o que já
-  // foi aberto como ajuda.
-  const allFilled = (nextChecks: Array<ItemCheck | undefined>, nextClaimed: boolean[]) =>
-    checkable.length > 0 && items.every((item, i) => item.proof || nextClaimed[i] || isFilled(nextChecks[i]))
-  const solutionOpen = hadAttempt || unlocked
+  // Decisão de produto: a solução abre como simples conferência quando TODOS os itens com resposta foram conferidos (ou marcados
+  // como equivalentes) com uma entrada válida: acertar não é exigido; demonstração e texto livre não contam; uma parte, ou um
+  // texto que o Atlas não entende, não. A elegibilidade é a do momento: se o campo for apagado ou trocado por uma entrada
+  // inválida ANTES da primeira abertura, a solução volta a ficar fechada. Só a abertura que já aconteceu fica (`opened`).
+  // Antes disso a solução só vem pela ajuda ("Pedir dica"), que continua sendo ajuda: nada aqui reclassifica o que já foi
+  // aberto como ajuda.
+  const eligible = checkable.length > 0 && items.every((item, i) => item.proof || at(claimed, i) || isFilled(at(checks, i)))
+  const solutionOpen = hadAttempt || opened || eligible
   const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
 
   const submit = (i: number) => {
     const check = checkItem(at(values, i) ?? '', items[i])
     if (check.status === 'vazio') return
-    const nextChecks = patch(checks, i, check)
-    const nextClaimed = patch(claimed, i, false)
-    setChecks(nextChecks)
-    setClaimed(nextClaimed)
-    if (allFilled(nextChecks, nextClaimed)) setUnlocked(true)
+    setChecks(list => patch(list, i, check))
+    setClaimed(list => patch(list, i, false))
   }
-  const claim = (i: number) => {
-    const nextClaimed = patch(claimed, i, true)
-    setClaimed(nextClaimed)
-    if (allFilled(checks, nextClaimed)) setUnlocked(true)
-  }
+  const claim = (i: number) => setClaimed(list => patch(list, i, true))
   const edit = (i: number, value: string) => {
     setValues(list => patch(list, i, value))
     setChecks(list => patch(list, i, undefined))
@@ -74,7 +68,7 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
   }
 
   const reveal = problem.answerItems
-    ? items.map(item => `${itemName(item)} ${formatItemAnswer(item)}${item.unconfirmed ? ' (de um dos itens da questão)' : ''}`.trim())
+    ? items.map(item => `${itemName(item)} ${formatItemAnswer(item)}${item.disputed ? ' (gabarito oficial contestado no aviso)' : ''}`.trim())
     : [problem.answer ?? '']
 
   return (
@@ -156,7 +150,7 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
               if (item.proof) {
                 return (
                   <p key={i} role="group" aria-label={`Item ${item.label}`} className="text-[13px] leading-relaxed text-mute">
-                    <span className="font-mono text-ink">{label}</span> Sem campo de resposta (demonstração, construção ou texto livre). Compare com a solução.
+                    <span className="font-mono text-ink">{label}</span> {item.note ?? 'Sem campo de resposta (demonstração, construção ou texto livre). Compare com a solução.'}
                   </p>
                 )
               }
@@ -167,7 +161,7 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
                       <span className="mb-1.5 block text-[13px] text-mute">
                         {many
                           ? <><span className="font-mono text-ink">{label}</span>{item.ask ? ` ${item.ask}` : ''}</>
-                          : 'Sua resposta'}
+                          : `Sua resposta${item.ask ? `: ${item.ask}` : ''}`}
                       </span>
                       <input
                         className={inputClass}
@@ -176,9 +170,9 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
                         onChange={event => edit(i, event.target.value)}
                       />
                     </label>
-                    {item.unconfirmed && (
+                    {item.disputed && (
                       <p className="text-[12px] leading-relaxed text-faint">
-                        Esta é a resposta guardada de um dos itens da questão; o Atlas ainda não sabe de qual.
+                        O aviso desta questão diz que a solução oficial tem erro: o Atlas só confirma o que bate com o gabarito oficial.
                       </p>
                     )}
                     <Button type="submit" disabled={!(at(values, i) ?? '').trim()}>Conferir</Button>
@@ -215,14 +209,14 @@ export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicP
           )}
           {hasSolution && (solutionOpen ? (
             <div className="space-y-1">
-              <ProblemSolution problem={problem} />
+              <ProblemSolution problem={problem} onOpened={() => setOpened(true)} />
               <p className="text-[12px] leading-relaxed text-faint">
                 Depois de responder, conferir a solução não conta como ajuda. Antes de responder, a solução só vem por “Pedir dica”.
               </p>
             </div>
           ) : (
             <p className="text-[12px] leading-relaxed text-faint">
-              A solução abre como conferência depois de preencher todos os itens com resposta (não precisa acertar). Antes disso, só por “Pedir dica”.
+              A solução abre como conferência quando você preenche todos os itens com resposta e usa “Conferir” em cada um (não precisa acertar). Antes disso, só por “Pedir dica”.
             </p>
           ))}
         </>
