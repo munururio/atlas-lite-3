@@ -131,8 +131,85 @@ describe('número', () => {
     expect(status('60°', n('60', '°'))).toBe('bateu')
     expect(status('60 graus', n('60', '°'))).toBe('bateu')
     expect(status(' 50 ° ', n('50'))).toBe('bateu')
-    expect(status('60 cm', n('60', '°'))).toBe('nao-bateu')
+    expect(status('60 cm', n('60', '°')), 'sem conversão entre grau e comprimento').toBe('manual')
     expect(status('66 cm', n('66')), 'unidade onde o banco não pede nenhuma').toBe('manual')
+  })
+})
+
+describe('conversões de unidade suportadas, sem falso "Não bateu"', () => {
+  const n = (value: string, unit?: Extract<AnswerSpec, { type: 'number' }>['unit']) => item({ type: 'number', value, ...(unit && { unit }) })
+
+  it('percentual e razão: 6,25% é 1/16', () => {
+    const sixteenth = n('1/16')
+    for (const input of ['6,25%', '6.25 %', '6,250%', '0,0625']) expect(status(input, sixteenth), input).toBe('bateu')
+    expect(status('1/16', sixteenth)).toBe('bateu')
+    expect(status('6,26%', sixteenth)).toBe('nao-bateu')
+    expect(status('50%', sixteenth)).toBe('nao-bateu')
+    // o mesmo número da razão com um % a mais (0,0625%) pode ser só o % sobrando: não dá para julgar
+    expect(status('0,0625%', sixteenth)).toBe('manual')
+    expect(status('1/16%', sixteenth)).toBe('manual')
+    const half = n('1/2')
+    expect(status('0,5%', half)).toBe('manual')
+    expect(status('1/2 %', half)).toBe('manual')
+    expect(status('0,25%', half)).toBe('nao-bateu')
+    const fiftyFive = n('66')
+    expect(status('66%', fiftyFive), 'o número bate, a unidade não era esperada').toBe('manual')
+  })
+
+  it('o banco com percentual: a unidade pode faltar ou ser a razão', () => {
+    const pct = n('6.25', '%')
+    expect(status('6,25%', pct)).toBe('bateu')
+    expect(status('6,26%', pct)).toBe('nao-bateu')
+    expect(status('6,25', pct), 'falta o %').toBe('manual')
+    expect(status('0,0625', pct), 'a razão equivalente: pode ser a mesma resposta').toBe('manual')
+    expect(status('8', pct)).toBe('nao-bateu')
+    expect(status('6,25 cm', pct), 'unidade sem conversão suportada').toBe('manual')
+    expect(status('6,25°', pct)).toBe('manual')
+  })
+
+  it('área e comprimento métricos: 0,0024 m² é 24 cm²', () => {
+    const area = n('24', 'cm²')
+    for (const input of ['0,0024 m²', '0,0024m2', '0.0024 m^2', '2400 mm²', '0,24 dm²', '24 cm²', '24 CM²']) expect(status(input, area), input).toBe('bateu')
+    expect(status('0,0025 m²', area)).toBe('nao-bateu')
+    expect(status('24 m²', area), '24 m² são 240 000 cm²').toBe('nao-bateu')
+    expect(status('24 mm²', area)).toBe('nao-bateu')
+    const km = n('1.5', 'km')
+    expect(status('1500 m', km)).toBe('bateu')
+    expect(status('150000 cm', km)).toBe('bateu')
+    expect(status('1,5 km', km)).toBe('bateu')
+    expect(status('1,5 m', km)).toBe('nao-bateu')
+    const volume = n('2', 'm³')
+    expect(status('2000000 cm³', volume)).toBe('bateu')
+    expect(status('2000 dm³', volume)).toBe('bateu')
+    expect(status('2000 cm³', volume)).toBe('nao-bateu')
+  })
+
+  it('unidades incompatíveis: outra grandeza nunca bate; o que não se converte vai para manual', () => {
+    const area = n('24', 'cm²')
+    expect(status('24 cm', area), 'comprimento contra área').toBe('nao-bateu')
+    expect(status('0,24 m', area)).toBe('nao-bateu')
+    expect(status('24 cm³', area)).toBe('nao-bateu')
+    expect(status('24%', area), 'percentual onde se pede área').toBe('manual')
+    expect(status('24°', area)).toBe('manual')
+    expect(status('24 kg', area), 'unidade fora do banco: não é lida como unidade').toBe('manual')
+    expect(status('24 cm²', n('24', '°'))).toBe('manual')
+    expect(status('24 m', n('24'))).toBe('manual')
+  })
+
+  it('unidade faltando: se o número bate em alguma unidade possível, é manual; senão, é outro valor', () => {
+    const area = n('24', 'cm²')
+    expect(checkItem('24', area)).toMatchObject({ status: 'manual' })
+    for (const input of ['0,0024', '2400', '0,24']) expect(status(input, area), `${input}: pode estar em m², mm² ou dm²`).toBe('manual')
+    expect(status('25', area)).toBe('nao-bateu')
+    expect(status('8', n('24', 'cm²'))).toBe('nao-bateu')
+    expect(status('1500', n('1.5', 'km')), 'pode ser em metros').toBe('manual')
+    expect(status('1,5', n('1.5', 'km'))).toBe('manual')
+  })
+
+  it('a resposta com unidade continua batendo contra ela mesma', () => {
+    for (const [value, unit] of [['24', 'cm²'], ['6.25', '%'], ['2', 'm³'], ['1.5', 'km'], ['60', '°']] as const) {
+      expect(status(formatItemAnswer(n(value, unit)), n(value, unit)), `${value} ${unit}`).toBe('bateu')
+    }
   })
 })
 

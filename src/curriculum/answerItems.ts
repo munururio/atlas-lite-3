@@ -184,6 +184,25 @@ function readNumbers(parts: string[], wanted: Set<string>): string[] | null {
 
 const sameSet = (a: Set<string>, b: Set<string>) => a.size === b.size && [...a].every((k) => b.has(k))
 
+// ── Unidades: só conversões que se fazem com segurança ──────────────────────
+//  • comprimento, área e volume métricos (mm, cm, dm, m, km, com ² e ³), na mesma dimensão;
+//  • percentual ↔ razão sem unidade (6,25% = 1/16).
+// Qualquer outra combinação não é convertida: ou é incompatível de forma certa (cm contra cm²) ou vai para conferência manual.
+
+const ratMul = (a: Rat, b: Rat): Rat => rat(a.n * b.n, a.d * b.d) as Rat
+const ratDiv = (a: Rat, b: Rat): Rat => rat(a.n * b.d, a.d * b.n) as Rat
+const ratPow = (a: Rat, k: number): Rat => ({ n: a.n ** BigInt(k), d: a.d ** BigInt(k) })
+const METERS: Record<string, Rat> = { mm: { n: 1n, d: 1000n }, cm: { n: 1n, d: 100n }, dm: { n: 1n, d: 10n }, m: { n: 1n, d: 1n }, km: { n: 1000n, d: 1n } }
+const POWERS: Record<string, number> = { '': 1, '²': 2, '³': 3 }
+
+/** Medida métrica: a unidade em metros (elevada à potência) e a potência. Outras unidades: indefinido. */
+function metric(unit: string): { power: number; factor: Rat } | undefined {
+  const m = unit.match(/^(mm|cm|dm|km|m)([²³]?)$/)
+  return m ? { power: POWERS[m[2]], factor: ratPow(METERS[m[1]], POWERS[m[2]]) } : undefined
+}
+const sameValue = (readings: Rat[], expected: Rat) => readings.some((r) => ratKey(r) === ratKey(expected))
+const HUNDRED: Rat = { n: 100n, d: 1n }
+
 function checkNumber(input: string, spec: NumberSpec): Outcome {
   const expected = parseCanonical(spec.value)
   if (!expected) return unreadable('comparacao')
@@ -198,14 +217,37 @@ function checkNumber(input: string, spec: NumberSpec): Outcome {
     }
     return unreadable()
   }
-  if (!readings.some((r) => ratKey(r) === ratKey(expected))) return DIFFERENT
   const wanted = spec.unit
-  if (unit === undefined) return !wanted || wanted === '°' ? SAME : unreadable('unidade')
-  // o grau é só um símbolo, opcional em qualquer resposta numérica (como já era)
-  if (unit === '°' && !wanted) return SAME
-  // um valor com unidade onde o banco não pede nenhuma não dá para julgar
-  if (!wanted) return unreadable()
-  return normalizeUnit(wanted) === unit ? SAME : DIFFERENT
+  const equal = sameValue(readings, expected)
+
+  if (!wanted) {
+    if (unit === undefined || unit === '°') return equal ? SAME : DIFFERENT // o grau é só um símbolo opcional
+    // 6,25% é a razão 1/16; um percentual com o mesmo número da razão, ou outra unidade, não dá para julgar
+    if (unit === '%') return sameValue(readings.map((r) => ratDiv(r, HUNDRED)), expected) ? SAME : equal ? unreadable() : DIFFERENT
+    return unreadable()
+  }
+
+  if (wanted === '°') return unit === undefined || unit === '°' ? (equal ? SAME : DIFFERENT) : unreadable()
+
+  // sem unidade onde o banco pede uma: se o número bate em qualquer unidade possível, falta a unidade (manual); senão, é outro valor
+  if (unit === undefined) {
+    const target = metric(wanted)
+    const suffix = wanted.replace(/^[a-z]+/, '')
+    const possible = wanted === '%'
+      ? [expected, ratDiv(expected, HUNDRED)]
+      : target ? Object.keys(METERS).map((u) => ratMul(expected, ratDiv(target.factor, metric(u + suffix)!.factor))) : [expected]
+    return possible.some((candidate) => sameValue(readings, candidate)) ? unreadable('unidade') : DIFFERENT
+  }
+
+  if (wanted === '%') return unit === '%' ? (equal ? SAME : DIFFERENT) : unreadable()
+  const target = metric(wanted)
+  const given = metric(unit)
+  // percentual ou grau onde o banco pede uma medida (ou o contrário): sem conversão suportada
+  if (!target || !given) return unreadable()
+  // comprimento contra área ou volume nunca são a mesma grandeza
+  if (given.power !== target.power) return DIFFERENT
+  const converted = readings.map((r) => ratMul(r, ratDiv(given.factor, target.factor)))
+  return sameValue(converted, expected) ? SAME : DIFFERENT
 }
 
 function checkSet(input: string, spec: SetSpec): Outcome {
