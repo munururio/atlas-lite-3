@@ -87,9 +87,11 @@ export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   )
 }
 
-export function ProblemSolution({ problem, recordHelp = false }: {
+export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
   problem: OlympicProblem
   recordHelp?: boolean
+  /** Chamado na primeira abertura como conferência (sem ajuda gravada). */
+  onOpened?: () => void
 }) {
   const solutionId = useId()
   const [open, setOpen] = useState(false)
@@ -97,6 +99,7 @@ export function ProblemSolution({ problem, recordHelp = false }: {
   const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
   const markViewed = () => {
     if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
+    else onOpened?.()
   }
   const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', recordHelp
     ? 'border border-line text-ink hover:border-violet/50'
@@ -133,6 +136,8 @@ export function ProblemSolution({ problem, recordHelp = false }: {
       target="_blank"
       rel="noopener noreferrer"
       onClick={markViewed}
+      // o clique do meio abre o link em outra aba sem passar por onClick: é uma abertura real, igual ao clique normal
+      onAuxClick={(event) => { if (event.button === 1) markViewed() }}
       className={controlClass}
     >
       {label}
