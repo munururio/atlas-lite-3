@@ -1,7 +1,7 @@
 import { ExternalLink } from 'lucide-react'
 import { useId, useState } from 'react'
 import { ANSWER_CHOICES } from '../curriculum/answer'
-import { checkItem, formatItemAnswer, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
+import { checkItem, formatItemAnswer, isFilled, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
 import type { OlympicProblem } from '../curriculum/olympic'
 import { cn } from '../lib/cn'
 import { inputClass } from './ModuleForms'
@@ -21,7 +21,11 @@ function feedbackOf(check: ItemCheck | undefined, claimed: boolean): string {
 
 const itemName = (item: AnswerItem) => (item.label ? `${item.label})` : '')
 
-export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
+/**
+ * `hadAttempt`: já existe tentativa registrada deste problema. A solução aberta como conferência continua disponível
+ * para quem já respondeu antes, como era quando o controle ficava ao lado do enunciado.
+ */
+export function AnswerCheck({ problem, hadAttempt = false }: { problem: OlympicProblem; hadAttempt?: boolean }) {
   const headingId = useId()
   const answerId = useId()
   const items = itemsOf(problem)
@@ -33,21 +37,35 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
   const [checks, setChecks] = useState<Array<ItemCheck | undefined>>([])
   const [claimed, setClaimed] = useState<boolean[]>([])
   const [revealed, setRevealed] = useState(false)
+  // Depois de liberada, a solução fica: editar um campo não a fecha nem apaga o que já foi mostrado.
+  const [unlocked, setUnlocked] = useState(false)
   const at = <T,>(list: T[], i: number): T | undefined => list[i]
   const patch = <T,>(list: T[], i: number, value: T) => Object.assign([...list], { [i]: value })
 
   const checkable = items.filter(item => !item.proof)
   const many = items.length > 1
-  // Responder (conferir ou marcar como equivalente) é o que abre a solução como simples conferência. Antes disso, a solução
-  // só vem pela ajuda ("Pedir dica"), e a ajuda continua sendo ajuda: nada aqui reclassifica o que já foi aberto.
-  const answered = checks.some(check => check && check.status !== 'vazio') || claimed.some(Boolean)
+  // Decisão de produto: a solução abre como simples conferência quando TODOS os itens com resposta foram preenchidos com uma
+  // entrada válida (acertar não é exigido; demonstração e texto livre não contam; uma parte ou um texto sem sentido, não).
+  // Antes disso a solução só vem pela ajuda ("Pedir dica"), e a ajuda continua sendo ajuda: nada aqui reclassifica o que já
+  // foi aberto como ajuda.
+  const allFilled = (nextChecks: Array<ItemCheck | undefined>, nextClaimed: boolean[]) =>
+    checkable.length > 0 && items.every((item, i) => item.proof || nextClaimed[i] || isFilled(nextChecks[i]))
+  const solutionOpen = hadAttempt || unlocked
   const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
 
   const submit = (i: number) => {
     const check = checkItem(at(values, i) ?? '', items[i])
     if (check.status === 'vazio') return
-    setChecks(list => patch(list, i, check))
-    setClaimed(list => patch(list, i, false))
+    const nextChecks = patch(checks, i, check)
+    const nextClaimed = patch(claimed, i, false)
+    setChecks(nextChecks)
+    setClaimed(nextClaimed)
+    if (allFilled(nextChecks, nextClaimed)) setUnlocked(true)
+  }
+  const claim = (i: number) => {
+    const nextClaimed = patch(claimed, i, true)
+    setClaimed(nextClaimed)
+    if (allFilled(checks, nextClaimed)) setUnlocked(true)
   }
   const edit = (i: number, value: string) => {
     setValues(list => patch(list, i, value))
@@ -56,7 +74,7 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
   }
 
   const reveal = problem.answerItems
-    ? items.map(item => `${itemName(item)} ${formatItemAnswer(item)}`.trim())
+    ? items.map(item => `${itemName(item)} ${formatItemAnswer(item)}${item.unconfirmed ? ' (de um dos itens da questão)' : ''}`.trim())
     : [problem.answer ?? '']
 
   return (
@@ -120,7 +138,7 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
         <>
           {many && (
             <p className="text-[12px] leading-relaxed text-faint">
-              Cada item é conferido separadamente. {checkable.length < items.length && 'Demonstração e texto livre: o Atlas só mostra a solução, não julga.'}
+              Cada item é conferido separadamente. {checkable.length < items.length && 'Nos itens sem campo (demonstração, construção, texto livre), o Atlas só mostra a solução e não julga.'}
             </p>
           )}
           <div className={cn(many && 'space-y-3')}>
@@ -130,15 +148,15 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
               const feedback = feedbackOf(check, isClaimed)
               const canClaim = !isClaimed && (check?.status === 'nao-bateu' || check?.status === 'manual')
               const label = item.label ? `${item.label})` : ''
-              const claim = canClaim && (
-                <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => setClaimed(list => patch(list, i, true))}>
+              const claimButton = canClaim && (
+                <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => claim(i)}>
                   Minha resposta equivale à oficial
                 </Button>
               )
               if (item.proof) {
                 return (
                   <p key={i} role="group" aria-label={`Item ${item.label}`} className="text-[13px] leading-relaxed text-mute">
-                    <span className="font-mono text-ink">{label}</span> Demonstração ou texto livre: sem campo de resposta. Compare com a solução.
+                    <span className="font-mono text-ink">{label}</span> Sem campo de resposta (demonstração, construção ou texto livre). Compare com a solução.
                   </p>
                 )
               }
@@ -158,6 +176,11 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
                         onChange={event => edit(i, event.target.value)}
                       />
                     </label>
+                    {item.unconfirmed && (
+                      <p className="text-[12px] leading-relaxed text-faint">
+                        Esta é a resposta guardada de um dos itens da questão; o Atlas ainda não sabe de qual.
+                      </p>
+                    )}
                     <Button type="submit" disabled={!(at(values, i) ?? '').trim()}>Conferir</Button>
                   </form>
                   {many ? (
@@ -169,7 +192,7 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
                       <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {reveal[0]}</>}</p>
                     </div>
                   )}
-                  {claim}
+                  {claimButton}
                   {isClaimed && (
                     <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => setClaimed(list => patch(list, i, false))}>
                       Desfazer a marcação
@@ -190,14 +213,18 @@ export function AnswerCheck({ problem }: { problem: OlympicProblem }) {
               </ul>
             </div>
           )}
-          {answered && hasSolution && (
+          {hasSolution && (solutionOpen ? (
             <div className="space-y-1">
               <ProblemSolution problem={problem} />
               <p className="text-[12px] leading-relaxed text-faint">
                 Depois de responder, conferir a solução não conta como ajuda. Antes de responder, a solução só vem por “Pedir dica”.
               </p>
             </div>
-          )}
+          ) : (
+            <p className="text-[12px] leading-relaxed text-faint">
+              A solução abre como conferência depois de preencher todos os itens com resposta (não precisa acertar). Antes disso, só por “Pedir dica”.
+            </p>
+          ))}
         </>
       )}
     </div>

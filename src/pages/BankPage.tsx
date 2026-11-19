@@ -55,7 +55,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ProblemLink problem={problem} />
-          {mine.length > 0 && (problem.origin === 'pessoal' || problem.answer !== undefined) && <ProblemSolution problem={problem} />}
+          {mine.length > 0 && (problem.origin === 'pessoal' || (problem.answer !== undefined && problem.format === 'multipla-escolha')) && <ProblemSolution problem={problem} />}
           {problem.origin === 'pessoal' && (
             <button
               type="button"
@@ -70,7 +70,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
             </button>
           )}
         </div>
-        {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} /></div>}
+        {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} /></div>}
         {/* tentativas antigas salvas em questão anulada: guardadas, mas fora das contas (nada some em silêncio) */}
         {excluded.some((a) => a.problemId === problem.id) && (
           <p className="mt-3 text-[12px] leading-relaxed text-faint">

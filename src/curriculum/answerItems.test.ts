@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest'
 import {
   checkItem,
   formatItemAnswer,
+  formatSpec,
+  isFilled,
   itemsOf,
   legacyAccept,
   validateAnswerItems,
@@ -13,9 +15,10 @@ const item = (...accept: AnswerSpec[]): AnswerItem => ({ accept })
 const status = (input: string, it: AnswerItem) => checkItem(input, it).status
 
 // Três itens de um problema inventado (respostas fictícias: x = 66, d = 8, y = 8 ou 16).
-const a = item({ type: 'number', value: '66' })
-const b = item({ type: 'number', value: '8' })
-const c = item(
+const withVar = (name: string, ...accept: AnswerSpec[]): AnswerItem => ({ var: name, accept })
+const a = withVar('x', { type: 'number', value: '66' })
+const b = withVar('d', { type: 'number', value: '8' })
+const c = withVar('y',
   { type: 'set', values: ['8', '16'] },
   { type: 'tuples', tuples: [['8', '32', '48'], ['16', '40', '56']] },
 )
@@ -27,6 +30,7 @@ describe('caso de exemplo: itens a, b e c conferidos separadamente', () => {
     expect(status('66.', a)).toBe('bateu')
     expect(status('67', a)).toBe('nao-bateu')
     expect(status('8', a)).toBe('nao-bateu')
+    expect(status('d = 66', a), 'a variável do item é x, não d').toBe('manual')
   })
 
   it('item b: d = 8', () => {
@@ -139,21 +143,33 @@ describe('número', () => {
 describe('conversões de unidade suportadas, sem falso "Não bateu"', () => {
   const n = (value: string, unit?: Extract<AnswerSpec, { type: 'number' }>['unit']) => item({ type: 'number', value, ...(unit && { unit }) })
 
-  it('percentual e razão: 6,25% é 1/16', () => {
-    const sixteenth = n('1/16')
-    for (const input of ['6,25%', '6.25 %', '6,250%', '0,0625']) expect(status(input, sixteenth), input).toBe('bateu')
-    expect(status('1/16', sixteenth)).toBe('bateu')
+  it('percentual e razão: 6,25% é 1/16 só em item de razão ou probabilidade', () => {
+    const ratio = (value: string) => item({ type: 'number', value, percent: true })
+    const sixteenth = ratio('1/16')
+    for (const input of ['6,25%', '6.25 %', '6,250%', '0,0625', '1/16']) expect(status(input, sixteenth), input).toBe('bateu')
     expect(status('6,26%', sixteenth)).toBe('nao-bateu')
     expect(status('50%', sixteenth)).toBe('nao-bateu')
     // o mesmo número da razão com um % a mais (0,0625%) pode ser só o % sobrando: não dá para julgar
     expect(status('0,0625%', sixteenth)).toBe('manual')
     expect(status('1/16%', sixteenth)).toBe('manual')
-    const half = n('1/2')
+    const half = ratio('1/2')
+    expect(status('50%', half)).toBe('bateu')
     expect(status('0,5%', half)).toBe('manual')
-    expect(status('1/2 %', half)).toBe('manual')
     expect(status('0,25%', half)).toBe('nao-bateu')
-    const fiftyFive = n('66')
-    expect(status('66%', fiftyFive), 'o número bate, a unidade não era esperada').toBe('manual')
+  })
+
+  it('percentual numa contagem nunca é convertido: 6600% não é 66, e a dúvida vai para manual (sem falsa rejeição)', () => {
+    const count = n('66')
+    for (const input of ['6600%', '66%', '6.600 %']) {
+      const result = checkItem(input, count)
+      expect(result.status, input).toBe('manual')
+      expect(result.status === 'manual' && result.valid, `${input} é uma entrada bem formada`).toBe(true)
+      expect(result.status === 'manual' && result.reason, input).toMatch(/Percentual só vale/)
+    }
+    expect(status('66', count)).toBe('bateu')
+    expect(status('67', count)).toBe('nao-bateu')
+    // sem a marca, nem a razão aceita o percentual
+    expect(status('6,25%', n('1/16'))).toBe('manual')
   })
 
   it('o banco com percentual: a unidade pode faltar ou ser a razão', () => {
@@ -288,7 +304,7 @@ describe('item aberto (demonstração ou texto livre)', () => {
     const proof: AnswerItem = { label: 'b', proof: true }
     expect(checkItem('qualquer texto', proof).status).toBe('manual')
     expect(checkItem('', proof).status).toBe('vazio')
-    expect(formatItemAnswer(proof)).toMatch(/demonstração/)
+    expect(formatItemAnswer(proof)).toMatch(/sem campo/)
   })
 })
 
@@ -372,5 +388,201 @@ describe('validação do banco', () => {
     ['texto com espaços nas pontas', [{ label: 'a', accept: [{ type: 'text', value: ' x ' }] }]],
   ])('recusa %s', (_name, raw) => {
     expect(typeof validateAnswerItems(raw)).toBe('string')
+  })
+})
+
+describe('lista com repetição (multiset): preserva as 4 ocorrências, sem pedir ordem', () => {
+  const angles = item({ type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' })
+
+  it('aceita qualquer ordem e escrita, mas só as quatro ocorrências', () => {
+    for (const input of ['80, 80, 100, 100', '100° e 80° e 100° e 80°', '80°; 100°; 80°; 100°', '100, 100, 80, 80', '80 ou 80 ou 100 ou 100']) {
+      expect(status(input, angles), input).toBe('bateu')
+    }
+  })
+
+  it('recusa multiplicidade errada: 80,80,80,100 e 80,100,100', () => {
+    for (const input of ['80, 80, 80, 100', '80, 100, 100', '80, 80, 100', '80 e 100', '80, 80, 100, 100, 100', '100, 100, 100, 100']) {
+      expect(status(input, angles), input).toBe('nao-bateu')
+    }
+  })
+
+  it('vírgulas coladas em lista longa são ambíguas: manual', () => {
+    expect(status('80,80,100,100', angles)).toBe('manual')
+  })
+})
+
+describe('vírgula decimal com separadores explícitos', () => {
+  const ys = withVar('y', { type: 'set', values: ['8', '16'] })
+
+  it('8,0 e 16,0 são 8 e 16; 8 e 16,8 nunca bate', () => {
+    for (const input of ['8,0 e 16,0', '8,0 ou 16,0', '8,0; 16,0', '8,0, 16,0', '16,00 e 8,00', 'y = 8,0 ou y = 16,0']) {
+      expect(status(input, ys), input).toBe('bateu')
+    }
+    // a vírgula de "16,8" não pode ser descartada nem dividida em silêncio quando há separador explícito
+    for (const input of ['8 e 16,8', '8 ou 16,8', '8; 16,8', '8,5 e 16', '8, 16,8']) {
+      const result = checkItem(input, ys)
+      expect(result.status, input).toBe('manual')
+      expect(result.status === 'manual' && result.valid, input).toBe(false)
+    }
+    // sem outro separador, "16,8" continua sendo a lista 16 e 8 (forma já declarada); com três valores colados, é ambíguo
+    expect(status('16,8', ys)).toBe('bateu')
+    expect(status('8,16,24', ys)).toBe('manual')
+  })
+
+  it('tuplas com decimais conferem com ponto e vírgula; sem separador explícito a vírgula é ambígua', () => {
+    const decimals = item({ type: 'tuples', tuples: [['1.5', '2.5'], ['3.5', '4.5']] })
+    for (const input of ['(1,5; 2,5) ou (3,5; 4,5)', '(3,5; 4,5) e (1,5; 2,5)', '(1,5, 2,5); (3,5, 4,5)', '(1.5; 2.5) e (3.5; 4.5)']) {
+      expect(status(input, decimals), input).toBe('bateu')
+    }
+    expect(status('(1,5; 2,5)', decimals)).toBe('nao-bateu')
+    expect(status('(2,5; 1,5) e (3,5; 4,5)', decimals), 'a ordem da tupla importa').toBe('nao-bateu')
+    expect(status('(1,5,2,5) e (3,5,4,5)', decimals)).toBe('manual')
+    const ints = c
+    expect(status('(8,0; 32,0; 48,0) ou (16,0; 40,0; 56,0)', ints)).toBe('bateu')
+    expect(status('(8,32, 48) ou (16,40,56)', ints), 'mistura de estilos: ambígua').toBe('manual')
+    expect(status('(8,32,48) ou (16,40,56)', ints)).toBe('bateu')
+  })
+})
+
+describe('variável e grau: nada de apagar informação relevante', () => {
+  it('só o prefixo da variável do item é aceito', () => {
+    expect(status('x = 66', a)).toBe('bateu')
+    expect(status('X=66', a)).toBe('bateu')
+    const wrong = checkItem('d = 66', a)
+    expect(wrong.status, 'd = 66 não responde ao item x').toBe('manual')
+    expect(wrong.status === 'manual' && wrong.valid).toBe(true)
+    expect(wrong.status === 'manual' && wrong.reason).toMatch(/variável/)
+    expect(status('z = 8 ou w = 16', c), 'z e w não são y').toBe('manual')
+    expect(status('y = 8 ou z = 16', c)).toBe('manual')
+    expect(status('y = 8 ou y = 16', c)).toBe('bateu')
+    // sem variável declarada no item, nenhum prefixo é descartado
+    expect(status('x = 66', item({ type: 'number', value: '66' }))).toBe('manual')
+  })
+
+  it('o grau só vale no fim do número: 6°6 não é 66', () => {
+    const fiftyFive = item({ type: 'number', value: '66' })
+    expect(status('6°6', fiftyFive)).toBe('manual')
+    expect(status('66°', fiftyFive)).toBe('bateu')
+    const set = item({ type: 'set', values: ['4', '20'] })
+    expect(status('4°, 20°', set)).toBe('bateu')
+    expect(status('4°0, 20', set), '4°0 não vira 40, nem 4 nem 0').toBe('manual')
+    expect(status('2°0 e 4', set)).toBe('manual')
+    expect(status('4 e 2°0', set)).toBe('manual')
+  })
+})
+
+describe('o que conta como item preenchido', () => {
+  it('só a entrada bem formada conta; texto ilegível não', () => {
+    expect(isFilled(checkItem('8', c))).toBe(true)
+    expect(isFilled(checkItem('8 ou 16', c))).toBe(true)
+    expect(isFilled(checkItem('oito ou dezesseis', c))).toBe(false)
+    expect(isFilled(checkItem('asdf', c))).toBe(false)
+    expect(isFilled(checkItem('8 e 16,8', c)), 'vírgula ambígua não é resposta comparável').toBe(false)
+    expect(isFilled(checkItem('', c))).toBe(false)
+    expect(isFilled(undefined)).toBe(false)
+  })
+
+  it('bem formada e não comparável conta: unidade faltando, percentual numa contagem, variável de outro item', () => {
+    expect(isFilled(checkItem('24', item({ type: 'number', value: '24', unit: 'cm²' })))).toBe(true)
+    expect(isFilled(checkItem('66%', item({ type: 'number', value: '66' })))).toBe(true)
+    expect(isFilled(checkItem('d = 66', a))).toBe(true)
+  })
+
+  it('expressão e texto: só conta o que parece uma resposta, mesmo errada', () => {
+    const root = item({ type: 'expression', value: '√10' })
+    expect(isFilled(checkItem('√11', root))).toBe(true)
+    expect(isFilled(checkItem('3,1623', root))).toBe(true)
+    expect(isFilled(checkItem('uma frase qualquer sem conta nenhuma', root))).toBe(false)
+    const word = item({ type: 'text', value: 'Impossível' })
+    expect(isFilled(checkItem('nao da', word))).toBe(true)
+    expect(isFilled(checkItem('123', word))).toBe(false)
+  })
+})
+
+describe('resposta antiga de um item não identificado (unconfirmed)', () => {
+  const stored = { unconfirmed: true as const, accept: [{ type: 'number', value: '105', unit: 'cm²' } as AnswerSpec] }
+  it('só confirma o que bate; o resto é manual, nunca "Não bateu" da questão inteira', () => {
+    expect(status('105 cm²', stored)).toBe('bateu')
+    expect(status('0,0105 m²', stored)).toBe('bateu')
+    const other = checkItem('18 cm²', stored)
+    expect(other.status).toBe('manual')
+    expect(other.status === 'manual' && other.valid).toBe(true)
+    expect(other.status === 'manual' && other.reason).toMatch(/um dos itens/)
+  })
+})
+
+describe('as duas leituras válidas valem por item, sem exigir combinação', () => {
+  const reading = (first: string, second: string) => item({ type: 'number', value: first, percent: true }, { type: 'number', value: second, percent: true, note: 'contando o térreo' })
+  it('cada item aceita a sua leitura A ou B, em qualquer mistura entre itens', () => {
+    const a1 = reading('1/16', '1/25'), b1 = reading('37/64', '61/125'), c1 = reading('3/16', '18/125')
+    for (const [item1, first, second] of [[a1, '1/16', '1/25'], [b1, '37/64', '61/125'], [c1, '3/16', '18/125']] as const) {
+      expect(status(first, item1)).toBe('bateu')
+      expect(status(second, item1)).toBe('bateu')
+    }
+    expect([status('1/16', a1), status('61/125', b1), status('3/16', c1), status('1/25', a1), status('37/64', b1), status('18/125', c1)]).toEqual(Array(6).fill('bateu'))
+    expect(status('1/17', a1)).toBe('nao-bateu')
+  })
+})
+
+describe('contrato do banco: o que valida é o que se mostra e se aceita', () => {
+  const one = (spec: object, extra: object = {}) => validateAnswerItems([{ label: 'a', accept: [spec], ...extra }])
+
+  it('número canônico sem zeros à esquerda', () => {
+    for (const value of ['01', '01/02', '1/02', '00', '007', '0.5', '1/2']) {
+      const result = one({ type: 'number', value })
+      expect(typeof result === 'string', value).toBe(['01', '01/02', '1/02', '00', '007'].includes(value))
+    }
+  })
+
+  it('show divergente do valor é recusado; o consistente é aceito', () => {
+    expect(typeof one({ type: 'number', value: '66', show: '99' })).toBe('string')
+    expect(typeof one({ type: 'number', value: '66', show: '67' })).toBe('string')
+    expect(typeof one({ type: 'set', values: ['8', '16'], show: '8 ou 17' })).toBe('string')
+    expect(typeof one({ type: 'expression', value: '√10', show: '√11' })).toBe('string')
+    expect(typeof one({ type: 'number', value: '66', show: '66' })).toBe('object')
+    expect(typeof one({ type: 'set', values: ['8', '16'], show: '8 ou 16' })).toBe('object')
+    expect(typeof one({ type: 'number', value: '1/2', show: '0,5' })).toBe('object')
+  })
+
+  it('só demonstrações não é resposta: o contrato exige ao menos um item com resposta', () => {
+    expect(typeof validateAnswerItems([{ label: 'a', proof: true }, { label: 'b', proof: true }])).toBe('string')
+    expect(typeof validateAnswerItems([{ label: 'a', proof: true }, { label: 'b', accept: [{ type: 'number', value: '1' }] }])).toBe('object')
+  })
+
+  it('percent só em razão ou probabilidade (entre 0 e 1), sem unidade', () => {
+    expect(typeof one({ type: 'number', value: '1/16', percent: true })).toBe('object')
+    expect(typeof one({ type: 'number', value: '1', percent: true })).toBe('object')
+    expect(typeof one({ type: 'number', value: '66', percent: true })).toBe('string')
+    expect(typeof one({ type: 'number', value: '3/2', percent: true })).toBe('string')
+    expect(typeof one({ type: 'number', value: '-1/2', percent: true })).toBe('string')
+    expect(typeof one({ type: 'number', value: '1/2', unit: '%', percent: true })).toBe('string')
+    expect(typeof one({ type: 'number', value: '1/2', percent: false })).toBe('string')
+  })
+
+  it('multiset precisa ter repetição; set não pode tê-la', () => {
+    expect(typeof one({ type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' })).toBe('object')
+    expect(typeof one({ type: 'multiset', values: ['80', '100'] })).toBe('string')
+    expect(typeof one({ type: 'set', values: ['80', '80', '100'] })).toBe('string')
+  })
+
+  it('var e unconfirmed', () => {
+    expect(typeof one({ type: 'number', value: '1' }, { var: 'x' })).toBe('object')
+    for (const bad of ['', 'xyz', '1', 'x y', 5]) expect(typeof one({ type: 'number', value: '1' }, { var: bad }), String(bad)).toBe('string')
+    expect(typeof validateAnswerItems([{ unconfirmed: true, accept: [{ type: 'number', value: '1' }] }])).toBe('object')
+    expect(typeof validateAnswerItems([{ label: 'a', unconfirmed: true, accept: [{ type: 'number', value: '1' }] }, { label: 'b', proof: true }])).toBe('string')
+    expect(typeof validateAnswerItems([{ unconfirmed: true, proof: true }])).toBe('string')
+  })
+
+  it('o que "Ver resposta" mostra sempre bate com a própria entrada', () => {
+    const specs: AnswerSpec[] = [
+      { type: 'number', value: '1/16', percent: true },
+      { type: 'number', value: '24', unit: 'cm²' },
+      { type: 'set', values: ['8', '16'] },
+      { type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' },
+      { type: 'tuples', tuples: [['8', '32', '48'], ['16', '40', '56']] },
+      { type: 'expression', value: '1 + 2√5 cm²' },
+      { type: 'text', value: 'Impossível' },
+    ]
+    for (const spec of specs) expect(status(formatSpec(spec), item(spec)), formatSpec(spec)).toBe('bateu')
   })
 })
