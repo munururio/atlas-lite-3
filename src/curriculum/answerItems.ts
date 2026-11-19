@@ -109,7 +109,16 @@ const canonicalOf = (r: Rat) => (r.d === 1n ? `${r.n}` : `${r.n}/${r.d}`)
 const SPACES = /[\u00a0\u2007\u2009\u202f]/g
 const MINUS = /[\u2212\u2013\u2014]/g
 const PREFIX = /^([a-zA-Z]{1,2})\s*=\s*([\s\S]*)$/
-const SCIENTIFIC = /^[+-]?\d+(?:[.,]\d+)?[eE][+-]?\d+$/
+/**
+ * Notação científica (ou algo que se lê como ela): um número seguido de "e" e de um expoente, colado ("660e-1", "6,6E1",
+ * "1.6e1") ou com sinal explícito no expoente ("660 e −1", "660e -1"). É um lexema: vale onde quer que apareça, com grau,
+ * unidade, prefixo ou ponto em volta, sempre depois da mesma normalização de espaços e sinais da lista. Não é lida em lugar
+ * nenhum (fica manual e não conta como resposta) e o "e" dela nunca vira separador de lista.
+ */
+const SCIENTIFIC_LEXEME = /(?<![\p{L}\d])\d+(?:[.,]\d+)?(?:[eE]\d|\s*[eE]\s*[+-]\s*\d)/u
+const looksScientific = (raw: string) => SCIENTIFIC_LEXEME.test(raw.replace(SPACES, ' ').replace(MINUS, '-'))
+/** A forma aprovada "8e16" (= 8 e 16) num conjunto: a entrada inteira é um só par colado de inteiros, sem sinal nem unidade. */
+const isCompactPair = (raw: string) => /^\d+[eE]\d+$/.test(raw.replace(SPACES, ' ').trim().replace(/\.$/, ''))
 /** O grau é só o símbolo do fim do número: "6°6" não é 66. */
 const stripDegree = (s: string) => s.replace(/\s*[°º]\s*$/, '')
 
@@ -276,11 +285,9 @@ const HUNDRED: Rat = { n: 100n, d: 1n }
 function checkNumber(input: string, spec: NumberSpec, name: string | undefined): Outcome {
   const expected = parseCanonical(spec.value)
   if (!expected) return unreadable('comparacao')
+  if (looksScientific(input)) return unreadable('cientifica')
   const prefix = input.trim().match(PREFIX)
   const mismatch = !!prefix && !(name && prefix[1].toLowerCase() === name.toLowerCase())
-  // notação científica colada (1,2e3, 5E−1) não é lida: o "e" não pode virar separador de lista e dar um "Não bateu" falso.
-  // A guarda vê o texto com a MESMA normalização da lista (espaços e variantes do sinal de menos), senão "e−1" escaparia dela.
-  if (SCIENTIFIC.test((prefix ? prefix[2] : input).replace(SPACES, ' ').replace(MINUS, '-').trim().replace(/\.$/, ''))) return unreadable('cientifica')
   const { number, unit } = splitUnit(prefix ? prefix[2] : input)
   const readings = numberReadings(number)
   // outra variável que não a do item nunca é descartada em silêncio; só conta como resposta com um valor inteiro
@@ -336,6 +343,9 @@ function checkNumber(input: string, spec: NumberSpec, name: string | undefined):
 }
 
 function checkList(input: string, values: string[], bag: boolean, name: string | undefined, degree: boolean): Outcome {
+  // "8e16" sozinho é a lista 8 e 16 (aprovada): a leitura científica daria um valor só, que nunca é um conjunto de dois.
+  // Com mais partes ("8e0 e 16", "8 ou 1.6e1"), a leitura é ambígua: manual, sem julgar.
+  if (looksScientific(input) && !isCompactPair(input)) return unreadable('cientifica')
   const expected = values.map(parseCanonical)
   if (expected.some((r) => !r)) return unreadable('comparacao')
   const keys = (expected as Rat[]).map(ratKey)
@@ -348,6 +358,7 @@ function checkList(input: string, values: string[], bag: boolean, name: string |
 }
 
 function checkTuples(input: string, spec: TuplesSpec): Outcome {
+  if (looksScientific(input)) return unreadable('cientifica')
   const commaSeparates = spec.tuples.every((t) => t.every(isInteger))
   const parsed: Array<Rat[] | null> = spec.tuples.map((t) => (t.every((v) => parseCanonical(v)) ? t.map((v) => parseCanonical(v) as Rat) : null))
   if (parsed.some((t) => !t)) return unreadable('comparacao')
@@ -495,6 +506,8 @@ function canonicalTokens(tokens: string[]): string {
 
 /** A expressão lida por inteiro e em forma canônica, ou nulo se não for bem formada para esta resposta cadastrada. */
 function parseExpression(raw: string, shape: ExpressionShape): string | null {
+  // a mesma guarda das outras formas: notação científica não faz parte da gramática (nem na resposta, nem no valor cadastrado)
+  if (looksScientific(raw)) return null
   const tokens = lexExpression(raw)
   return tokens && wellFormedTokens(tokens, shape) ? canonicalTokens(tokens) : null
 }
@@ -516,6 +529,7 @@ function checkOne(input: string, spec: AnswerSpec, name: string | undefined): Ou
     case 'multiset': return checkList(input, spec.values, true, name, spec.unit === '°')
     case 'tuples': return checkTuples(input, spec)
     case 'expression': {
+      if (looksScientific(input)) return unreadable('cientifica')
       // a leitura inteira vem ANTES da igualdade, e é a mesma para bater, errar, contar como preenchida e validar o banco
       const shape = shapeOf(spec.value)
       const want = shape && parseExpression(spec.value, shape)

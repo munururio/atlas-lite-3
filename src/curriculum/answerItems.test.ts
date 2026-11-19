@@ -960,7 +960,8 @@ describe('notação científica em item numérico: manual honesto, nunca "Não b
 
   it('no conjunto, "8e16" segue sendo 8 e 16 (forma aprovada); uma leitura científica nunca seria um conjunto de dois valores', () => {
     expect(status('8e16', c)).toBe('bateu')
-    expect(status('8e-1', c)).toBe('nao-bateu')
+    // com sinal no expoente, a leitura científica é provável: manual, sem julgar
+    expect(status('8e-1', c)).toBe('manual')
     // na expressão, a notação científica não é parte da gramática
     expect(status('660e-1', item({ type: 'expression', value: '66' }))).toBe('manual')
   })
@@ -984,11 +985,13 @@ describe('guarda científica lexicalmente consistente: variantes Unicode do sina
   })
 
   it('com espaço, o "e" continua separador de lista; no conjunto, 8e16 continua sendo 8 e 16', () => {
-    expect(status('66 e −1', a)).toBe('nao-bateu')
+    // expoente com sinal, mesmo com espaços, se lê como notação científica: manual
+    expect(status('66 e −1', a)).toBe('manual')
+    expect(status('66 e 1', a)).toBe('nao-bateu')
     expect(status('8e16', c)).toBe('bateu')
     expect(status('8 e 16', c)).toBe('bateu')
     // uma leitura científica nunca seria um conjunto de dois valores
-    expect(status('8e−1', c)).toBe('nao-bateu')
+    expect(status('8e−1', c)).toBe('manual')
   })
 
   it('o schema não aceita notação científica como show de um número', () => {
@@ -996,5 +999,76 @@ describe('guarda científica lexicalmente consistente: variantes Unicode do sina
       expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'number', value: '66', show }] }]), show).toBe('string')
     }
     expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'number', value: '66', show: '66' }] }])).toBe('object')
+  })
+})
+
+describe('guarda científica por lexema: vale com qualquer sinal, grau, unidade, prefixo ou pontuação em volta', () => {
+  const mantissas = ['660', '6,6', '6.6', '66', '3']
+  const es = ['e', 'E']
+  const signs = ['-', '−', '–', '—', '+', '', ' -', '- ', ' − ']
+  const exps = ['1', '0']
+  const suffixes = ['', '°', ' °', 'º', '.', '.°', '°.', ' cm', ' cm²', '%']
+  const prefixes = ['', 'x=', 'x = ', 'X = ', 'd=']
+  const all: string[] = []
+  for (const m of mantissas) for (const e of es) for (const sg of signs) for (const ex of exps) for (const sf of suffixes) for (const pf of prefixes) all.push(`${pf}${m}${e}${sg}${ex}${sf}`)
+
+  it('item de número (x = 66), de ângulo (30°) e de área (24 cm²): toda combinação fica manual e não conta como resposta', () => {
+    const angle = item({ type: 'number', value: '30', unit: '°' })
+    const area = item({ type: 'number', value: '24', unit: 'cm²' })
+    for (const it of [a, angle, area]) {
+      for (const input of all) {
+        const result = checkItem(input, it)
+        expect(result.status, input).toBe('manual')
+        expect(isFilled(result), input).toBe(false)
+      }
+    }
+    for (const input of ['3e1°', '3E1 °', '3e1º', '3e+1°', '4e1°', '3e1°.']) expect(checkItem(input, angle), input).toMatchObject({ status: 'manual', valid: false })
+  })
+
+  it('conjunto: a parte científica junto de outras partes é ambígua (manual); "8e16" sozinho continua sendo 8 e 16', () => {
+    for (const input of ['8e0 e 16', '8 ou 1.6e1', '1,4e1 e 8', '8; 1.4E1', 'y = 8e0 ou y = 16', '8e0, 16', '16 e 8e0°', '8e−1', '8 e −1', '8e16 e 16']) {
+      const result = checkItem(input, c)
+      expect(result.status, input).toBe('manual')
+      expect(isFilled(result), input).toBe(false)
+    }
+    for (const input of ['8e16', '8E16', '8e16.', ' 8e16 ', '16e8']) expect(status(input, c), input).toBe('bateu')
+    expect(status('8e17', c)).toBe('nao-bateu')
+  })
+
+  it('lista com repetição e tupla: nenhuma parte científica é lida como lista', () => {
+    const angles = item({ type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' })
+    for (const input of ['8e1°,100°,80°,100°', '80e0, 80, 100, 100', '80°; 80°; 1e2°; 100°', '8e1, 8e1, 1e2, 1e2']) {
+      const result = checkItem(input, angles)
+      expect(result.status, input).toBe('manual')
+      expect(isFilled(result), input).toBe(false)
+    }
+    for (const input of ['(5e1,3)', '(8,32,48) ou (1.6e1,40,56)', '(8e0;32;48) e (16;40;56)', '(8,32,48) ou (16,40,4.9e1)']) {
+      const result = checkItem(input, c)
+      expect(result.status, input).toBe('manual')
+      expect(isFilled(result), input).toBe(false)
+    }
+    expect(status('80°,100°,80°,100°', angles)).toBe('bateu')
+  })
+
+  it('expressão, validade e schema leem igual: a parte científica nunca é uma expressão', () => {
+    const fiftyFive = item({ type: 'expression', value: '66' })
+    for (const input of ['660e-1', '660e−1°', '6,6E1', '660 e −1', '2^8e1', '√1.0e1']) {
+      expect(checkItem(input, fiftyFive), input).toMatchObject({ status: 'manual', valid: false })
+      expect(isWellFormedExpression(input, '66'), input).toBe(false)
+    }
+    const shown = (spec: object) => validateAnswerItems([{ label: 'a', accept: [spec] }])
+    for (const show of ['660e-1°', '660e−1', '6,6e1°']) expect(typeof shown({ type: 'number', value: '66', show }), show).toBe('string')
+    expect(typeof shown({ type: 'number', value: '30', unit: '°', show: '3e1°' })).toBe('string')
+    expect(typeof shown({ type: 'expression', value: '6.6e1' })).toBe('string')
+    // a forma aprovada continua aceita como show de conjunto, porque bate
+    expect(typeof shown({ type: 'set', values: ['8', '16'], show: '8e16' })).toBe('object')
+    expect(typeof shown({ type: 'set', values: ['8', '16'], show: '8e0 e 16' })).toBe('string')
+  })
+
+  it('o "e" de lista continua: com espaço e sem sinal, "66 e 1" e "8 e 16" são listas', () => {
+    expect(status('66 e 1', a)).toBe('nao-bateu')
+    expect(status('8 e 16', c)).toBe('bateu')
+    expect(status('8ou16', c)).toBe('bateu')
+    expect(status('8,0 e 16,0', c)).toBe('bateu')
   })
 })
