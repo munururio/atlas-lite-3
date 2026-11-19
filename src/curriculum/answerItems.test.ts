@@ -4,6 +4,7 @@ import {
   formatItemAnswer,
   formatSpec,
   isFilled,
+  isWellFormedExpression,
   itemsOf,
   legacyAccept,
   validateAnswerItems,
@@ -695,5 +696,87 @@ describe('contrato: show com variável', () => {
     expect(typeof validateAnswerItems([{ label: 'a', accept: [{ type: 'number', value: '66', show: 'x=66' }] }])).toBe('string')
     expect(typeof validateAnswerItems([{ label: 'a', var: 'x', accept: [{ type: 'number', value: '66', show: 'x=67' }] }])).toBe('string')
     expect(typeof validateAnswerItems([{ label: 'a', var: 'y', accept: [{ type: 'set', values: ['8', '16'], show: 'y = 8 ou y = 16' }] }])).toBe('object')
+  })
+})
+
+describe('escapes compostos: valide todos os valores antes de concluir "manual válido"', () => {
+  const filled = (input: string, it: AnswerItem) => isFilled(checkItem(input, it))
+  const wantInvalid = (input: string, it: AnswerItem) => {
+    const result = checkItem(input, it)
+    expect(result.status, input).toBe('manual')
+    expect(result.status === 'manual' && result.valid, `${JSON.stringify(input)} tem um valor ilegível`).toBe(false)
+    expect(isFilled(result), input).toBe(false)
+  }
+
+  it('um valor ilegível em qualquer posição invalida a entrada, mesmo depois de um grau ou de uma variável alheia', () => {
+    for (const input of ['8°;xyz', '8°, 16 e ??', '8°;1x', 'z=8;xyz', 'z=8 e y=??', 'y=8;xyz', '8°; ??; 16', 'z=8; 16; xyz', '8°;']) wantInvalid(input, c)
+    // a ordem não importa: o ilegível pode vir antes
+    for (const input of ['xyz;8°', '??, z=8', 'xyz e 8°']) wantInvalid(input, c)
+    // o valor ilegível também não é mascarado no multiset e no conjunto com grau
+    const angles = item({ type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' })
+    for (const input of ['z=80; xyz; 100; 100', '80; 80; 100; 1x0']) wantInvalid(input, angles)
+  })
+
+  it('todas as tuplas precisam ser bem formadas: uma ilegível adiante invalida, mesmo depois de grau ou variável alheia', () => {
+    for (const input of ['(8°,32,48) ou (xyz)', '(z=8,32,48) ou (16,40,xyz)', '(8,32,48) ou (16,40)x', '(8°,32,48) ou (16°,40,??)', '(8,32,48) ou ()']) wantInvalid(input, c)
+    // controle: com todas as tuplas lidas, o grau continua sendo uma resposta bem formada, só que num item sem grau
+    for (const input of ['(8°;32;48) ou (16;40;56)', '(z=8,32,48) ou (16,40,56)']) {
+      expect(filled(input, c), input).toBe(true)
+      expect(status(input, c), input).toBe('manual')
+    }
+  })
+
+  it('o que foi lido por inteiro continua sendo uma resposta bem formada', () => {
+    for (const input of ['8° e 16', '8°; 16°', 'z=8; w=16', 'z=8 e 16']) {
+      const result = checkItem(input, c)
+      expect(result.status, input).toBe('manual')
+      expect(isFilled(result), input).toBe(true)
+    }
+    expect(status('y=8; y=16', c)).toBe('bateu')
+    expect(status('8°; 16°', item({ type: 'set', values: ['8', '16'], unit: '°' }))).toBe('bateu')
+  })
+
+  it('dígitos separados por espaço não se juntam: 6 6 não é 66, 7^12 34 não é 7^1234', () => {
+    const fiftyFive = item({ type: 'expression', value: '66' })
+    for (const input of ['6 6', '5  5', '5 5', '5\t5', '6 6 ', '67 6', '6 65']) {
+      expect(status(input, fiftyFive), JSON.stringify(input)).toBe('manual')
+      expect(filled(input, fiftyFive), JSON.stringify(input)).toBe(false)
+    }
+    const power = item({ type: 'expression', value: '7^1234' })
+    for (const input of ['7^12 34', '7^1 234', '7 ^ 12 34', '7^1234 8']) {
+      expect(status(input, power), input).toBe('manual')
+      expect(filled(input, power), input).toBe(false)
+    }
+    // outra expressão, mas bem formada por inteiro: não bate e conta como resposta
+    expect(status('77^1234', power)).toBe('manual')
+    expect(filled('77^1234', power)).toBe(true)
+    const range = item({ type: 'expression', value: '1000 ≤ n ≤ 2000' })
+    for (const input of ['10 00 ≤ n ≤ 2000', '1000 ≤ n ≤ 2 000', '1000 ≤ n ≤ 20 00']) {
+      expect(status(input, range), input).toBe('manual')
+      expect(filled(input, range), input).toBe(false)
+    }
+    // o espaço que não separa dígitos continua sem importar
+    for (const input of ['7 ^ 1234', ' 7^1234 ', '7 ^1234']) expect(status(input, power), input).toBe('bateu')
+    expect(status('1000 <= n <= 2000', range)).toBe('bateu')
+    expect(status('3 + 2 √7 cm²', item({ type: 'expression', value: '3 + 2√7 cm²' }))).toBe('bateu')
+  })
+
+  it('a gramática não junta fatores numéricos: 6 6 não é 6·6, mas 2√2, 3(4) e 2x valem', () => {
+    expect(isWellFormedExpression('6 6', '66')).toBe(false)
+    expect(isWellFormedExpression('2 3', '6')).toBe(false)
+    expect(isWellFormedExpression('3 (4)', '12')).toBe(true)
+    expect(isWellFormedExpression('2√2', '√2')).toBe(true)
+    expect(isWellFormedExpression('2 √7', '√2')).toBe(true)
+    expect(isWellFormedExpression('2x', 'x')).toBe(true)
+    expect(isWellFormedExpression('5!/2^3', '5!/2^3')).toBe(true)
+    expect(isWellFormedExpression('6 6', '66')).toBe(false)
+  })
+
+  it('número, conjunto e unidades legítimos seguem iguais: vírgula decimal, 24 cm², multiset', () => {
+    expect(status('8,0 e 16,0', c)).toBe('bateu')
+    expect(status('x = 66', a)).toBe('bateu')
+    expect(status('0,0024 m²', item({ type: 'number', value: '24', unit: 'cm²' }))).toBe('bateu')
+    expect(status('80°,100°,80°,100°', item({ type: 'multiset', values: ['80', '80', '100', '100'], unit: '°' }))).toBe('bateu')
+    for (const input of ['6 6', 'x = 6 6', '6°6', '5 ,5']) expect(filled(input, a) && status(input, a) !== 'nao-bateu', input).toBe(false)
   })
 })

@@ -213,8 +213,8 @@ function splitList(raw: string, wantInteger: boolean, bareMany = false): string[
     else if (wantInteger && (commas === 1 || bareMany)) parts = s.split(',')
     else return 'virgula'
   }
+  // um separador sobrando ("8;", "8;;16") não é uma lista bem formada
   parts = parts.map((p) => p.trim())
-  while (parts.length && !parts[parts.length - 1]) parts.pop()
   if (!parts.length || parts.some((p) => !p)) return null
   // Lista de inteiros com decimal fracionário colado a um separador explícito ("8 e 16,8", "(8,32, 48)"): não dá para
   // saber se a vírgula era decimal ou um separador mal escrito. Decimal inteiro ("8,0") é só um inteiro.
@@ -232,13 +232,19 @@ type Keys = { keys: string[] } | { error: 'variavel' | 'grau'; valid: boolean } 
 
 function readKeys(parts: string[], wanted: Set<string>, name: string | undefined, allowDegree: boolean): Keys {
   const keys: string[] = []
+  let error: { error: 'variavel' | 'grau'; valid: boolean } | undefined
   for (const part of parts) {
     const token = readToken(part, name, allowDegree)
+    // um valor ilegível em QUALQUER posição invalida a entrada toda: nenhum token bom antes dele a salva
     if (!token) return 'formato'
-    if ('error' in token) return token
+    if ('error' in token) {
+      error = error ? { error: error.error, valid: error.valid && token.valid } : token
+      continue
+    }
     keys.push(ratKey(token.readings.find((r) => wanted.has(ratKey(r))) ?? token.readings[0]))
   }
-  return { keys }
+  // grau ou variável de outro item: só vale como resposta bem formada se TODOS os valores foram entendidos
+  return error ?? { keys }
 }
 
 const keyError = (read: Exclude<Keys, { keys: string[] }>): Outcome => (read === 'formato' ? unreadable('formato') : unreadable(read.error === 'grau' ? 'grau' : 'variavel', read.valid))
@@ -348,14 +354,21 @@ function checkTuples(input: string, spec: TuplesSpec): Outcome {
   const rest = input.replace(/\([^()]*\)/g, '§').replace(SPACES, ' ').trim()
   if (!/^§(?:\s*(?:;|,|ou|e)?\s*§)*$/i.test(rest)) return unreadable('formato')
   const keys: string[] = []
+  let error: Exclude<Keys, { keys: string[] } | 'formato'> | undefined
   for (const [, body] of found) {
     const parts = splitList(body, commaSeparates, true)
     if (parts === 'virgula') return unreadable('virgula')
     if (!parts) return unreadable('formato')
     const tuple = readKeys(parts, tupleWanted, undefined, false)
-    if (tuple === 'formato' || 'error' in tuple) return keyError(tuple)
+    if (tuple === 'formato') return unreadable('formato')
+    if ('error' in tuple) {
+      // não conclui pela primeira tupla: uma tupla ilegível adiante invalida a entrada toda
+      error = error ? { error: error.error, valid: error.valid && tuple.valid } : tuple
+      continue
+    }
     keys.push(tuple.keys.join('|'))
   }
+  if (error) return keyError(error)
   return sameSet(new Set(keys), wanted) ? SAME : DIFFERENT
 }
 
@@ -373,7 +386,9 @@ function unwrap(s: string): string {
 
 /** Expressão escrita igual, depois de espaços, sinais, grafias triviais da unidade e parênteses externos. Nada é avaliado. */
 export function canonicalExpression(raw: string): string {
-  const s = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-').replace(/\s+/g, '')
+  const s = raw.toLowerCase().replace(SPACES, ' ').replace(MINUS, '-')
+    // dígitos separados por espaço não se juntam: "6 6" não é 66 (o marcador impede a igualdade)
+    .replace(/(\d)\s+(?=\d)/g, '$1\u0001').replace(/\s+/g, '')
     .replace(/\*\*/g, '^').replace(/[×·]/g, '*')
     .replace(/(?:sqrt|raiz)\((\d+)\)/g, '√$1').replace(/<=/g, '≤').replace(/>=/g, '≥').replace(/\.$/, '')
     .replace(/(mm|cm|dm|km|m)(?:\^?2|²)$/, '$1²').replace(/(mm|cm|dm|km|m)(?:\^?3|³)$/, '$1³')
@@ -417,7 +432,9 @@ export function isWellFormedExpression(raw: string, spec: string): boolean {
   const prod = (): boolean => {
     if (!pow()) return false
     for (;;) {
-      if (eat('*') || eat('×') || eat('·') || eat('/')) { if (!pow()) return false } else if (startsAtom(peek())) { if (!pow()) return false } else return true
+      if (eat('*') || eat('×') || eat('·') || eat('/')) { if (!pow()) return false }
+      // juntar fatores vale com raiz, parêntese ou letra (2√2, 3(4), 2x), nunca com outro número: "6 6" não é 6·6 nem 66
+      else if (startsAtom(peek()) && !isNumber(peek())) { if (!pow()) return false } else return true
     }
   }
   const sum = () => {
