@@ -250,6 +250,8 @@ function SkillPageContent() {
                   {problemLabel(c.problem)} <span className="text-faint">· {attemptLabel(c.attempts.at(-1)!)}</span>
                 </span>
                 <ProblemSolution problem={c.problem} />
+                {/* o aviso de curadoria (erro conhecido da fonte) acompanha o registro e o link da solução, como no Banco */}
+                {c.problem.warning && <div className="mt-1 w-full"><ProblemWarning problem={c.problem} /></div>}
               </li>
             ))}
           </ul>
