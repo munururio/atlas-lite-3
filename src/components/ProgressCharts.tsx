@@ -17,18 +17,18 @@ import { Card } from './ui'
 
 /** Do "não soube começar" ao "resolvi sozinho": mais claro, mais independente. */
 export const MEANING_COLOR: Record<AttemptMeaning, string> = {
-  independente: '#d2c9ff',
-  estrategia: '#9a86ff',
-  apoio: '#7059dc',
-  'sem-evidencia': '#51449a',
+  independente: 'var(--color-chart-progress-highest)',
+  estrategia: 'var(--color-chart-progress-high)',
+  apoio: 'var(--color-chart-progress-medium)',
+  'sem-evidencia': 'var(--color-chart-progress-low)',
 }
 
 /** Tentativas no dia → degrau de cor do calendário. */
 const HEAT_STEPS = [
-  { min: 5, color: '#d2c9ff', label: '5 ou mais' },
-  { min: 3, color: '#9a86ff', label: '3 ou 4' },
-  { min: 2, color: '#7059dc', label: '2' },
-  { min: 1, color: '#51449a', label: '1' },
+  { min: 5, color: 'var(--color-chart-progress-highest)', label: '5 ou mais' },
+  { min: 3, color: 'var(--color-chart-progress-high)', label: '3 ou 4' },
+  { min: 2, color: 'var(--color-chart-progress-medium)', label: '2' },
+  { min: 1, color: 'var(--color-chart-progress-low)', label: '1' },
 ]
 const heatColor = (attempts: number) => HEAT_STEPS.find((step) => attempts >= step.min)?.color
 
@@ -61,10 +61,10 @@ export function ChartCard({ id, title, note, children, className }: { id: string
     <section aria-labelledby={id} className={className}>
       <Card className="h-full p-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id={id} className="text-[15px] font-medium text-ink">
+          <h2 id={id} className="text-body-lg font-medium text-ink">
             {title}
           </h2>
-          {note && <span className="shrink-0 text-[12px] text-faint">{note}</span>}
+          {note && <span className="shrink-0 text-label text-faint">{note}</span>}
         </div>
         {children}
       </Card>
@@ -75,7 +75,7 @@ export function ChartCard({ id, title, note, children, className }: { id: string
 /** A leitura do ponto escolhido: sempre no mesmo lugar, anunciada a quem usa leitor de tela. */
 function Readout({ label, children }: { label: string; children: ReactNode }) {
   return (
-    <p className="mt-2 min-h-[38px] text-[13px] leading-snug text-mute" aria-live="polite">
+    <p className="mt-2 min-h-[38px] text-body-sm leading-snug text-mute" aria-live="polite">
       <span className="font-medium text-ink">{label}</span>
       <span className="text-faint"> · </span>
       {children}
@@ -86,12 +86,12 @@ function Readout({ label, children }: { label: string; children: ReactNode }) {
 function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: Array<Array<string | number>> }) {
   return (
     <details className="group mt-4 border-t border-line/70 pt-2">
-      <summary className="inline-flex h-9 cursor-pointer list-none items-center text-[12px] text-faint hover:text-mute [&::-webkit-details-marker]:hidden">
+      <summary className="inline-flex h-9 cursor-pointer list-none items-center text-label text-faint hover:text-mute [&::-webkit-details-marker]:hidden">
         <span className="group-open:hidden">Ver tabela</span>
         <span className="hidden group-open:inline">Ocultar tabela</span>
       </summary>
       <div className="no-scrollbar overflow-x-auto">
-        <table className="w-full min-w-max text-left text-[12px]">
+        <table className="w-full min-w-max text-left text-label">
           <caption className="sr-only">{caption}</caption>
           <thead>
             <tr>
@@ -147,13 +147,13 @@ export function DayCalendar({ progress }: { progress: Progress }) {
       <div
         role="img"
         aria-label={`Calendário das últimas ${weeks.length} semanas: ${count(active.length, 'dia com tentativa', 'dias com tentativa')}. Os números estão na tabela abaixo.`}
-        className="mt-3 grid max-w-[420px] gap-[3px]"
+        className="mt-3 grid max-w-[420px] gap-xs"
         style={{ gridTemplateColumns: `24px repeat(${weeks.length}, minmax(0, 1fr))` }}
         onMouseLeave={() => setPicked(undefined)}
       >
         <span />
         {weeks.map((week, index) => (
-          <span key={week.start} className="h-4 overflow-visible whitespace-nowrap text-[10px] leading-4 text-faint">
+          <span key={week.start} className="h-4 overflow-visible whitespace-nowrap text-caption leading-4 text-faint">
             {month(index)}
           </span>
         ))}
@@ -185,7 +185,7 @@ export function DayCalendar({ progress }: { progress: Progress }) {
           </Row>
         ))}
       </div>
-      <div className="mt-3 flex items-center justify-end gap-1.5 text-[11px] text-faint">
+      <div className="mt-3 flex items-center justify-end gap-1.5 text-caption-lg text-faint">
         <span>menos</span>
         <span className="size-3 rounded-[3px] bg-raised" title="nenhuma" />
         {[...HEAT_STEPS].reverse().map((step) => (
@@ -205,7 +205,7 @@ export function DayCalendar({ progress }: { progress: Progress }) {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <>
-      <span className="self-center text-[10px] leading-none text-faint">{label}</span>
+      <span className="self-center text-caption leading-none text-faint">{label}</span>
       {children}
     </>
   )
@@ -220,7 +220,7 @@ function Gridlines({ max }: { max: number }) {
     <>
       {[0, 0.5, 1].map((fraction) => (
         <div key={fraction} aria-hidden className="pointer-events-none absolute inset-x-0 flex items-center" style={{ bottom: `${fraction * 100}%`, transform: 'translateY(50%)' }}>
-          <span className="w-7 shrink-0 pr-1.5 text-right font-mono text-[10px] text-faint tabular">{max * fraction}</span>
+          <span className="w-7 shrink-0 pr-1.5 text-right font-mono text-caption text-faint tabular">{max * fraction}</span>
           <span className="h-px flex-1 bg-line/70" />
         </div>
       ))}
@@ -233,7 +233,7 @@ function WeekAxis({ weeks }: { weeks: Array<{ start: string }> }) {
   return (
     <div aria-hidden className="ml-7 flex">
       {weeks.map((week, index) => (
-        <span key={week.start} className="h-4 min-w-0 flex-1 overflow-visible whitespace-nowrap text-center text-[10px] leading-4 text-faint">
+        <span key={week.start} className="h-4 min-w-0 flex-1 overflow-visible whitespace-nowrap text-center text-caption leading-4 text-faint">
           {index % 3 === 0 ? shortDate(week.start) : ''}
         </span>
       ))}
@@ -267,9 +267,9 @@ export function WeekColumns({ progress }: { progress: Progress }) {
                 onClick={() => setPicked(i)}
                 className={cn('group relative flex min-w-0 flex-1 flex-col items-center justify-end rounded-md outline-offset-0', i === index && 'bg-white/[0.04]')}
               >
-                <span className="relative flex w-full max-w-[24px] flex-col-reverse gap-[2px] px-[2px]" style={{ height: `${(week.attempts / max) * 100}%` }}>
+                <span className="relative flex w-full max-w-[24px] flex-col-reverse gap-2xs px-2xs" style={{ height: `${(week.attempts / max) * 100}%` }}>
                   {i === index && week.attempts > 0 && (
-                    <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 font-mono text-[11px] leading-none text-ink tabular">{week.attempts}</span>
+                    <span className="absolute bottom-full left-1/2 mb-1 -translate-x-1/2 font-mono text-caption-lg leading-none text-ink tabular">{week.attempts}</span>
                   )}
                   {segments.map((meaning, s) => (
                     <span
@@ -285,7 +285,7 @@ export function WeekColumns({ progress }: { progress: Progress }) {
         </div>
       </div>
       <WeekAxis weeks={weeks} />
-      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-mute" aria-label="Legenda">
+      <ul className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-label text-mute" aria-label="Legenda">
         {MEANING_ORDER.map((meaning) => (
           <li key={meaning} className="inline-flex items-center gap-1.5">
             <span className="size-2.5 rounded-[3px]" style={{ backgroundColor: MEANING_COLOR[meaning] }} aria-hidden />
@@ -318,19 +318,19 @@ export function BandTime({ progress }: { progress: Progress }) {
         {rows.map((row) => (
           <li key={row.key} data-band={row.key}>
             <div className="flex items-baseline justify-between gap-3">
-              <span className="text-[14px] text-ink">{row.label}</span>
-              <span className="font-mono text-[13px] text-ink tabular">{row.attempts ? `~${durationLabel(row.minutes)}` : '—'}</span>
+              <span className="text-body text-ink">{row.label}</span>
+              <span className="font-mono text-body-sm text-ink tabular">{row.attempts ? `~${durationLabel(row.minutes)}` : '—'}</span>
             </div>
             <div className="mt-1.5 h-2 border-l border-line" aria-hidden>
-              {row.minutes > 0 && <div className="h-full min-w-[3px] rounded-r-[4px] bg-[#9a86ff]" style={{ width: `${(row.minutes / max) * 100}%` }} />}
+              {row.minutes > 0 && <div className="h-full min-w-[3px] rounded-r-[4px] bg-chart-progress-high" style={{ width: `${(row.minutes / max) * 100}%` }} />}
             </div>
-            <p className="mt-1 text-[12px] text-faint">
+            <p className="mt-1 text-label text-faint">
               {row.attempts ? `${attemptsLabel(row.attempts)} · ${count(row.problems, 'problema', 'problemas')} · ${row.solo} sozinho` : 'nenhuma tentativa ainda'}
             </p>
           </li>
         ))}
       </ul>
-      <p className="mt-4 border-t border-line/70 pt-3 text-[12px] leading-relaxed text-faint">
+      <p className="mt-4 border-t border-line/70 pt-3 text-label leading-relaxed text-faint">
         O Atlas ainda não cronometra: {estimated === totals.attempts ? 'cada tentativa' : `${estimated} de ${attemptsLabel(totals.attempts)}`} conta o tempo previsto na classificação do problema
         {totals.measuredAttempts > 0 && `; ${totals.measuredAttempts === 1 ? 'a outra usa' : 'as outras usam'} os minutos registrados`}.
         {unclassified.attempts > 0 && ' Problema sem faixa (a reclassificar) só tem tempo quando ele foi registrado.'}
@@ -363,13 +363,13 @@ export function SoloLine({ progress }: { progress: Progress }) {
         <div className="absolute inset-y-0 left-7 right-0">
           <div className="absolute inset-y-0" style={{ left: `${50 / soloByWeek.length}%`, right: `${50 / soloByWeek.length}%` }}>
             <svg viewBox="0 0 100 100" preserveAspectRatio="none" className="absolute inset-0 size-full overflow-visible" aria-hidden>
-              <path d={`${line} L100,100 L0,100 Z`} fill="#9a86ff" fillOpacity={0.1} />
-              <path d={line} fill="none" stroke="#9a86ff" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
+              <path d={`${line} L100,100 L0,100 Z`} fill="var(--color-chart-progress-high)" fillOpacity={0.1} />
+              <path d={line} fill="none" stroke="var(--color-chart-progress-high)" strokeWidth={2} strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" />
             </svg>
             {index !== last && <span aria-hidden className="absolute inset-y-0 w-px bg-line" style={{ left: `${x(index)}%` }} />}
             <span
               aria-hidden
-              className="absolute size-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-[#9a86ff] ring-2 ring-surface"
+              className="absolute size-[10px] -translate-x-1/2 -translate-y-1/2 rounded-full bg-chart-progress-high ring-2 ring-surface"
               style={{ left: `${x(index)}%`, top: `${y(selected.total)}%` }}
             />
           </div>
@@ -405,11 +405,11 @@ const LADDER_TONE: Record<BandState, string> = {
   'nao-iniciada': 'bg-line',
   'em-treino': 'bg-line',
   declarada: 'border border-faint bg-transparent',
-  conquistada: 'bg-[#d2c9ff]',
+  conquistada: 'bg-chart-progress-highest',
   'a-revalidar': 'bg-blue',
 }
 
-const COVERED_TONE = 'bg-[#d2c9ff]/40'
+const COVERED_TONE = 'bg-chart-progress-covered'
 
 /** Quanto da faixa em treino já está feito: resolvidos sozinho de 3, com um mínimo visível. */
 const trainingFill = (b: BandEvidence) => Math.max(0.18, Math.min(b.solved, 3) / 3)
@@ -423,7 +423,7 @@ const ladderText = (b: BandEvidence) =>
 /** As cinco faixas da habilidade, da mais fácil à mais difícil, cada uma no seu estado. */
 export function BandLadderStrip({ evidence }: { evidence: SkillEvidence }) {
   return (
-    <span role="img" aria-label={evidence.bands.map(ladderText).join('; ')} className="flex gap-[3px]">
+    <span role="img" aria-label={evidence.bands.map(ladderText).join('; ')} className="flex gap-xs">
       {evidence.bands.map((b) => (
         <span
           key={b.band}
@@ -432,7 +432,7 @@ export function BandLadderStrip({ evidence }: { evidence: SkillEvidence }) {
           title={ladderText(b)}
           className={cn('relative h-2 flex-1 overflow-hidden rounded-full', isCovered(b) ? COVERED_TONE : LADDER_TONE[b.state])}
         >
-          {b.state === 'em-treino' && !isCovered(b) && <span className="absolute inset-y-0 left-0 rounded-full bg-[#7059dc]" style={{ width: `${trainingFill(b) * 100}%` }} />}
+          {b.state === 'em-treino' && !isCovered(b) && <span className="absolute inset-y-0 left-0 rounded-full bg-chart-progress-medium" style={{ width: `${trainingFill(b) * 100}%` }} />}
         </span>
       ))}
     </span>
@@ -443,13 +443,13 @@ export function LadderLegend() {
   const items: Array<[BandState | 'coberta', ReactNode]> = [
     ['conquistada', <span className={cn('h-2 w-5 rounded-full', LADDER_TONE.conquistada)} />],
     ['coberta', <span className={cn('h-2 w-5 rounded-full', COVERED_TONE)} />],
-    ['em-treino', <span className="relative h-2 w-5 overflow-hidden rounded-full bg-line"><span className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-[#7059dc]" /></span>],
+    ['em-treino', <span className="relative h-2 w-5 overflow-hidden rounded-full bg-line"><span className="absolute inset-y-0 left-0 w-1/2 rounded-full bg-chart-progress-medium" /></span>],
     ['declarada', <span className={cn('h-2 w-5 rounded-full', LADDER_TONE.declarada)} />],
     ['a-revalidar', <span className={cn('h-2 w-5 rounded-full', LADDER_TONE['a-revalidar'])} />],
     ['nao-iniciada', <span className={cn('h-2 w-5 rounded-full', LADDER_TONE['nao-iniciada'])} />],
   ]
   return (
-    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-[12px] text-mute" aria-label="Legenda das faixas">
+    <ul className="flex flex-wrap gap-x-4 gap-y-1.5 text-label text-mute" aria-label="Legenda das faixas">
       {items.map(([state, swatch]) => (
         <li key={state} className="inline-flex items-center gap-1.5">
           <span aria-hidden className="inline-flex">
@@ -466,11 +466,11 @@ export function LadderLegend() {
 export function WeekSpark({ weeks }: { weeks: Array<{ start: string; attempts: number; solo: number }> }) {
   const max = Math.max(3, ...weeks.map((w) => w.attempts))
   return (
-    <span aria-hidden className="flex h-7 w-[92px] shrink-0 items-end gap-[2px] border-b border-line">
+    <span aria-hidden className="flex h-7 w-[92px] shrink-0 items-end gap-2xs border-b border-line">
       {weeks.map((week) => (
         <span key={week.start} className="flex min-w-0 flex-1 flex-col-reverse gap-px" style={{ height: `${(week.attempts / max) * 100}%` }}>
-          {week.solo > 0 && <span className="w-full bg-[#d2c9ff]" style={{ flexGrow: week.solo, flexBasis: 0 }} />}
-          {week.attempts - week.solo > 0 && <span className="w-full bg-[#6c6c88]" style={{ flexGrow: week.attempts - week.solo, flexBasis: 0 }} />}
+          {week.solo > 0 && <span className="w-full bg-chart-progress-highest" style={{ flexGrow: week.solo, flexBasis: 0 }} />}
+          {week.attempts - week.solo > 0 && <span className="w-full bg-chart-progress-assisted" style={{ flexGrow: week.attempts - week.solo, flexBasis: 0 }} />}
         </span>
       ))}
     </span>

@@ -42,7 +42,7 @@ function renderLine(text: string, figures: ProblemFigure[]): ReactNode[] {
 
 export function ProblemText({ text, figures = [] }: { text: string; figures?: ProblemFigure[] }) {
   return (
-    <div className="min-w-0 space-y-3 text-[14px] leading-relaxed text-ink">
+    <div className="min-w-0 space-y-3 text-body leading-relaxed text-ink">
       {text.split(/\n\s*\n/).map((paragraph, i) => (
         <p key={i} className="whitespace-pre-line wrap-anywhere">{renderLine(paragraph, figures)}</p>
       ))}
@@ -63,7 +63,7 @@ export function ProblemStatement({ content }: { content?: ProblemContent }) {
       {choices && (
         <ol aria-label="Alternativas" className="list-[upper-alpha] space-y-1.5 pl-6">
           {choices.map((choice, i) => (
-            <li key={i} className="pl-1 text-[14px] text-ink"><ProblemText text={choice} figures={figures} /></li>
+            <li key={i} className="pl-1 text-body text-ink"><ProblemText text={choice} figures={figures} /></li>
           ))}
         </ol>
       )}

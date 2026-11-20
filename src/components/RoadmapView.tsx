@@ -32,19 +32,19 @@ function NowSkill({ item }: { item: RoadmapSkill }) {
     <li className="px-5 py-4">
       <Link to={`/habilidade/${item.skill.id}`} className="group flex items-start gap-3">
         <span className="min-w-0 flex-1">
-          <span className="block text-[16px] font-medium leading-snug text-ink group-hover:underline">{item.skill.name}</span>
-          <span className="mt-1 block text-[13px] text-violet-soft">{stepOf(item)}</span>
+          <span className="block text-body-xl font-medium leading-snug text-ink group-hover:underline">{item.skill.name}</span>
+          <span className="mt-1 block text-body-sm text-violet-soft">{stepOf(item)}</span>
         </span>
         <StageBadge status={status} className="mt-0.5" />
       </Link>
-      <p className="mt-2 text-[13px] leading-relaxed text-mute">
+      <p className="mt-2 text-body-sm leading-relaxed text-mute">
         <span className="text-faint">Por quê: </span>
         {item.reasons.join(' · ')}
       </p>
       <ul className="mt-2 space-y-1">
         {item.skill.objectives.slice(0, 2).map((goal) => (
-          <li key={goal} className="flex gap-2 text-[13px] leading-snug text-mute">
-            <span className="mt-[7px] size-1 shrink-0 rounded-full bg-faint" aria-hidden />
+          <li key={goal} className="flex gap-2 text-body-sm leading-snug text-mute">
+            <span className="mt-list-marker-offset size-1 shrink-0 rounded-full bg-faint" aria-hidden />
             {goal}
           </li>
         ))}
@@ -57,15 +57,15 @@ function StageRow({ stage }: { stage: RoadmapStage }) {
   return (
     <li className="px-5 py-4">
       <div className="flex items-baseline justify-between gap-3">
-        <p className="text-[13px] font-medium text-mute">Etapa {stage.index}</p>
-        <p className="font-mono text-[12px] text-faint tabular">{weeks(stage)}</p>
+        <p className="text-body-sm font-medium text-mute">Etapa {stage.index}</p>
+        <p className="font-mono text-label text-faint tabular">{weeks(stage)}</p>
       </div>
       <ul className="mt-2 flex flex-wrap gap-1.5">
         {stage.skills.map((item) => (
           <li key={item.skill.id}>
             <Link
               to={`/habilidade/${item.skill.id}`}
-              className="inline-flex min-h-9 items-center rounded-full border border-line px-3 text-[13px] text-ink transition-colors hover:border-violet/50"
+              className="inline-flex min-h-9 items-center rounded-full border border-line px-3 text-body-sm text-ink transition-colors hover:border-violet/50"
             >
               {item.skill.name}
             </Link>
@@ -73,7 +73,7 @@ function StageRow({ stage }: { stage: RoadmapStage }) {
         ))}
       </ul>
       {stage.unlocks.length > 0 && (
-        <p className="mt-2 text-[12px] leading-relaxed text-faint">Libera: {listPt(stage.unlocks.map((s) => s.name))}</p>
+        <p className="mt-2 text-label leading-relaxed text-faint">Libera: {listPt(stage.unlocks.map((s) => s.name))}</p>
       )}
     </li>
   )
@@ -100,7 +100,7 @@ export function RoadmapView() {
                   <Eyebrow>
                     <span id="now-heading">Agora · etapa 1</span>
                   </Eyebrow>
-                  <span className="font-mono text-[12px] text-faint tabular">{weeks(now)}</span>
+                  <span className="font-mono text-label text-faint tabular">{weeks(now)}</span>
                 </div>
                 <ul className="mt-1 divide-y divide-line/70">
                   {now.skills.map((item) => (
@@ -108,7 +108,7 @@ export function RoadmapView() {
                   ))}
                 </ul>
                 {now.unlocks.length > 0 && (
-                  <p className="border-t border-line/70 px-5 py-3 text-[13px] leading-relaxed text-mute">
+                  <p className="border-t border-line/70 px-5 py-3 text-body-sm leading-relaxed text-mute">
                     <Lock size={13} className="mr-1.5 inline -translate-y-px text-faint" aria-hidden />
                     Ao terminar, libera: {listPt(now.unlocks.map((s) => s.name))}
                   </p>
@@ -117,8 +117,8 @@ export function RoadmapView() {
             </section>
           ) : (
             <Card className="p-5">
-              <p className="text-[16px] text-ink">Nada novo para aprender no caminho olímpico</p>
-              <p className="mt-1 text-[14px] text-mute">Todas as habilidades estão prontas para desafios ou dominadas.</p>
+              <p className="text-body-xl text-ink">Nada novo para aprender no caminho olímpico</p>
+              <p className="mt-1 text-body text-mute">Todas as habilidades estão prontas para desafios ou dominadas.</p>
             </Card>
           )}
 
@@ -132,7 +132,7 @@ export function RoadmapView() {
                   <li key={skill.id}>
                     <Link
                       to={`/habilidade/${skill.id}`}
-                      className="inline-flex min-h-9 items-center rounded-full border border-violet/40 px-3 text-[13px] text-ink hover:border-violet"
+                      className="inline-flex min-h-9 items-center rounded-full border border-violet/40 px-3 text-body-sm text-ink hover:border-violet"
                     >
                       {skill.name}
                     </Link>
@@ -169,7 +169,7 @@ export function RoadmapView() {
             </section>
           )}
           {roadmap.notes.length > 0 && (
-            <ul className="space-y-1 px-1 text-[12px] leading-relaxed text-faint">
+            <ul className="space-y-1 px-1 text-label leading-relaxed text-faint">
               {roadmap.notes.map((note) => (
                 <li key={note}>{note}</li>
               ))}
@@ -178,16 +178,16 @@ export function RoadmapView() {
         </div>
       </div>
 
-      <p className="mt-10 text-center text-[12px] leading-relaxed text-faint">
+      <p className="mt-10 text-center text-label leading-relaxed text-faint">
         Caminho calculado pelo Atlas com o que você sabe, os pré-requisitos e as suas prioridades. Muda conforme você avança.
         Semanas estimadas pelos tempos nominais do material do curso, sem as datas do curso.
       </p>
       <div className="mt-2 flex justify-center gap-4">
-        <Link to="/trilha?ver=habilidades" className="flex h-10 items-center gap-1 text-[13px] text-mute hover:text-ink">
+        <Link to="/trilha?ver=habilidades" className="flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink">
           Todas as habilidades
           <ChevronRight size={15} aria-hidden />
         </Link>
-        <Link to="/desafios" className="flex h-10 items-center gap-1 text-[13px] text-mute hover:text-ink">
+        <Link to="/desafios" className="flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink">
           Banco olímpico
           <ChevronRight size={15} aria-hidden />
         </Link>

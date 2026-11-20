@@ -10,7 +10,7 @@ import { OrbitRing } from '../components/OrbitRing'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { problemIdOf, ProblemTaskRow } from '../components/SessionProblem'
 import { TogglePill } from '../components/SkillMeta'
-import { Button, ButtonLink, Card, Eyebrow, Page } from '../components/ui'
+import { Button, ButtonLink, Card, Eyebrow, Notice, Page, ScreenHeader, Section } from '../components/ui'
 import { ViewSwitch } from '../components/ViewSwitch'
 import { BAND_LABEL } from '../curriculum/evidence'
 import { STAGE_LABEL } from '../curriculum/knowledge'
@@ -33,23 +33,22 @@ import { setOnlyProblems, useTodayChoices } from '../state/today'
 const EXAMS_ON_TODAY = 2
 
 /** Bloco secundário: título pequeno, atalho à direita e conteúdo enxuto. */
-function Section({ id, title, link, children }: { id: string; title: string; link: { to: string; label: string }; children: ReactNode }) {
+function SecondarySection({ id, title, link, children }: { id: string; title: string; link: { to: string; label: string }; children: ReactNode }) {
   return (
-    <section aria-labelledby={id}>
-      <div className="flex items-center justify-between px-1">
-        <Eyebrow>
-          <span id={id}>{title}</span>
-        </Eyebrow>
+    <Section
+      heading={{ id, title }}
+      action={
         <Link
           to={link.to}
-          className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-[13px] text-mute transition-colors hover:text-ink"
+          className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-body-sm text-mute transition-colors hover:text-ink"
         >
           {link.label}
           <ChevronRight size={15} aria-hidden />
         </Link>
-      </div>
+      }
+    >
       {children}
-    </section>
+    </Section>
   )
 }
 
@@ -63,7 +62,7 @@ function UpcomingExams() {
   const next = upcoming.filter((e, i) => i < EXAMS_ON_TODAY || e.date === cut)
 
   return (
-    <Section id="exams-heading" title="Provas" link={{ to: '/agenda', label: 'Agenda' }}>
+    <SecondarySection id="exams-heading" title="Provas" link={{ to: '/agenda', label: 'Agenda' }}>
       {next.length > 0 ? (
         <ul>
           {next.map((exam, i) => {
@@ -71,11 +70,11 @@ function UpcomingExams() {
             return (
               <li key={exam.id} className={cn(i > 0 && 'border-t border-line/60')}>
                 <Link to={`/agenda?dia=${exam.date}`} className="flex min-h-11 items-center gap-3 px-1 py-1.5">
-                  <span className="min-w-0 flex-1 truncate text-[15px] text-ink">
+                  <span className="min-w-0 flex-1 truncate text-body-lg text-ink">
                     {exam.subject}
                     <span className="text-faint"> · {EXAM_TYPE_LABEL[exam.type]}</span>
                   </span>
-                  <span className={cn('shrink-0 font-mono text-[12px] tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
+                  <span className={cn('shrink-0 font-mono text-label tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
                     {untilLabel(days)}
                   </span>
                 </Link>
@@ -84,9 +83,9 @@ function UpcomingExams() {
           })}
         </ul>
       ) : (
-        <p className="px-1 py-1.5 text-[14px] text-faint">Nenhuma prova marcada.</p>
+        <p className="px-1 py-1.5 text-body text-faint">Nenhuma prova marcada.</p>
       )}
-    </Section>
+    </SecondarySection>
   )
 }
 
@@ -95,8 +94,8 @@ function Reviews() {
   const catalog = useCatalog()
   const { due, upcoming } = splitReviews(state, catalog)
   return (
-    <Section id="reviews-heading" title="Revisões" link={{ to: '/revisao', label: 'Abrir' }}>
-      <Link to="/revisao" className="flex min-h-11 items-center gap-2 px-1 py-1.5 text-[15px]">
+    <SecondarySection id="reviews-heading" title="Revisões" link={{ to: '/revisao', label: 'Abrir' }}>
+      <Link to="/revisao" className="flex min-h-11 items-center gap-2 px-1 py-1.5 text-body-lg">
         {due.length > 0 ? (
           <>
             <span className="size-1.5 rounded-full bg-violet" aria-hidden />
@@ -105,10 +104,10 @@ function Reviews() {
         ) : upcoming.length > 0 ? (
           <span className="text-faint">Próxima {relativeDay(upcoming[0].dueAt)}</span>
         ) : (
-          <span className="text-[14px] text-faint">Nenhuma revisão marcada.</span>
+          <span className="text-body text-faint">Nenhuma revisão marcada.</span>
         )}
       </Link>
-    </Section>
+    </SecondarySection>
   )
 }
 
@@ -117,11 +116,11 @@ function StartingPoint() {
   const { knowledge } = useSkills()
   if (knowledge.onboardedAt) return null
   return (
-    <Section id="start-heading" title="Ponto de partida" link={{ to: '/ponto-de-partida', label: 'Definir' }}>
-      <p className="px-1 py-1.5 text-[14px] leading-relaxed text-mute">
+    <SecondarySection id="start-heading" title="Ponto de partida" link={{ to: '/ponto-de-partida', label: 'Definir' }}>
+      <p className="px-1 py-1.5 text-body leading-relaxed text-mute">
         O Atlas ainda não sabe o que você já conhece. Responda por área para ele organizar o seu caminho.
       </p>
-    </Section>
+    </SecondarySection>
   )
 }
 
@@ -139,7 +138,7 @@ function SkillFocus() {
   const progress = progressOf(state, items)
   const activeIndex = items.findIndex((i) => statusOf(state, i.id) !== 'done')
   return (
-    <Section id="focus-heading" title="Habilidade em foco" link={{ to: `/habilidade/${focus.skill.id}`, label: 'Ver' }}>
+    <SecondarySection id="focus-heading" title="Habilidade em foco" link={{ to: `/habilidade/${focus.skill.id}`, label: 'Ver' }}>
       <Link
         to={`/habilidade/${focus.skill.id}`}
         className="mt-1 flex items-center gap-4 rounded-card px-1 py-1 transition-colors hover:bg-white/[0.02]"
@@ -151,14 +150,14 @@ function SkillFocus() {
           className="w-[148px] shrink-0"
         />
         <span className="min-w-0 flex-1">
-          <span className="block text-[12px] text-violet-soft">{STAGE_LABEL[status.stage]}</span>
-          <span className="mt-0.5 block text-[15px] leading-snug text-ink">{focus.skill.name}</span>
-          <span className="mt-1 block text-[13px] text-mute tabular">
+          <span className="block text-label text-violet-soft">{STAGE_LABEL[status.stage]}</span>
+          <span className="mt-0.5 block text-body-lg leading-snug text-ink">{focus.skill.name}</span>
+          <span className="mt-1 block text-body-sm text-mute tabular">
             {progress.done} de {progress.total} do material
           </span>
         </span>
       </Link>
-    </Section>
+    </SecondarySection>
   )
 }
 
@@ -234,8 +233,8 @@ function PlanCard({ plans }: { plans: Plans }) {
     return (
       <Card className="p-5">
         <Eyebrow>Matemática</Eyebrow>
-        <p className="mt-2 font-display text-[20px] font-medium leading-snug text-ink">Hoje sem matemática</p>
-        <p className="mt-1 text-[14px] leading-relaxed text-mute">
+        <p className="mt-2 font-display text-heading-sm font-medium leading-snug text-ink">Hoje sem matemática</p>
+        <p className="mt-1 text-body leading-relaxed text-mute">
           {blockedToday.kind === 'eve'
             ? `Amanhã tem prova de ${listPt(blockedToday.subjects)}: hoje a prioridade é a escola.`
             : `Hoje tem prova de ${listPt(blockedToday.subjects)}.`}{' '}
@@ -244,7 +243,7 @@ function PlanCard({ plans }: { plans: Plans }) {
         {plans.upcoming && (
           <Link
             to="/semana"
-            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-[14px] text-mute hover:text-ink"
+            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink"
           >
             <span className="text-faint">Próxima sessão:</span>
             <span className="min-w-0 flex-1 truncate text-ink">{formatDay(plans.upcoming.date)}</span>
@@ -261,8 +260,8 @@ function PlanCard({ plans }: { plans: Plans }) {
     return (
       <Card className="p-5">
         <Eyebrow>Plano da semana</Eyebrow>
-        <p className="mt-2 font-display text-[20px] font-medium leading-snug text-ink">Nenhuma sessão planejada</p>
-        <ul className="mt-2 space-y-1 text-[14px] leading-relaxed text-mute">
+        <p className="mt-2 font-display text-heading-sm font-medium leading-snug text-ink">Nenhuma sessão planejada</p>
+        <ul className="mt-2 space-y-1 text-body leading-relaxed text-mute">
           {[...new Set(reasons)].slice(0, 3).map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
@@ -273,7 +272,7 @@ function PlanCard({ plans }: { plans: Plans }) {
         {next && (
           <Link
             to={`/habilidade/${next.skill.id}`}
-            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-[14px] text-mute hover:text-ink"
+            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink"
           >
             <span className="text-faint">Agora no caminho:</span>
             <span className="min-w-0 flex-1 truncate">{next.skill.name}</span>
@@ -307,12 +306,12 @@ function PlanCard({ plans }: { plans: Plans }) {
       <div className="px-5 pt-5">
         <div className="flex items-center justify-between gap-3">
           <Eyebrow>{isToday ? `Sessão de hoje · ${kind}` : 'Próxima sessão'}</Eyebrow>
-          <span className="font-mono text-[12px] text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
+          <span className="font-mono text-label text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
         </div>
-        <p className="mt-2 font-display text-[21px] font-medium leading-snug tracking-[-0.01em] text-ink">
+        <p className="mt-2 font-display text-[length:calc(var(--text-heading-sm)+1px)] font-medium leading-snug tracking-[-0.01em] text-ink">
           {isToday ? (first ? (first.source === 'review' ? `Revisar: ${first.title}` : first.title) : 'Sessão concluída') : formatDay(session.date)}
         </p>
-        <p className="mt-1 text-[13px] text-faint">
+        <p className="mt-1 text-body-sm text-faint">
           {isToday
             ? first
               ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
@@ -320,7 +319,7 @@ function PlanCard({ plans }: { plans: Plans }) {
             : `${kind} · ${session.tasks.length} ${session.tasks.length === 1 ? 'atividade' : 'atividades'}`}
         </p>
         {problemMinutes > 0 && (
-          <p className="mt-1 text-[13px] text-faint">
+          <p className="mt-1 text-body-sm text-faint">
             Tempo olímpico: {minutesLabel(problemMinutes)} de problemas
             {unMinutes > 0 ? ` · ${minutesLabel(unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
           </p>
@@ -343,20 +342,20 @@ function PlanCard({ plans }: { plans: Plans }) {
                   {group.skillId ? (
                     <>
                       <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
-                        <span className="text-[14px] font-medium text-ink">{group.skillName}</span>
+                        <span className="text-body font-medium text-ink">{group.skillName}</span>
                         {group.band && (
-                          <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-[11px] text-ink">{BAND_LABEL[group.band]}</span>
+                          <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-caption-lg text-ink">{BAND_LABEL[group.band]}</span>
                         )}
                         {group.step && (
-                          <span className="rounded-full border border-violet/40 px-2 py-0.5 text-[11px] text-violet-soft">{STAGE_LABEL[group.step]}</span>
+                          <span className="rounded-full border border-violet/40 px-2 py-0.5 text-caption-lg text-violet-soft">{STAGE_LABEL[group.step]}</span>
                         )}
                       </Link>
-                      {group.reason && <p className="mt-1 text-[12px] leading-relaxed text-mute">Por quê: {group.reason}</p>}
-                      {group.unReason && <p className="text-[12px] leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
-                      {group.olympic && <p className="text-[12px] leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
+                      {group.reason && <p className="mt-1 text-label leading-relaxed text-mute">Por quê: {group.reason}</p>}
+                      {group.unReason && <p className="text-label leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
+                      {group.olympic && <p className="text-label leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
                     </>
                   ) : (
-                    <p className="text-[12px] font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
+                    <p className="text-label font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
                   )}
                 </div>
                 <ul>
@@ -381,7 +380,7 @@ function PlanCard({ plans }: { plans: Plans }) {
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="mx-5 flex h-10 items-center text-[13px] text-mute hover:text-ink"
+              className="mx-5 flex h-10 items-center text-body-sm text-mute hover:text-ink"
               aria-expanded={expanded}
             >
               {expanded ? 'Mostrar menos' : `Ver todas (${pending.length})`}
@@ -404,7 +403,7 @@ function PlanCard({ plans }: { plans: Plans }) {
               </ButtonLink>
             )}
             {session.tasks.some((t) => t.estimated) && (
-              <p className="mt-3 text-center text-[12px] text-faint">Tempos são estimativas nominais do material.</p>
+              <p className="mt-3 text-center text-label text-faint">Tempos são estimativas nominais do material.</p>
             )}
           </div>
         </>
@@ -414,7 +413,7 @@ function PlanCard({ plans }: { plans: Plans }) {
         <div className="px-5 pb-5 pt-3">
           <AttemptFollowUp />
           {plans.upcoming && (
-            <p className="text-[14px] text-mute">
+            <p className="text-body text-mute">
               Próxima sessão: <span className="text-ink">{formatDay(plans.upcoming.date)}</span>
             </p>
           )}
@@ -422,7 +421,7 @@ function PlanCard({ plans }: { plans: Plans }) {
       )}
 
       {done.length > 0 && pending.length > 0 && (
-        <p className="border-t border-line/70 px-5 py-3 text-[13px] text-faint">
+        <p className="border-t border-line/70 px-5 py-3 text-body-sm text-faint">
           Feitas hoje: {done.map((t) => t.title).join(' · ')}
         </p>
       )}
@@ -439,7 +438,7 @@ function PlanNotices({ plans }: { plans: Plans }) {
   ]
   if (!notices.length) return null
   return (
-    <div className="mt-4 space-y-1 rounded-2xl border border-line px-4 py-3 text-[13px] leading-relaxed text-mute">
+    <Notice className="mt-4 space-y-1">
       {notices.map((n) => (
         <p key={`${n.code}:${n.message}`}>{n.message}</p>
       ))}
@@ -457,7 +456,7 @@ function PlanNotices({ plans }: { plans: Plans }) {
           </Link>
         )}
       </div>
-    </div>
+    </Notice>
   )
 }
 
@@ -474,7 +473,7 @@ function SchoolToday({ plans }: { plans: Plans }) {
           <Eyebrow>
             <span id="school-heading">{eve ? 'Escola hoje · véspera' : 'Escola hoje'}</span>
           </Eyebrow>
-          <span className="font-mono text-[12px] text-faint tabular">{pending ? `~${minutesLabel(pending)}` : 'feito'}</span>
+          <span className="font-mono text-label text-faint tabular">{pending ? `~${minutesLabel(pending)}` : 'feito'}</span>
         </div>
         <ul className="mt-2 px-3 pb-2">
           {blocks.map((block) => (
@@ -513,7 +512,7 @@ export default function TodayPage() {
           <div className="flex items-center gap-2">
             <Link
               to="/progresso"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-[12px] font-medium text-mute transition-colors hover:text-ink"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-label font-medium text-mute transition-colors hover:text-ink"
             >
               <ChartColumn size={14} className="text-violet-soft" aria-hidden />
               Progresso
@@ -524,17 +523,13 @@ export default function TodayPage() {
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
           <div>
-            <div className="pb-2 pt-6">
-              <p className="text-[13px] text-faint">{formatToday()}</p>
-              <h1
-                className={cn(
-                  'mt-1 text-balance font-display font-medium leading-tight tracking-[-0.025em] text-ink',
-                  greeting.length > 32 ? 'text-[24px]' : 'text-[30px]',
-                )}
-              >
-                {bank.status === 'ready' ? greeting : 'Seu treino de hoje'}
-              </h1>
-            </div>
+            <ScreenHeader
+              layout="dated"
+              eyebrow={<p className="text-body-sm text-faint">{formatToday()}</p>}
+              title={bank.status === 'ready' ? greeting : 'Seu treino de hoje'}
+              titleClassName="text-balance"
+              compact={greeting.length > 32}
+            />
             <div className="mt-4">
               <ViewSwitch />
             </div>
@@ -556,7 +551,7 @@ export default function TodayPage() {
             {bank.status === 'ready' && <PlanNotices plans={plans} />}
           </div>
 
-          <aside className="mt-8 space-y-7 lg:mt-[92px]">
+          <aside className="mt-8 space-y-7 lg:mt-plan-column-offset">
             {bank.status === 'ready' && <StartingPoint />}
             <UpcomingExams />
             <Reviews />

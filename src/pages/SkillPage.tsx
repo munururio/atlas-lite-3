@@ -9,7 +9,7 @@ import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, ProblemSo
 import { ProblemStatement } from '../components/ProblemText'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
-import { Card, Eyebrow, IconButton, Page } from '../components/ui'
+import { Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import { BAND_LABEL } from '../curriculum/evidence'
 import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
 import { attemptLabel, attemptMeaning, challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges, type AttemptMeaning } from '../curriculum/olympic'
@@ -40,8 +40,8 @@ const day = (iso: string) => {
 function Row({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2.5">
-      <span className="shrink-0 text-[13px] text-faint">{label}</span>
-      <span className="min-w-0 text-right text-[14px] text-ink">{children}</span>
+      <span className="shrink-0 text-body-sm text-faint">{label}</span>
+      <span className="min-w-0 text-right text-body text-ink">{children}</span>
     </div>
   )
 }
@@ -126,22 +126,28 @@ function SkillPageContent() {
         </IconButton>
       </div>
 
-      <p className="pt-4 text-[13px] text-faint">{areaById.get(skill.area)?.name}</p>
-      <h1 className="mt-1 font-display text-[26px] font-medium leading-tight tracking-[-0.02em] text-ink">{skill.name}</h1>
-      <p className="mt-2 text-[15px] leading-relaxed text-mute">{skill.summary}</p>
+      <ScreenHeader
+        variant="detail"
+        compact
+        eyebrow={<p className="pt-4 text-body-sm text-faint">{areaById.get(skill.area)?.name}</p>}
+        title={skill.name}
+        titleClassName="mt-1"
+      >
+        <p className="mt-2 text-body-lg leading-relaxed text-mute">{skill.summary}</p>
+      </ScreenHeader>
 
       <Card className="mt-6 p-5">
         <div className="flex items-center justify-between gap-3">
           <Eyebrow>Agora</Eyebrow>
           <StageBadge status={status} />
         </div>
-        <p className="mt-2 text-[17px] leading-snug text-ink">
+        <p className="mt-2 text-[length:calc(var(--text-body-xl)+1px)] leading-snug text-ink">
           {missing.length && !isAvailable(status.stage)
             ? `Antes: ${missing.map((id) => skillById.get(id)!.name).join(', ')}`
             : STAGE_STEP[status.stage]}
         </p>
         {status.reasons.length > 0 && (
-          <ul className="mt-3 space-y-1 text-[13px] leading-relaxed text-faint">
+          <ul className="mt-3 space-y-1 text-body-sm leading-relaxed text-faint">
             {status.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}
@@ -154,7 +160,7 @@ function SkillPageContent() {
           <Eyebrow className="px-1">
             <span id="practice-heading">{optionalPractice ? 'Prática opcional no curso' : 'Praticar no curso'}</span>
           </Eyebrow>
-          <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
+          <p className="mt-2 px-1 text-body-sm leading-relaxed text-faint">
             {knowsTheory
               ? 'Direto nos exercícios, sem rever a teoria. Diga como foi ao terminar: isso ajusta o seu caminho.'
               : 'Depois da teoria. Diga como foi ao terminar: isso ajusta o seu caminho.'}
@@ -164,9 +170,9 @@ function SkillPageContent() {
               <li key={item.id}>
                 <Link to={`/estudar/${item.id}`} className="flex min-h-14 items-center gap-3 px-4 py-2.5 transition-colors hover:bg-white/[0.025]">
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] text-ink">{item.title}</span>
-                    <span className="mt-0.5 flex items-center gap-2 text-[12px] text-faint">
-                      <TypeTag type={item.type} custom={item.custom} className="text-[12px]" />
+                    <span className="block truncate text-body text-ink">{item.title}</span>
+                    <span className="mt-0.5 flex items-center gap-2 text-label text-faint">
+                      <TypeTag type={item.type} custom={item.custom} />
                       <span className="font-mono">{catalog.moduleById.get(item.moduleId)?.code}</span>
                     </span>
                   </span>
@@ -176,13 +182,13 @@ function SkillPageContent() {
             ))}
           </ul>
           {practice.length > PRACTICE_PREVIEW && (
-            <p className="mt-2 px-1 text-[12px] text-faint">E mais {practice.length - PRACTICE_PREVIEW} no material abaixo.</p>
+            <p className="mt-2 px-1 text-label text-faint">E mais {practice.length - PRACTICE_PREVIEW} no material abaixo.</p>
           )}
         </section>
       )}
 
       {practiceOff && materials.fixacao.length + materials.embasamento.length > 0 && (
-        <p className="mt-8 px-1 text-[13px] leading-relaxed text-faint">
+        <p className="mt-8 px-1 text-body-sm leading-relaxed text-faint">
           Exercícios do curso desligados para o que você já sabe.{' '}
           <Link to="/ponto-de-partida" className="text-mute underline underline-offset-2 hover:text-ink">
             Mudar no ponto de partida
@@ -195,18 +201,18 @@ function SkillPageContent() {
           <Eyebrow>
             <span id="challenge-heading">Desafios olímpicos · nível 3</span>
           </Eyebrow>
-          <Link to="/desafios" className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-[13px] text-mute hover:text-ink">
+          <Link to="/desafios" className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-body-sm text-mute hover:text-ink">
             Banco
             <ChevronRight size={15} aria-hidden />
           </Link>
         </div>
         {bank.status !== 'ready' ? <BankStatus /> : next ? (
           <Card className="mt-3 p-4">
-            <p className="text-[15px] font-medium text-ink">{problemLabel(next.problem)}</p>
+            <p data-testid="next-challenge-title" className="text-body-lg font-medium text-ink">{problemLabel(next.problem)}</p>
             <div className="mt-1.5">
               <DifficultyDots value={next.problem.difficulty} />
             </div>
-            {next.attempts.length > 0 && <p className="mt-1 text-[12px] text-faint">{next.attempts.length} tentativa(s) antes</p>}
+            {next.attempts.length > 0 && <p className="mt-1 text-label text-faint">{next.attempts.length} tentativa(s) antes</p>}
             {next.problem.warning && <div className="mt-3"><ProblemWarning problem={next.problem} /></div>}
             {next.problem.content && <div className="mt-3"><ProblemStatement content={next.problem.content} /></div>}
             <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -218,7 +224,7 @@ function SkillPageContent() {
             </div>
           </Card>
         ) : (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body leading-relaxed text-faint">
             {!readyForChallenges(status.stage)
               ? knowsTheory
                 ? // com a teoria conhecida, os problemas já entram na sessão, pela faixa de trabalho (plano D8 e D10)
@@ -230,12 +236,12 @@ function SkillPageContent() {
                   ? 'Você resolveu sozinho todos os desafios cadastrados desta habilidade.'
                   : 'Nenhum desafio cadastrado para esta habilidade. O Atlas não inventa problemas: cadastre um com fonte e link.'}
             {!readyForChallenges(status.stage) && knowsTheory && (
-              <Link to="/" className="mt-2 block text-[13px] text-mute underline underline-offset-2 hover:text-ink">
+              <Link to="/" className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink">
                 Ver a sessão de hoje
               </Link>
             )}
             {readyForChallenges(status.stage) && gap !== undefined && (
-              <Link to={`/desafios?nova=1&habilidade=${skill.id}`} className="mt-2 block text-[13px] text-mute underline underline-offset-2 hover:text-ink">
+              <Link to={`/desafios?nova=1&habilidade=${skill.id}`} className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink">
                 Cadastrar um desafio
               </Link>
             )}
@@ -246,7 +252,7 @@ function SkillPageContent() {
           <ul className="mt-3 space-y-1 px-1" aria-label="Desafios já tentados">
             {attempted.map((c) => (
               <li key={c.problem.id} className="flex flex-wrap items-center justify-between gap-x-3">
-                <span className="min-w-0 text-[13px] text-mute">
+                <span className="min-w-0 text-body-sm text-mute">
                   {problemLabel(c.problem)} <span className="text-faint">· {attemptLabel(c.attempts.at(-1)!)}</span>
                 </span>
                 <ProblemSolution problem={c.problem} />
@@ -262,7 +268,7 @@ function SkillPageContent() {
         <Eyebrow className="px-1">
           <span id="bands-heading">Evidência por faixa</span>
         </Eyebrow>
-        <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
+        <p className="mt-2 px-1 text-body-sm leading-relaxed text-faint">
           Uma faixa é conquistada com 3 problemas diferentes resolvidos sozinho, de 2 tipos ou fontes, em dias separados por uma semana. Com dica não conta.
         </p>
         <BandLadder evidence={view.evidence.get(skill.id)!} />
@@ -283,7 +289,7 @@ function SkillPageContent() {
             {status.fixacao.total || status.embasamento.total ? (
               <>
                 {`Fixação ${status.fixacao.done}/${status.fixacao.total} · Embasamento ${status.embasamento.done}/${status.embasamento.total}`}
-                {resultsLine && <span className="mt-0.5 block text-[12px] text-faint">{resultsLine}</span>}
+                {resultsLine && <span className="mt-0.5 block text-label text-faint">{resultsLine}</span>}
               </>
             ) : (
               <span className="text-faint">sem exercícios no curso</span>
@@ -295,7 +301,7 @@ function SkillPageContent() {
             )}
           </Row>
           <div className="py-4">
-            <p id="declare-heading" className="mb-2 text-[13px] text-faint">
+            <p id="declare-heading" className="mb-2 text-body-sm text-faint">
               Como você se avalia hoje
             </p>
             <LevelPicker
@@ -327,13 +333,13 @@ function SkillPageContent() {
         </Eyebrow>
         <ul className="mt-3 space-y-2 px-1">
           {skill.objectives.map((goal) => (
-            <li key={goal} className="flex gap-3 text-[15px] leading-snug text-ink">
+            <li key={goal} className="flex gap-3 text-body-lg leading-snug text-ink">
               <span className="mt-2 size-1.5 shrink-0 rounded-full bg-violet" aria-hidden />
               {goal}
             </li>
           ))}
         </ul>
-        <p className="mt-4 px-1 text-[14px] leading-relaxed text-mute">
+        <p className="mt-4 px-1 text-body leading-relaxed text-mute">
           <span className="text-faint">Por que importa: </span>
           {skill.olympic}
         </p>
@@ -353,8 +359,8 @@ function SkillPageContent() {
                       <Link to={`/habilidade/${pre.id}`} className="flex min-h-12 items-center gap-3 px-1 py-1.5">
                         <span className={cn('size-2 shrink-0 rounded-full', ok ? 'bg-violet' : 'border border-line')} aria-hidden />
                         <span className="min-w-0 flex-1">
-                          <span className="block text-[14px] text-ink">{pre.name}</span>
-                          <span className="block text-[12px] text-faint">{p.reason}</span>
+                          <span className="block text-body text-ink">{pre.name}</span>
+                          <span className="block text-label text-faint">{p.reason}</span>
                         </span>
                         <span className="sr-only">{ok ? 'disponível' : 'ainda não'}</span>
                         <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
@@ -371,7 +377,7 @@ function SkillPageContent() {
               <ul className="mt-2">
                 {unlocks.map((next) => (
                   <li key={next.id}>
-                    <Link to={`/habilidade/${next.id}`} className="flex min-h-11 items-center gap-3 px-1 py-1.5 text-[14px] text-mute hover:text-ink">
+                    <Link to={`/habilidade/${next.id}`} className="flex min-h-11 items-center gap-3 px-1 py-1.5 text-body text-mute hover:text-ink">
                       <span className="min-w-0 flex-1">{next.name}</span>
                       <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
                     </Link>
@@ -392,10 +398,10 @@ function SkillPageContent() {
             {byModule.map(({ module, lessons, fixacao, embasamento }, i) => (
               <li key={module.id} className={cn(i > 0 && 'border-t border-line/70')}>
                 <Link to={`/trilha/${module.id}`} className="flex min-h-16 items-center gap-4 px-4 py-3 transition-colors hover:bg-white/[0.025]">
-                  <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
+                  <span className="w-12 shrink-0 font-mono text-label text-faint">{module.code}</span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[15px] text-ink">{module.title}</span>
-                    <span className="mt-0.5 block text-[12px] text-faint">
+                    <span className="block truncate text-body-lg text-ink">{module.title}</span>
+                    <span className="mt-0.5 block text-label text-faint">
                       {[lessons && `${lessons} aulas`, fixacao && `Fixação ${fixacao}`, embasamento && `Embasamento ${embasamento}`].filter(Boolean).join(' · ')}
                     </span>
                   </span>
@@ -405,9 +411,9 @@ function SkillPageContent() {
             ))}
           </ul>
         ) : (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] text-faint">Sem material do curso no curso.</p>
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body text-faint">Sem material do curso no curso.</p>
         )}
-        <p className="mt-3 px-1 text-[12px] leading-relaxed text-faint">
+        <p className="mt-3 px-1 text-label leading-relaxed text-faint">
           {skill.note ? `${skill.note} ` : ''}Vínculo com as aulas inferido pelo Atlas a partir dos títulos do curso.
         </p>
       </section>

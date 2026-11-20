@@ -81,11 +81,11 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
         aria-modal="true"
         aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative max-h-[88dvh] w-full animate-sheet overflow-y-auto rounded-t-[28px] border border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+20px)] pt-3 shadow-card outline-none md:max-w-[440px] md:rounded-[24px] md:pb-6"
+        className="relative max-h-[88dvh] w-full animate-sheet overflow-y-auto rounded-t-[28px] border border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset))] pt-3 shadow-card outline-none md:max-w-[440px] md:rounded-[24px] md:pb-6"
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line md:hidden" aria-hidden />
         <div className="flex items-center justify-between gap-3 pb-2">
-          <h2 id={titleId} className="font-display text-[19px] font-medium text-ink">
+          <h2 id={titleId} className="font-display text-[length:calc(var(--text-heading-xs)+1px)] font-medium text-ink">
             {title}
           </h2>
           <IconButton label="Fechar" onClick={onClose} className="-mr-2">

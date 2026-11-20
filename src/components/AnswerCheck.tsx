@@ -4,9 +4,8 @@ import { ANSWER_CHOICES } from '../curriculum/answer'
 import { checkItem, formatItemAnswer, isFilled, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
 import type { OlympicProblem } from '../curriculum/olympic'
 import { cn } from '../lib/cn'
-import { inputClass } from './ModuleForms'
 import { ProblemSolution } from './OlympicItems'
-import { Button } from './ui'
+import { Button, inputClass } from './ui'
 
 /** O que cada item mostra depois de conferido. "Bateu" e "Não bateu" só saem de uma leitura segura; o resto é manual. */
 function feedbackOf(check: ItemCheck | undefined, claimed: boolean): string {
@@ -56,7 +55,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
   const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
   // `helpOpen`: a solução já foi aberta como ajuda ("Pedir dica"). O painel da ajuda É a solução, e a ajuda fica registrada; a
   // conferência não renderiza um segundo painel igual (um só painel e um só controle, no Banco e em Hoje).
-  const helpNote = <p className="text-[12px] leading-relaxed text-faint">Você já viu a solução pela ajuda (“Pedir dica”): ela fica no controle da ajuda, logo abaixo.</p>
+  const helpNote = <p className="text-label leading-relaxed text-faint">Você já viu a solução pela ajuda (“Pedir dica”): ela fica no controle da ajuda, logo abaixo.</p>
 
   const submit = (i: number) => {
     const check = checkItem(at(values, i) ?? '', items[i])
@@ -77,11 +76,11 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
 
   return (
     <div role="group" aria-labelledby={headingId} className="space-y-2 border-y border-line/70 py-3">
-      <h3 id={headingId} className="text-[14px] font-medium text-ink">Conferir resposta</h3>
+      <h3 id={headingId} className="text-body font-medium text-ink">Conferir resposta</h3>
       {problem.answer === undefined && problem.warning ? (
         // com aviso e sem resposta (ex.: questão anulada): nada é conferido nem tratado como demonstração
         <div className="space-y-2">
-          <p className="text-[13px] leading-relaxed text-mute">
+          <p className="text-body-sm leading-relaxed text-mute">
             Não há resposta para conferir nesta questão: veja o aviso acima. Sem conferência automática.
           </p>
           {/* só consulta: o gabarito mostra a anulação, não uma resolução. Não grava ajuda nem põe o problema em andamento. */}
@@ -90,7 +89,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
               href={problem.solutionUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex min-h-10 items-center gap-1.5 text-[13px] text-mute underline underline-offset-2 hover:text-ink"
+              className="inline-flex min-h-10 items-center gap-1.5 text-body-sm text-mute underline underline-offset-2 hover:text-ink"
             >
               Ver a anulação no gabarito oficial
               <ExternalLink size={14} aria-hidden />
@@ -100,7 +99,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
         </div>
       ) : problem.answer === undefined ? (
         <>
-          <p className="text-[13px] text-mute">{problem.content?.solution
+          <p className="text-body-sm text-mute">{problem.content?.solution
             ? 'Compare sua resolução com a solução da questão.'
             : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
           {helpOpen ? helpNote : <ProblemSolution problem={problem} />}
@@ -127,7 +126,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
           <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
             Ver resposta
           </Button>
-          <div role="status" className="space-y-1 text-[13px] text-ink">
+          <div role="status" className="space-y-1 text-body-sm text-ink">
             {choiceFeedback && <p>{choiceFeedback}</p>}
             <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {expectedChoice}</>}</p>
           </div>
@@ -135,7 +134,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
       ) : (
         <>
           {many && (
-            <p className="text-[12px] leading-relaxed text-faint">
+            <p className="text-label leading-relaxed text-faint">
               Cada item é conferido separadamente. {checkable.length < items.length && 'Nos itens sem campo (demonstração, construção, texto livre), o Atlas só mostra a solução e não julga.'}
             </p>
           )}
@@ -147,13 +146,13 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
               const canClaim = !isClaimed && (check?.status === 'nao-bateu' || check?.status === 'manual')
               const label = item.label ? `${item.label})` : ''
               const claimButton = canClaim && (
-                <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => claim(i)}>
+                <Button variant="ghost" className="h-auto min-h-10 py-1.5" onClick={() => claim(i)}>
                   Minha resposta equivale à oficial
                 </Button>
               )
               if (item.proof) {
                 return (
-                  <p key={i} role="group" aria-label={`Item ${item.label}`} className="text-[13px] leading-relaxed text-mute">
+                  <p key={i} role="group" aria-label={`Item ${item.label}`} className="text-body-sm leading-relaxed text-mute">
                     <span className="font-mono text-ink">{label}</span> {item.note ?? 'Sem campo de resposta (demonstração, construção ou texto livre). Compare com a solução.'}
                   </p>
                 )
@@ -162,7 +161,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
                 <div key={i} role="group" aria-label={many ? `Item ${item.label}` : undefined} className="space-y-2">
                   <form className="space-y-2" onSubmit={event => { event.preventDefault(); submit(i) }}>
                     <label className="block">
-                      <span className="mb-1.5 block text-[13px] text-mute">
+                      <span className="mb-1.5 block text-body-sm text-mute">
                         {many
                           ? <><span className="font-mono text-ink">{label}</span>{item.ask ? ` ${item.ask}` : ''}</>
                           : `Sua resposta${item.ask ? `: ${item.ask}` : ''}`}
@@ -175,24 +174,24 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
                       />
                     </label>
                     {item.disputed && (
-                      <p className="text-[12px] leading-relaxed text-faint">
+                      <p className="text-label leading-relaxed text-faint">
                         O aviso desta questão diz que a solução oficial tem erro: o Atlas só confirma o que bate com o gabarito oficial.
                       </p>
                     )}
                     <Button type="submit" disabled={!(at(values, i) ?? '').trim()}>Conferir</Button>
                   </form>
                   {many ? (
-                    <p role="status" className="text-[13px] text-ink">{feedback}</p>
+                    <p role="status" className="text-body-sm text-ink">{feedback}</p>
                   ) : (
                     // um item só: o retorno e a resposta revelada ficam no mesmo aviso, como sempre foi
-                    <div role="status" className="space-y-1 text-[13px] text-ink">
+                    <div role="status" className="space-y-1 text-body-sm text-ink">
                       {feedback && <p>{feedback}</p>}
                       <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {reveal[0]}</>}</p>
                     </div>
                   )}
                   {claimButton}
                   {isClaimed && (
-                    <Button variant="ghost" className="h-auto min-h-10 py-1.5 text-[13px]" onClick={() => setClaimed(list => patch(list, i, false))}>
+                    <Button variant="ghost" className="h-auto min-h-10 py-1.5" onClick={() => setClaimed(list => patch(list, i, false))}>
                       Desfazer a marcação
                     </Button>
                   )}
@@ -205,7 +204,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
             Ver resposta
           </Button>
           {many && (
-            <div role="status" className="text-[13px] text-ink">
+            <div role="status" className="text-body-sm text-ink">
               <ul id={answerId} hidden={!revealed} className="space-y-0.5 wrap-anywhere">
                 {revealed && reveal.map(line => <li key={line}>{line}</li>)}
               </ul>
@@ -216,12 +215,12 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
               {/* só a abertura que veio de os campos terem sido preenchidos fica depois de apagar um campo; abrir pelo atalho de quem já
                   tinha tentativa não vira permanente: se o único registro for desfeito, a solução volta a ficar fechada */}
               <ProblemSolution problem={problem} onOpened={() => { if (eligible) setOpened(true) }} />
-              <p className="text-[12px] leading-relaxed text-faint">
+              <p className="text-label leading-relaxed text-faint">
                 Depois de responder, conferir a solução não conta como ajuda. Antes de responder, a solução só vem por “Pedir dica”.
               </p>
             </div>
           ) : (
-            <p className="text-[12px] leading-relaxed text-faint">
+            <p className="text-label leading-relaxed text-faint">
               A solução abre como conferência quando você preenche todos os itens com resposta e usa “Conferir” em cada um (não precisa acertar). Antes disso, só por “Pedir dica”.
             </p>
           ))}

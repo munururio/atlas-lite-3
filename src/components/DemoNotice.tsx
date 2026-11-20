@@ -22,7 +22,7 @@ export function DemoBadge({ className }: { className?: string }) {
         type="button"
         onClick={() => setOpen(true)}
         className={cn(
-          'inline-flex h-9 items-center gap-2 rounded-full border border-line px-3 text-[12px] font-medium text-mute transition-colors hover:text-ink',
+          'inline-flex h-9 items-center gap-2 rounded-full border border-line px-3 text-label font-medium text-mute transition-colors hover:text-ink',
           className,
         )}
       >
@@ -31,7 +31,7 @@ export function DemoBadge({ className }: { className?: string }) {
       </button>
 
       <Sheet open={open} onClose={close} title="Sobre os dados">
-        <div className="space-y-3 pb-2 text-[15px] leading-relaxed text-mute">
+        <div className="space-y-3 pb-2 text-body-lg leading-relaxed text-mute">
           <p>
             A trilha vem do seu curso: {catalogModules.length} módulos e {catalogItems.length} atividades, com os títulos e
             a ordem do material. O curso não é o catálogo inteiro do curso.
@@ -51,7 +51,7 @@ export function DemoBadge({ className }: { className?: string }) {
               </Button>
               <Button
                 variant="secondary"
-                className="flex-1 border-[#5a2a36] text-[#ff9aa8]"
+                className="flex-1 border-danger-border text-danger"
                 onClick={() => {
                   dispatch({ type: 'reset' })
                   close()

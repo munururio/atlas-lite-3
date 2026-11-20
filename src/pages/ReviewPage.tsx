@@ -3,10 +3,9 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, Eyebrow, Page, PageTitle } from '../components/ui'
+import { Button, Card, EmptyState, ListRow, Page, ScreenHeader, Section } from '../components/ui'
 import { demoReviewItemIds } from '../data/courseCatalog'
 import type { Review, ReviewResult } from '../data/types'
-import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
 import { splitReviews, useCatalog } from '../state/catalog'
 import { REVIEW_INTERVAL_DAYS, dispatch, useAtlasState } from '../state/store'
@@ -50,17 +49,16 @@ export default function ReviewPage() {
 
   return (
     <Page>
-      <PageTitle
+      <ScreenHeader
+        title="Revisão"
         aside={
           due.length > 0 && (
-            <span className="font-mono text-[13px] text-faint tabular" aria-label={`${due.length} para hoje`}>
+            <span className="font-mono text-body-sm text-faint tabular" aria-label={`${due.length} para hoje`}>
               {String(due.length).padStart(2, '0')}
             </span>
           )
         }
-      >
-        Revisão
-      </PageTitle>
+      />
 
       {current ? (
         <ReviewCard key={current.id} review={current} onAnswer={answer} early={!due.includes(current)} />
@@ -84,39 +82,33 @@ export default function ReviewPage() {
       )}
 
       {queue.length > 0 && (
-        <section className="mt-10" aria-labelledby="queue-heading">
-          <Eyebrow className="mb-3 px-1">
-            <span id="queue-heading">Na fila</span>
-          </Eyebrow>
+        <Section className="mt-10" heading={{ id: 'queue-heading', title: 'Na fila', className: 'mb-3 px-1' }}>
           <ul className="overflow-hidden rounded-card border border-line/80 bg-surface">
             {queue.slice(0, QUEUE_PREVIEW).map((review, i) => {
               const { item, module } = titleOf(review)
               if (!item || !module) return null
               return (
-                <li key={review.id} className={cn(i > 0 && 'border-t border-line/70')}>
+                <ListRow key={review.id} divided={i > 0}>
                   <button
                     type="button"
                     onClick={() => setSelectedId(review.id)}
                     className="flex min-h-14 w-full items-center gap-4 px-4 py-2.5 text-left transition-colors hover:bg-white/[0.025]"
                   >
-                    <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
-                    <span className="min-w-0 flex-1 truncate text-[15px] text-ink">{item.title}</span>
+                    <span className="w-12 shrink-0 font-mono text-label text-faint">{module.code}</span>
+                    <span className="min-w-0 flex-1 truncate text-body-lg text-ink">{item.title}</span>
                   </button>
-                </li>
+                </ListRow>
               )
             })}
           </ul>
           {queue.length > QUEUE_PREVIEW && (
-            <p className="mt-3 px-1 text-[13px] text-faint">+{queue.length - QUEUE_PREVIEW} depois destas</p>
+            <p className="mt-3 px-1 text-body-sm text-faint">+{queue.length - QUEUE_PREVIEW} depois destas</p>
           )}
-        </section>
+        </Section>
       )}
 
       {later.length > 0 && (
-        <section className="mt-10" aria-labelledby="upcoming-heading">
-          <Eyebrow className="mb-3 px-1">
-            <span id="upcoming-heading">Próximas</span>
-          </Eyebrow>
+        <Section className="mt-10" heading={{ id: 'upcoming-heading', title: 'Próximas', className: 'mb-3 px-1' }}>
           <ul className="space-y-1">
             {later.slice(0, QUEUE_PREVIEW).map((review) => {
               const { item, module } = titleOf(review)
@@ -127,20 +119,20 @@ export default function ReviewPage() {
                     type="button"
                     onClick={() => setSelectedId(review.id)}
                     aria-label={`Revisar antes: ${item.title}, vence ${relativeDay(review.dueAt)}`}
-                    className="flex min-h-11 w-full items-center gap-4 rounded-xl px-1 text-left text-[14px] transition-colors hover:bg-white/[0.025]"
+                    className="flex min-h-11 w-full items-center gap-4 rounded-xl px-1 text-left text-body transition-colors hover:bg-white/[0.025]"
                   >
-                    <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
+                    <span className="w-12 shrink-0 font-mono text-label text-faint">{module.code}</span>
                     <span className="min-w-0 flex-1 truncate text-mute">{item.title}</span>
-                    <span className="shrink-0 text-[13px] text-faint">{relativeDay(review.dueAt)}</span>
+                    <span className="shrink-0 text-body-sm text-faint">{relativeDay(review.dueAt)}</span>
                   </button>
                 </li>
               )
             })}
           </ul>
-        </section>
+        </Section>
       )}
 
-      {hasDemo && <p className="mt-10 text-center text-[12px] text-faint">Demonstração · intervalos fixos de 2 e 7 dias</p>}
+      {hasDemo && <p className="mt-10 text-center text-label text-faint">Demonstração · intervalos fixos de 2 e 7 dias</p>}
     </Page>
   )
 }
@@ -166,28 +158,28 @@ function ReviewCard({
     <Card className="animate-rise p-5">
       <div className="flex items-center justify-between gap-3">
         <span className="flex items-center gap-2">
-          <span className="font-mono text-[12px] text-violet-soft">{module.code}</span>
+          <span className="font-mono text-label text-violet-soft">{module.code}</span>
           <TypeTag type={item.type} custom={item.custom} />
         </span>
-        {review.demo && <span className="rounded-full border border-blue/30 px-2 py-0.5 text-[11px] text-blue-soft">demo</span>}
-        {early && !review.demo && <span className="text-[12px] text-faint">adiantada · vence {relativeDay(review.dueAt)}</span>}
+        {review.demo && <span className="rounded-full border border-blue/30 px-2 py-0.5 text-caption-lg text-blue-soft">demo</span>}
+        {early && !review.demo && <span className="text-label text-faint">adiantada · vence {relativeDay(review.dueAt)}</span>}
       </div>
 
       <Link to={`/estudar/${item.id}`} className="mt-4 block">
-        <p className="font-display text-[22px] font-medium leading-snug tracking-[-0.01em] text-ink">{item.title}</p>
-        <p className="mt-1 text-[14px] text-faint">{module.title}</p>
+        <p className="font-display text-[length:calc(var(--text-heading-sm)+2px)] font-medium leading-snug tracking-[-0.01em] text-ink">{item.title}</p>
+        <p className="mt-1 text-body text-faint">{module.title}</p>
       </Link>
 
-      <p className="mt-5 text-[14px] text-mute">Refaça sem olhar. Depois, diga como foi.</p>
+      <p className="mt-5 text-body text-mute">Refaça sem olhar. Depois, diga como foi.</p>
 
       {notes && (
-        <p className="mt-4 border-l-2 border-violet/40 pl-3 text-[14px] leading-relaxed text-mute">{notes}</p>
+        <p className="mt-4 border-l-2 border-violet/40 pl-3 text-body leading-relaxed text-mute">{notes}</p>
       )}
 
       {review.solutionViewed && (
         <div className="mt-4 animate-rise rounded-2xl border border-line bg-raised p-4">
-          <p className="text-[14px] text-ink">A resolução está na aula</p>
-          <p className="mt-1 text-[13px] text-faint">
+          <p className="text-body text-ink">A resolução está na aula</p>
+          <p className="mt-1 text-body-sm text-faint">
             Curso · {module.code} · {item.title}
           </p>
         </div>

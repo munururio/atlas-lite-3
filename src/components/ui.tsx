@@ -1,5 +1,5 @@
-import type { ButtonHTMLAttributes, ReactNode } from 'react'
-import { Link, type LinkProps } from 'react-router'
+import type { ButtonHTMLAttributes, ComponentPropsWithoutRef, HTMLAttributes, ReactNode } from 'react'
+import { Link, NavLink, type LinkProps } from 'react-router'
 import { cn } from '../lib/cn'
 
 type Variant = 'primary' | 'secondary' | 'ghost'
@@ -10,14 +10,14 @@ const base =
 
 const variants: Record<Variant, string> = {
   primary:
-    'bg-[linear-gradient(180deg,#8669ff_0%,#7457fb_45%,#6243ee_100%)] text-white shadow-cta hover:brightness-110',
-  secondary: 'border border-line bg-raised text-ink hover:border-[#3a3a4a] hover:bg-[#222230]',
+    'bg-(image:--gradient-cta) text-on-accent shadow-cta hover:brightness-110',
+  secondary: 'border border-line bg-raised text-ink hover:border-border-hover hover:bg-raised-hover',
   ghost: 'text-mute hover:bg-white/[0.04] hover:text-ink',
 }
 
 const sizes: Record<Size, string> = {
-  md: 'h-11 px-4 text-[14px]',
-  lg: 'h-[52px] px-6 text-[15px]',
+  md: 'h-11 px-4 text-body',
+  lg: 'h-[52px] px-6 text-body-lg',
 }
 
 export function buttonClass(variant: Variant = 'secondary', size: Size = 'md', className?: string) {
@@ -66,7 +66,7 @@ export function IconButton({
 }
 
 export const chipClass =
-  'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface/70 px-3.5 text-[13px] text-mute transition-colors hover:border-[#3a3a4a] hover:text-ink'
+  'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface/70 px-3.5 text-body-sm text-mute transition-colors hover:border-border-hover hover:text-ink'
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -78,17 +78,194 @@ export function Page({ width = 'narrow', children }: { width?: 'narrow' | 'wide'
   return <div className={cn('mx-auto w-full', width === 'narrow' ? 'max-w-[560px]' : 'max-w-[960px]')}>{children}</div>
 }
 
-export function PageTitle({ children, aside }: { children: ReactNode; aside?: ReactNode }) {
+type ScreenHeaderProps = {
+  title: ReactNode
+  eyebrow?: ReactNode
+  aside?: ReactNode
+  children?: ReactNode
+  className?: string
+  titleClassName?: string
+  compact?: boolean
+} & ({ variant?: 'top'; layout?: 'row' | 'dated' | 'plain' } | { variant: 'detail'; layout?: never })
+
+export function ScreenHeader({
+  title,
+  eyebrow,
+  aside,
+  children,
+  className,
+  titleClassName,
+  compact,
+  variant = 'top',
+  layout = 'row',
+}: ScreenHeaderProps) {
+  const Container = variant === 'detail' ? 'header' : 'div'
+  const dated = variant === 'top' && layout === 'dated'
+  const row = variant === 'top' && layout === 'row'
+  const titleStyle = dated
+    ? cn('mt-1 leading-tight tracking-[-0.025em]', compact ? 'text-heading-md' : 'text-heading-xl')
+    : cn(
+        'tracking-[-0.02em]',
+        variant === 'detail' ? (compact ? 'text-[length:calc(var(--text-heading-lg)-2px)] leading-tight' : 'text-heading-lg leading-[1.15]') : 'text-heading-lg leading-tight',
+      )
+
   return (
-    <div className="flex items-center justify-between gap-3 pb-6 pt-2">
-      <h1 className="font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">{children}</h1>
+    <Container className={cn(row && 'flex items-center justify-between gap-3 pb-6 pt-2', dated && 'pb-2 pt-6', className)}>
+      {eyebrow}
+      <h1 className={cn('font-display font-medium text-ink', titleStyle, titleClassName)}>{title}</h1>
       {aside}
-    </div>
+      {children}
+    </Container>
   )
 }
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('text-[12px] font-medium uppercase tracking-[0.08em] text-faint', className)}>{children}</p>
+  return <p className={cn('text-label font-medium uppercase tracking-[0.08em] text-faint', className)}>{children}</p>
+}
+
+export function Section({
+  heading,
+  action,
+  children,
+  ...props
+}: ComponentPropsWithoutRef<'section'> & {
+  heading?: { id: string; title: ReactNode; className?: string }
+  action?: ReactNode
+}) {
+  const label = heading && (
+    <Eyebrow className={heading.className}>
+      <span id={heading.id}>{heading.title}</span>
+    </Eyebrow>
+  )
+
+  return (
+    <section aria-labelledby={heading?.id} {...props}>
+      {action ? <div className="flex items-center justify-between px-1">{label}{action}</div> : label}
+      {children}
+    </section>
+  )
+}
+
+export function ListRow({ divided, className, ...props }: ComponentPropsWithoutRef<'li'> & { divided?: boolean }) {
+  return <li className={cn(divided && 'border-t border-line/70', className)} {...props} />
+}
+
+export function Notice({
+  as: Container = 'div',
+  tone = 'neutral',
+  className,
+  ...props
+}: HTMLAttributes<HTMLElement> & { as?: 'div' | 'li'; tone?: 'neutral' | 'warning' }) {
+  return (
+    <Container
+      className={cn(
+        'rounded-2xl border text-body-sm leading-relaxed',
+        tone === 'warning'
+          ? 'flex min-w-0 items-start gap-2 border-warn/50 bg-warn/10 px-3 py-2 text-ink'
+          : 'border-line px-4 py-3 text-mute',
+        className,
+      )}
+      {...props}
+    />
+  )
+}
+
+type SegmentedControlProps<T extends string> = { label: string } & (
+  | { links: ReadonlyArray<{ to: string; label: string; end?: boolean }> }
+  | {
+      options: ReadonlyArray<{ value: T; label: string }>
+      value: T
+      onChange: (value: T) => void
+      compact?: boolean
+    }
+)
+
+export function SegmentedControl<T extends string>(props: SegmentedControlProps<T>) {
+  const compact = 'compact' in props && props.compact
+  const frame = cn('inline-flex rounded-full border border-line p-1', !compact && 'w-full bg-surface')
+  const item = (active: boolean, className: string) => cn(
+    'rounded-full font-medium transition-colors',
+    className,
+    active ? cn('bg-raised text-ink', !compact && 'shadow-card') : 'text-faint hover:text-mute',
+  )
+  const wideItem = 'flex h-9 flex-1 items-center justify-center text-body-sm'
+
+  if ('links' in props) {
+    return (
+      <nav aria-label={props.label} className={cn(frame, 'max-w-[240px]')}>
+        {props.links.map(({ to, label, end }) => (
+          <NavLink key={to} to={to} end={end} className={({ isActive }) => item(isActive, cn(wideItem, 'px-4'))}>
+            {label}
+          </NavLink>
+        ))}
+      </nav>
+    )
+  }
+
+  const optionClass = compact ? 'h-8 px-3 text-label' : cn(wideItem, 'whitespace-nowrap px-2')
+  return (
+    <div role="group" aria-label={props.label} className={cn(frame, !compact && 'max-w-[400px]')}>
+      {props.options.map(({ value, label }) => (
+        <button
+          key={value}
+          type="button"
+          aria-pressed={props.value === value}
+          onClick={() => props.onChange(value)}
+          className={item(props.value === value, optionClass)}
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+export const inputClass =
+  'h-12 w-full rounded-2xl border border-line bg-raised px-4 text-body-lg text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none'
+
+export function Field({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <label className="block">
+      <span className="mb-2 block text-body-sm text-mute">{label}</span>
+      {children}
+    </label>
+  )
+}
+
+export function ChoiceGroup<T extends string>({
+  label,
+  value,
+  options,
+  onChange,
+}: {
+  label: string
+  value: T
+  options: Array<{ value: T; label: string }>
+  onChange: (value: T) => void
+}) {
+  return (
+    <fieldset>
+      <legend className="mb-2 block text-body-sm text-mute">{label}</legend>
+      <div className="flex flex-wrap gap-2">
+        {options.map((option) => (
+          <button
+            key={option.value}
+            type="button"
+            aria-pressed={value === option.value}
+            onClick={() => onChange(option.value)}
+            className={cn(
+              'h-10 rounded-full border px-4 text-body transition-colors',
+              value === option.value
+                ? 'border-violet/70 bg-violet/15 text-ink'
+                : 'border-line text-mute hover:text-ink',
+            )}
+          >
+            {option.label}
+          </button>
+        ))}
+      </div>
+    </fieldset>
+  )
 }
 
 export function EmptyState({
@@ -107,8 +284,8 @@ export function EmptyState({
       <div className="mb-5 flex size-14 items-center justify-center rounded-full border border-line bg-surface text-violet-soft">
         {icon}
       </div>
-      <p className="font-display text-[18px] font-medium text-ink">{title}</p>
-      {text && <p className="mt-1.5 max-w-[30ch] text-[14px] leading-relaxed text-mute">{text}</p>}
+      <p className="font-display text-heading-xs font-medium text-ink">{title}</p>
+      {text && <p className="mt-1.5 max-w-[30ch] text-body leading-relaxed text-mute">{text}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
   )
@@ -134,8 +311,8 @@ export function Toggle({
       className="flex min-h-14 w-full items-center gap-4 rounded-2xl px-1 py-2 text-left"
     >
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] text-ink">{label}</span>
-        {description && <span className="mt-0.5 block text-[13px] text-faint">{description}</span>}
+        <span className="block text-body-lg text-ink">{label}</span>
+        {description && <span className="mt-0.5 block text-body-sm text-faint">{description}</span>}
       </span>
       <span
         aria-hidden
@@ -146,8 +323,8 @@ export function Toggle({
       >
         <span
           className={cn(
-            'absolute top-[3px] size-5 rounded-full shadow transition-transform duration-200',
-            checked ? 'translate-x-[23px] bg-white' : 'translate-x-[3px] bg-[#9aa0b8]',
+            'absolute top-xs size-5 rounded-full shadow transition-transform duration-200',
+            checked ? 'translate-x-[23px] bg-white' : 'translate-x-[3px] bg-switch-thumb-muted',
           )}
         />
       </span>

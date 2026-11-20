@@ -24,9 +24,9 @@ function SkillRow({ skill }: { skill: Skill }) {
     <li>
       <Link to={`/habilidade/${skill.id}`} className="flex min-h-[64px] items-center gap-3 px-4 py-3 transition-colors hover:bg-white/[0.025]">
         <span className="min-w-0 flex-1">
-          <span className="block text-[15px] leading-snug text-ink">{skill.name}</span>
-          <span className="mt-0.5 block truncate text-[12px] text-faint">{hint}</span>
-          {bands && <span className="mt-0.5 block text-[12px] leading-snug text-mute">{bands}</span>}
+          <span className="block text-body-lg leading-snug text-ink">{skill.name}</span>
+          <span className="mt-0.5 block truncate text-label text-faint">{hint}</span>
+          {bands && <span className="mt-0.5 block text-label leading-snug text-mute">{bands}</span>}
         </span>
         <StageBadge status={status} />
         <ChevronRight size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
@@ -39,11 +39,11 @@ function Group({ id, title, skills, priority }: { id: string; title: string; ski
   return (
     <section aria-labelledby={`skills-${id}`}>
       <div className="mb-3 flex items-baseline justify-between px-1">
-        <h2 id={`skills-${id}`} className="text-[13px] font-medium text-mute">
+        <h2 id={`skills-${id}`} className="text-body-sm font-medium text-mute">
           {title}
-          {priority && <span className="ml-2 text-[11px] text-violet-soft">prioridade</span>}
+          {priority && <span className="ml-2 text-caption-lg text-violet-soft">prioridade</span>}
         </h2>
-        <span className="font-mono text-[12px] text-faint tabular">{String(skills.length).padStart(2, '0')}</span>
+        <span className="font-mono text-label text-faint tabular">{String(skills.length).padStart(2, '0')}</span>
       </div>
       <ul className="overflow-hidden rounded-card border border-line/80 bg-surface shadow-card [&>li+li]:border-t [&>li+li]:border-line/70">
         {skills.map((skill) => (
@@ -58,7 +58,7 @@ function Group({ id, title, skills, priority }: { id: string; title: string; ski
 export function StartingPoint({ onboarded }: { onboarded: boolean }) {
   if (onboarded) {
     return (
-      <Link to="/ponto-de-partida" className="mt-4 inline-flex h-10 items-center gap-1 px-1 text-[13px] text-mute hover:text-ink">
+      <Link to="/ponto-de-partida" className="mt-4 inline-flex h-10 items-center gap-1 px-1 text-body-sm text-mute hover:text-ink">
         Ponto de partida
         <ChevronRight size={15} aria-hidden />
       </Link>
@@ -71,8 +71,8 @@ export function StartingPoint({ onboarded }: { onboarded: boolean }) {
           <Compass size={20} />
         </span>
         <div>
-          <p className="text-[16px] font-medium text-ink">Defina seu ponto de partida</p>
-          <p className="mt-1 text-[14px] leading-relaxed text-mute">
+          <p className="text-body-xl font-medium text-ink">Defina seu ponto de partida</p>
+          <p className="mt-1 text-body leading-relaxed text-mute">
             O Atlas ainda não sabe o que você conhece. Leva poucos minutos, por área, sem classificar aula por aula.
           </p>
         </div>

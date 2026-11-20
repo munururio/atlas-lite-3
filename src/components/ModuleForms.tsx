@@ -1,4 +1,4 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router'
 import type { StudyItemType } from '../data/types'
 import { cn } from '../lib/cn'
@@ -8,55 +8,7 @@ import { dispatch } from '../state/store'
 import { Sheet } from './Sheet'
 import { TYPE_META } from './StudyMeta'
 import { toast } from './Toast'
-import { Button } from './ui'
-
-export const inputClass =
-  'h-12 w-full rounded-2xl border border-line bg-raised px-4 text-[15px] text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none'
-
-export function Field({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="mb-2 block text-[13px] text-mute">{label}</span>
-      {children}
-    </label>
-  )
-}
-
-export function ChoiceGroup<T extends string>({
-  label,
-  value,
-  options,
-  onChange,
-}: {
-  label: string
-  value: T
-  options: Array<{ value: T; label: string }>
-  onChange: (value: T) => void
-}) {
-  return (
-    <fieldset>
-      <legend className="mb-2 block text-[13px] text-mute">{label}</legend>
-      <div className="flex flex-wrap gap-2">
-        {options.map((option) => (
-          <button
-            key={option.value}
-            type="button"
-            aria-pressed={value === option.value}
-            onClick={() => onChange(option.value)}
-            className={cn(
-              'h-10 rounded-full border px-4 text-[14px] transition-colors',
-              value === option.value
-                ? 'border-violet/70 bg-violet/15 text-ink'
-                : 'border-line text-mute hover:text-ink',
-            )}
-          >
-            {option.label}
-          </button>
-        ))}
-      </div>
-    </fieldset>
-  )
-}
+import { Button, ChoiceGroup, Field, inputClass } from './ui'
 
 export function NewModuleSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const catalog = useCatalog()
@@ -125,7 +77,7 @@ export function NewModuleSheet({ open, onClose }: { open: boolean; onClose: () =
           onChange={setAreaId}
           options={catalog.areas.map((a) => ({ value: a.id, label: a.name }))}
         />
-        <p className="text-[13px] text-faint">Fica marcado como complemento, fora do curso.</p>
+        <p className="text-body-sm text-faint">Fica marcado como complemento, fora do curso.</p>
         <Button type="submit" variant="primary" size="lg" className="w-full" disabled={!title.trim()}>
           Criar módulo
         </Button>
