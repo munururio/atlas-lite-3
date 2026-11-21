@@ -57,7 +57,7 @@ export function LevelPicker({
           className={cn(
             'min-h-9 rounded-full border px-2 text-center leading-tight transition-colors',
             compact ? 'text-caption-lg' : 'text-body-sm',
-            value === level ? 'border-violet bg-violet/15 text-ink' : 'border-line text-mute hover:text-ink',
+            value === level ? 'border-violet bg-violet/15 text-ink' : 'border-border-control text-mute hover:text-ink',
           )}
         >
           {DECLARED_SHORT[level]}
@@ -76,7 +76,7 @@ export function TogglePill({ pressed, onClick, children }: { pressed: boolean; o
       onClick={onClick}
       className={cn(
         'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-body-sm transition-colors',
-        pressed ? 'border-blue/60 bg-blue/10 text-ink' : 'border-line text-mute hover:text-ink',
+        pressed ? 'border-blue bg-blue/15 text-ink' : 'border-border-control text-mute hover:text-ink',
       )}
     >
       {pressed && <Check size={14} aria-hidden />}

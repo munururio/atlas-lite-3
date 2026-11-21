@@ -228,7 +228,7 @@ function StudySession({ itemId }: { itemId: string }) {
                       onClick={() => dispatch({ type: 'setResult', itemId: item.id, result: record?.result === value ? null : value })}
                       className={cn(
                         'h-10 rounded-full border text-body-sm transition-colors',
-                        record?.result === value ? 'border-violet bg-violet/20 text-ink' : 'border-violet/20 text-mute hover:text-ink',
+                        record?.result === value ? 'border-violet bg-violet/20 text-ink' : 'border-border-control text-mute hover:text-ink',
                       )}
                     >
                       {label}
@@ -277,7 +277,7 @@ function StudySession({ itemId }: { itemId: string }) {
             onBlur={saveNotes}
             rows={3}
             placeholder="Uma ideia, uma dúvida, onde travou…"
-            className="block min-h-[96px] w-full resize-none rounded-2xl border border-line bg-surface p-4 text-body-lg leading-relaxed text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none"
+            className="block min-h-[96px] w-full resize-none rounded-2xl border border-border-control bg-surface p-4 text-body-lg leading-relaxed text-ink placeholder:text-faint focus:border-accent"
           />
         </label>
 

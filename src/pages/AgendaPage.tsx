@@ -184,7 +184,7 @@ export default function AgendaPage() {
             )}
           </Section>
           <section aria-labelledby="settings-heading" className="space-y-6">
-            <h2 id="settings-heading" className="px-1 font-display text-[length:calc(var(--text-heading-xs)+1px)] font-medium text-ink">
+            <h2 id="settings-heading" className="px-1 font-display text-[length:calc(var(--text-heading-xs)+1px)] font-bold text-ink">
               Ajustes
             </h2>
             <PrepSettings />

@@ -55,13 +55,13 @@ function AvailabilitySwitch({ date, unavailable }: { date: string; unavailable: 
         aria-hidden
         className={cn(
           'relative h-5 w-9 rounded-full border transition-colors',
-          unavailable ? 'border-line bg-raised' : 'border-violet bg-violet',
+          unavailable ? 'border-border-control bg-raised' : 'border-violet bg-violet',
         )}
       >
         <span
           className={cn(
             'absolute top-2xs size-3.5 rounded-full transition-transform',
-            unavailable ? 'translate-x-[2px] bg-switch-thumb-muted' : 'translate-x-[17px] bg-white',
+            unavailable ? 'translate-x-[2px] bg-switch-thumb-muted' : 'translate-x-[17px] bg-on-accent',
           )}
         />
       </span>
@@ -87,9 +87,12 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
   return (
     <li
       className={cn(
-        'rounded-card border bg-surface',
+        'rounded-card border',
         isToday ? 'border-violet/50' : 'border-line/80',
-        (past || unavailable) && 'opacity-60',
+        // dia indisponível: cartão vazado e tracejado, sem opacidade (o interruptor e o texto seguem legíveis e operáveis);
+        // o dia passado não tem controle e continua atenuado
+        unavailable && !past ? 'border-dashed bg-canvas' : 'bg-surface',
+        past && 'opacity-60',
       )}
       aria-current={isToday ? 'date' : undefined}
     >

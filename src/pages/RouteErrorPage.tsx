@@ -6,7 +6,7 @@ export default function RouteErrorPage() {
       <Page>
         <Card className="p-6">
           <div role="alert">
-            <h1 className="font-display text-lg font-medium text-ink">Falha ao carregar a tela</h1>
+            <h1 className="font-display text-lg font-bold text-ink">Falha ao carregar a tela</h1>
           </div>
           <div className="mt-4 flex flex-wrap gap-2">
             {/* Um novo documento permite tentar o mesmo import lazy de novo. */}

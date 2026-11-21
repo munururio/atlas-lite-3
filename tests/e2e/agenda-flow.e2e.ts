@@ -28,7 +28,7 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
   await page.getByLabel('Provas').getByRole('link', { name: 'Agenda' }).click()
   await expect(page.getByText('Nenhuma prova cadastrada').first(), 'Agenda vazia: estado vazio').toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Principal' }).last()
-  await expect(nav.getByRole('link', { name: 'Agenda' }), 'aba Agenda acesa (4 abas)').toHaveClass(/bg-raised/)
+  await expect(nav.getByRole('link', { name: 'Agenda' }), 'aba Agenda acesa (4 abas)').toHaveAttribute('data-active', 'true')
   await expect(nav.getByRole('link'), 'navegação com 4 destinos').toHaveCount(4)
 
   const add = async ({ subject, date, type, difficulty, notes }: { subject: string, date: string, type: string, difficulty: string, notes?: string }) => {

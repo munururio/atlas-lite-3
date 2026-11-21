@@ -166,7 +166,7 @@ function ReviewCard({
       </div>
 
       <Link to={`/estudar/${item.id}`} className="mt-4 block">
-        <p className="font-display text-[length:calc(var(--text-heading-sm)+2px)] font-medium leading-snug tracking-[-0.01em] text-ink">{item.title}</p>
+        <p className="font-display text-[length:calc(var(--text-heading-sm)+2px)] font-bold leading-snug tracking-[-0.01em] text-ink">{item.title}</p>
         <p className="mt-1 text-body text-faint">{module.title}</p>
       </Link>
 

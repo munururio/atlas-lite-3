@@ -86,7 +86,7 @@ export default function TrailPage() {
               placeholder="Buscar módulo ou aula"
               autoComplete="off"
               enterKeyHint="search"
-              className="h-12 w-full rounded-2xl border border-line bg-surface pl-11 pr-11 text-body-lg text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none [&::-webkit-search-cancel-button]:hidden"
+              className="h-12 w-full rounded-2xl border border-border-control bg-surface pl-11 pr-11 text-body-lg text-ink placeholder:text-faint focus:border-accent [&::-webkit-search-cancel-button]:hidden"
             />
             {query && (
               <button
@@ -142,7 +142,7 @@ export default function TrailPage() {
                               {progress.hasData && (
                                 <span className="mt-2 block h-[3px] overflow-hidden rounded-full bg-line" aria-hidden>
                                   <span
-                                    className="block h-full rounded-full bg-violet"
+                                    className="block h-full rounded-full bg-(image:--gradient-progress)"
                                     style={{ width: `${(progress.done / progress.total) * 100}%` }}
                                   />
                                 </span>

@@ -68,7 +68,7 @@ export function PrepSettings() {
                     }
                     className={cn(
                       'h-9 min-w-[52px] rounded-full border px-3 text-body-sm tabular transition-colors',
-                      value === option ? 'border-violet bg-violet/15 text-ink' : 'border-line text-mute hover:text-ink',
+                      value === option ? 'border-violet bg-violet/15 text-ink' : 'border-border-control text-mute hover:text-ink',
                     )}
                   >
                     {setting.format(option)}
