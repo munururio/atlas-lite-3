@@ -87,3 +87,52 @@ test.describe('sem preferência de movimento', () => {
     expect(await mascot(page).evaluate((el) => getComputedStyle(el).animationDuration)).toBe('0.7s')
   })
 })
+
+test('aba acesa sem diferenciar maiúsculas: /#/AGENDA e /#/TRILHA acendem a aba certa, como o roteador', async ({ page }) => {
+  await openToday(page)
+  const bar = page.getByRole('navigation', { name: 'Principal' }).last()
+  for (const [path, name] of [['/#/AGENDA', 'Agenda'], ['/#/TRILHA', 'Trilha'], ['/#/Agenda', 'Agenda']]) {
+    await page.goto(path)
+    const tab = bar.getByRole('link', { name })
+    await expect(tab, `${path}: a tela abre e o roteador marca a aba`).toHaveAttribute('aria-current', 'page')
+    await expect(tab, `${path}: a aba fica acesa`).toHaveAttribute('data-active', 'true')
+    await expect(bar.locator('a[data-active="true"]'), `${path}: só uma aba acesa`).toHaveCount(1)
+    // poll: transition-colors anima a cor da pílula ao trocar de aba
+    await expect.poll(() => tab.locator('span').first().evaluate((el) => getComputedStyle(el).backgroundColor), `${path}: com a pílula`).toBe('rgb(255, 122, 51)')
+  }
+})
+
+test('Semana: o dia indisponível não é atenuado; o interruptor e o rótulo continuam com contraste', async ({ page }) => {
+  await openToday(page)
+  await page.goto('/#/semana')
+  const toggle = page.getByRole('switch', { name: /: disponível$/ }).last()
+  const name = (await toggle.getAttribute('aria-label'))!.replace(': disponível', '')
+  await toggle.click()
+  const off = page.getByRole('switch', { name: `${name}: indisponível` })
+  await expect(off).toHaveAttribute('aria-checked', 'false')
+  await expect(off).toHaveText('Indisponível')
+  // nenhum ancestral com opacidade: o rótulo fica em 7,02:1 e a borda do trilho em 5,34:1 sobre o fundo (tabela do contraste)
+  await page.mouse.move(0, 0) // sem o ponteiro em cima (hover clareia o rótulo)
+  const look = () => off.evaluate((el) => {
+    let opacity = 1
+    for (let n: Element | null = el; n; n = n.parentElement) opacity *= Number(getComputedStyle(n).opacity)
+    const card = el.closest('li')!
+    return {
+      opacity,
+      card: getComputedStyle(card).backgroundColor,
+      border: getComputedStyle(card).borderStyle,
+      label: getComputedStyle(el).color,
+      track: getComputedStyle(el.querySelector('span')!).borderColor,
+    }
+  })
+  // poll: as cores do trilho e do rótulo têm transição curta
+  await expect.poll(look).toEqual({ opacity: 1, card: NIGHT, border: 'dashed', label: 'rgb(164, 157, 198)', track: 'rgb(142, 134, 184)' })
+})
+
+test('Hoje: com nenhuma atividade feita, a barra de progresso fica vazia', async ({ page }) => {
+  await openToday(page)
+  await expect(page.getByText(/^\d+ atividades pela frente$/).first()).toBeVisible()
+  const bar = page.locator('.surface-hero div[aria-hidden="true"]')
+  await expect(bar).toHaveCount(1)
+  await expect(bar.locator('div')).toHaveCount(0)
+})

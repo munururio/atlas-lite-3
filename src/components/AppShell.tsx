@@ -28,7 +28,8 @@ const destinations: Destination[] = [
 
 /** A aba acesa: a própria rota (como o NavLink decide) ou uma das telas abertas a partir dela (`also`). */
 function useIsActive() {
-  const { pathname } = useLocation()
+  // o roteador casa rotas sem diferenciar maiúsculas (/#/AGENDA abre a Agenda); a aba acesa segue a mesma regra
+  const pathname = useLocation().pathname.toLowerCase()
   return ({ to, end, also }: Destination) =>
     (end ? pathname === to : pathname === to || pathname.startsWith(`${to}/`)) || !!also?.some((path) => pathname.startsWith(path))
 }

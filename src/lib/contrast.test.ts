@@ -92,6 +92,12 @@ const PAIRS: Pair[] = [
   { fg: 'accent', bg: 'bg', kind: 'controle', where: 'botão principal no fundo' },
   { fg: 'info', bg: 'surface', kind: 'controle', where: 'borda de "Só problemas hoje" ligado' },
   { fg: 'switch-thumb-muted', bg: 'raised', kind: 'controle', where: 'interruptor desligado' },
+  // Semana: o dia indisponível fica vazado (fundo da página, sem opacidade); o interruptor continua operável
+  { fg: 'fg-subtle', bg: 'bg', kind: 'texto', where: 'Semana: rótulo "Indisponível" do interruptor (cartão vazado)' },
+  { fg: 'fg-subtle', bg: 'surface', kind: 'texto', where: 'Semana: rótulo "Livre" do interruptor' },
+  { fg: 'border-control', bg: 'bg', kind: 'controle', where: 'Semana: borda do trilho desligado (cartão vazado)' },
+  { fg: 'border-control', bg: 'raised', kind: 'controle', where: 'Semana: borda do trilho desligado contra o próprio trilho' },
+  { fg: 'accent', bg: 'surface', kind: 'controle', where: 'Semana: trilho ligado ("Livre")' },
   { fg: 'on-accent', bg: 'accent', kind: 'controle', where: 'interruptor ligado (bolinha)' },
   { fg: 'chart-progress-low', bg: 'surface', kind: 'controle', where: 'gráfico: menor intensidade' },
   { fg: 'chart-progress-medium', bg: 'surface', kind: 'controle', where: 'gráfico: intensidade média' },

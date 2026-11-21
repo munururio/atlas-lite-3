@@ -352,7 +352,10 @@ function PlanCard({ plans }: { plans: Plans }) {
           {isToday && session.tasks.length > 0 && (
             // o mesmo número já está no texto acima ("N pela frente · M feitas"); a barra é só o desenho dele
             <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-ink/15" aria-hidden>
-              <div className="h-full min-w-2.5 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / session.tasks.length) * 100}%` }} />
+              {/* 0 feitas: trilho vazio; com alguma feita, ao menos um ponto visível */}
+              {done.length > 0 && (
+                <div className="h-full min-w-2.5 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / session.tasks.length) * 100}%` }} />
+              )}
             </div>
           )}
         </div>
