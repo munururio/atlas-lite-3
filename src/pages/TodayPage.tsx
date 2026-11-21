@@ -5,6 +5,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
 import { DemoBadge } from '../components/DemoNotice'
+import { Mascot } from '../components/Mascot'
 import { AttemptFollowUp } from '../components/OlympicItems'
 import { OrbitRing } from '../components/OrbitRing'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
@@ -212,6 +213,16 @@ function groupBySkill(tasks: PlannedTask[]): TaskGroup[] {
   return groups
 }
 
+/** O cartão da sessão com o mascote em pé na borda de cima (só decoração, fora da árvore de acessibilidade). */
+function HeroFrame({ mascot, children }: { mascot: boolean; children: ReactNode }) {
+  return (
+    <div className="relative">
+      {mascot && <Mascot className="absolute -top-[58px] right-1 z-10 w-[72px]" />}
+      {children}
+    </div>
+  )
+}
+
 /** O plano em primeiro lugar: a sessão de hoje ou a próxima, com tarefas e carga nominal. */
 function PlanCard({ plans }: { plans: Plans }) {
   const roadmap = useRoadmap()
@@ -227,30 +238,34 @@ function PlanCard({ plans }: { plans: Plans }) {
   }, [openProblem, stillOpen])
   const isToday = !!plans.todaySession
   const blockedToday = plans.current.blockedDays.find((d) => d.date === plans.today)
+  // em dia de prova a escola vem antes deste cartão; o mascote só aparece quando o cartão abre a tela
+  const mascot = !blockedToday
 
   // véspera ou dia de prova: hoje a escola vem primeiro, sem matemática nova
   if (!isToday && blockedToday) {
     return (
-      <Card className="p-5">
-        <Eyebrow>Matemática</Eyebrow>
-        <p className="mt-2 font-display text-heading-sm font-medium leading-snug text-ink">Hoje sem matemática</p>
-        <p className="mt-1 text-body leading-relaxed text-mute">
-          {blockedToday.kind === 'eve'
-            ? `Amanhã tem prova de ${listPt(blockedToday.subjects)}: hoje a prioridade é a escola.`
-            : `Hoje tem prova de ${listPt(blockedToday.subjects)}.`}{' '}
-          O treino olímpico continua na próxima sessão, sem dívida.
-        </p>
-        {plans.upcoming && (
-          <Link
-            to="/semana"
-            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink"
-          >
-            <span className="text-faint">Próxima sessão:</span>
-            <span className="min-w-0 flex-1 truncate text-ink">{formatDay(plans.upcoming.date)}</span>
-            <ChevronRight size={16} aria-hidden />
-          </Link>
-        )}
-      </Card>
+      <HeroFrame mascot={mascot}>
+        <Card className="surface-hero border-transparent p-5">
+          <Eyebrow>Matemática</Eyebrow>
+          <p className="mt-2 font-display text-heading-sm font-bold leading-snug text-ink">Hoje sem matemática</p>
+          <p className="mt-1 text-body leading-relaxed text-mute">
+            {blockedToday.kind === 'eve'
+              ? `Amanhã tem prova de ${listPt(blockedToday.subjects)}: hoje a prioridade é a escola.`
+              : `Hoje tem prova de ${listPt(blockedToday.subjects)}.`}{' '}
+            O treino olímpico continua na próxima sessão, sem dívida.
+          </p>
+          {plans.upcoming && (
+            <Link
+              to="/semana"
+              className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink"
+            >
+              <span className="text-faint">Próxima sessão:</span>
+              <span className="min-w-0 flex-1 truncate text-ink">{formatDay(plans.upcoming.date)}</span>
+              <ChevronRight size={16} aria-hidden />
+            </Link>
+          )}
+        </Card>
+      </HeroFrame>
     )
   }
 
@@ -258,28 +273,30 @@ function PlanCard({ plans }: { plans: Plans }) {
     const next = roadmap.stages[0]?.skills[0]
     const reasons = [...plans.current.limitations, ...plans.next.limitations].map((l) => l.message)
     return (
-      <Card className="p-5">
-        <Eyebrow>Plano da semana</Eyebrow>
-        <p className="mt-2 font-display text-heading-sm font-medium leading-snug text-ink">Nenhuma sessão planejada</p>
-        <ul className="mt-2 space-y-1 text-body leading-relaxed text-mute">
-          {[...new Set(reasons)].slice(0, 3).map((reason) => (
-            <li key={reason}>{reason}</li>
-          ))}
-        </ul>
-        <ButtonLink to="/semana" variant="secondary" size="lg" className="mt-6 w-full">
-          Ajustar a semana
-        </ButtonLink>
-        {next && (
-          <Link
-            to={`/habilidade/${next.skill.id}`}
-            className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink"
-          >
-            <span className="text-faint">Agora no caminho:</span>
-            <span className="min-w-0 flex-1 truncate">{next.skill.name}</span>
-            <ChevronRight size={16} aria-hidden />
-          </Link>
-        )}
-      </Card>
+      <HeroFrame mascot={mascot}>
+        <Card className="surface-hero border-transparent p-5">
+          <Eyebrow>Plano da semana</Eyebrow>
+          <p className="mt-2 font-display text-heading-sm font-bold leading-snug text-ink">Nenhuma sessão planejada</p>
+          <ul className="mt-2 space-y-1 text-body leading-relaxed text-mute">
+            {[...new Set(reasons)].slice(0, 3).map((reason) => (
+              <li key={reason}>{reason}</li>
+            ))}
+          </ul>
+          <ButtonLink to="/semana" variant="secondary" size="lg" className="mt-6 w-full">
+            Ajustar a semana
+          </ButtonLink>
+          {next && (
+            <Link
+              to={`/habilidade/${next.skill.id}`}
+              className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink"
+            >
+              <span className="text-faint">Agora no caminho:</span>
+              <span className="min-w-0 flex-1 truncate">{next.skill.name}</span>
+              <ChevronRight size={16} aria-hidden />
+            </Link>
+          )}
+        </Card>
+      </HeroFrame>
     )
   }
 
@@ -302,130 +319,138 @@ function PlanCard({ plans }: { plans: Plans }) {
   }
 
   return (
-    <Card className="overflow-hidden">
-      <div className="px-5 pt-5">
-        <div className="flex items-center justify-between gap-3">
-          <Eyebrow>{isToday ? `Sessão de hoje · ${kind}` : 'Próxima sessão'}</Eyebrow>
-          <span className="font-mono text-label text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
-        </div>
-        <p className="mt-2 font-display text-[length:calc(var(--text-heading-sm)+1px)] font-medium leading-snug tracking-[-0.01em] text-ink">
-          {isToday ? (first ? (first.source === 'review' ? `Revisar: ${first.title}` : first.title) : 'Sessão concluída') : formatDay(session.date)}
-        </p>
-        <p className="mt-1 text-body-sm text-faint">
-          {isToday
-            ? first
-              ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
-              : 'Tudo o que estava planejado para hoje foi feito. Nada novo entra hoje.'
-            : `${kind} · ${session.tasks.length} ${session.tasks.length === 1 ? 'atividade' : 'atividades'}`}
-        </p>
-        {problemMinutes > 0 && (
-          <p className="mt-1 text-body-sm text-faint">
-            Tempo olímpico: {minutesLabel(problemMinutes)} de problemas
-            {unMinutes > 0 ? ` · ${minutesLabel(unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
+    <HeroFrame mascot={mascot}>
+      <Card className="overflow-hidden">
+        <div className="surface-hero px-5 pb-5 pt-5">
+          <div className="flex items-center justify-between gap-3">
+            <Eyebrow>{isToday ? `Sessão de hoje · ${kind}` : 'Próxima sessão'}</Eyebrow>
+            <span className="shrink-0 whitespace-nowrap font-mono text-label text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
+          </div>
+          <p className="mt-2 font-display text-[length:calc(var(--text-heading-sm)+1px)] font-bold leading-snug tracking-[-0.01em] text-ink">
+            {isToday ? (first ? (first.source === 'review' ? `Revisar: ${first.title}` : first.title) : 'Sessão concluída') : formatDay(session.date)}
           </p>
-        )}
-        {isToday && (unPending || choices.onlyProblems) && (
-          <div className="mt-3">
-            <TogglePill pressed={!!choices.onlyProblems} onClick={() => setOnlyProblems(!choices.onlyProblems)}>
-              Só problemas hoje
-            </TogglePill>
-          </div>
-        )}
-      </div>
-
-      {pending.length > 0 && (
-        <>
-          <div className="mt-3 border-t border-line/70">
-            {groupBySkill(visible).map((group) => (
-              <section key={group.key} aria-label={group.skillName ?? 'Revisões'} className="px-3 pt-3">
-                <div className="px-2">
-                  {group.skillId ? (
-                    <>
-                      <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
-                        <span className="text-body font-medium text-ink">{group.skillName}</span>
-                        {group.band && (
-                          <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-caption-lg text-ink">{BAND_LABEL[group.band]}</span>
-                        )}
-                        {group.step && (
-                          <span className="rounded-full border border-violet/40 px-2 py-0.5 text-caption-lg text-violet-soft">{STAGE_LABEL[group.step]}</span>
-                        )}
-                      </Link>
-                      {group.reason && <p className="mt-1 text-label leading-relaxed text-mute">Por quê: {group.reason}</p>}
-                      {group.unReason && <p className="text-label leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
-                      {group.olympic && <p className="text-label leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
-                    </>
-                  ) : (
-                    <p className="text-label font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
-                  )}
-                </div>
-                <ul>
-                  {group.tasks.map((task) =>
-                    task.kind === 'desafio' && task.source !== 'review' ? (
-                      <ProblemTaskRow
-                        key={task.itemId}
-                        task={task}
-                        adjustable={isToday}
-                        open={openProblem === problemIdOf(task)}
-                        onToggle={() => setOpenProblem((id) => (id === problemIdOf(task) ? undefined : problemIdOf(task)))}
-                      />
-                    ) : (
-                      <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
-                    ),
-                  )}
-                </ul>
-              </section>
-            ))}
-          </div>
-          {pending.length > PREVIEW_TASKS && (
-            <button
-              type="button"
-              onClick={() => setExpanded((v) => !v)}
-              className="mx-5 flex h-10 items-center text-body-sm text-mute hover:text-ink"
-              aria-expanded={expanded}
-            >
-              {expanded ? 'Mostrar menos' : `Ver todas (${pending.length})`}
-            </button>
-          )}
-          <div className="px-5 pb-5 pt-3">
-            <AttemptFollowUp />
-            {first.kind === 'desafio' && first.source !== 'review' ? (
-              // o problema abre aqui mesmo: registrar, pausar e pedir dica sem sair da sessão
-              openProblem !== problemIdOf(first) && (
-                <Button onClick={openFirst} variant="primary" size="lg" className="mt-3 w-full" aria-label={`${action}: ${first.title}`}>
-                  {action}
-                  <ArrowRight size={18} aria-hidden />
-                </Button>
-              )
-            ) : (
-              <ButtonLink to={taskHref(first)} variant="primary" size="lg" className="mt-3 w-full" aria-label={`${action}: ${first.title}`}>
-                {action}
-                <ArrowRight size={18} aria-hidden />
-              </ButtonLink>
-            )}
-            {session.tasks.some((t) => t.estimated) && (
-              <p className="mt-3 text-center text-label text-faint">Tempos são estimativas nominais do material.</p>
-            )}
-          </div>
-        </>
-      )}
-
-      {pending.length === 0 && (
-        <div className="px-5 pb-5 pt-3">
-          <AttemptFollowUp />
-          {plans.upcoming && (
-            <p className="text-body text-mute">
-              Próxima sessão: <span className="text-ink">{formatDay(plans.upcoming.date)}</span>
+          <p className="mt-1 text-body-sm text-faint">
+            {isToday
+              ? first
+                ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
+                : 'Tudo o que estava planejado para hoje foi feito. Nada novo entra hoje.'
+              : `${kind} · ${session.tasks.length} ${session.tasks.length === 1 ? 'atividade' : 'atividades'}`}
+          </p>
+          {problemMinutes > 0 && (
+            <p className="mt-1 text-body-sm text-faint">
+              Tempo olímpico: {minutesLabel(problemMinutes)} de problemas
+              {unMinutes > 0 ? ` · ${minutesLabel(unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
             </p>
           )}
+          {isToday && (unPending || choices.onlyProblems) && (
+            <div className="mt-3">
+              <TogglePill pressed={!!choices.onlyProblems} onClick={() => setOnlyProblems(!choices.onlyProblems)}>
+                Só problemas hoje
+              </TogglePill>
+            </div>
+          )}
+          {isToday && session.tasks.length > 0 && (
+            // o mesmo número já está no texto acima ("N pela frente · M feitas"); a barra é só o desenho dele
+            <div className="mt-4 h-2.5 overflow-hidden rounded-full bg-ink/15" aria-hidden>
+              <div className="h-full min-w-2.5 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / session.tasks.length) * 100}%` }} />
+            </div>
+          )}
         </div>
-      )}
 
-      {done.length > 0 && pending.length > 0 && (
-        <p className="border-t border-line/70 px-5 py-3 text-body-sm text-faint">
-          Feitas hoje: {done.map((t) => t.title).join(' · ')}
-        </p>
-      )}
-    </Card>
+        {pending.length > 0 && (
+          <>
+            <div className="pt-1">
+              {groupBySkill(visible).map((group) => (
+                <section key={group.key} aria-label={group.skillName ?? 'Revisões'} className="px-3 pt-3">
+                  <div className="px-2">
+                    {group.skillId ? (
+                      <>
+                        <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
+                          <span className="text-body font-medium text-ink">{group.skillName}</span>
+                          {group.band && (
+                            <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-caption-lg text-ink">{BAND_LABEL[group.band]}</span>
+                          )}
+                          {group.step && (
+                            <span className="rounded-full border border-violet/40 px-2 py-0.5 text-caption-lg text-violet-soft">{STAGE_LABEL[group.step]}</span>
+                          )}
+                        </Link>
+                        {group.reason && <p className="mt-1 text-label leading-relaxed text-mute">Por quê: {group.reason}</p>}
+                        {group.unReason && <p className="text-label leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
+                        {group.olympic && <p className="text-label leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
+                      </>
+                    ) : (
+                      <p className="text-label font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
+                    )}
+                  </div>
+                  <ul>
+                    {group.tasks.map((task) =>
+                      task.kind === 'desafio' && task.source !== 'review' ? (
+                        <ProblemTaskRow
+                          key={task.itemId}
+                          task={task}
+                          adjustable={isToday}
+                          open={openProblem === problemIdOf(task)}
+                          onToggle={() => setOpenProblem((id) => (id === problemIdOf(task) ? undefined : problemIdOf(task)))}
+                        />
+                      ) : (
+                        <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
+                      ),
+                    )}
+                  </ul>
+                </section>
+              ))}
+            </div>
+            {pending.length > PREVIEW_TASKS && (
+              <button
+                type="button"
+                onClick={() => setExpanded((v) => !v)}
+                className="mx-5 flex h-10 items-center text-body-sm text-mute hover:text-ink"
+                aria-expanded={expanded}
+              >
+                {expanded ? 'Mostrar menos' : `Ver todas (${pending.length})`}
+              </button>
+            )}
+            <div className="px-5 pb-5 pt-3">
+              <AttemptFollowUp />
+              {first.kind === 'desafio' && first.source !== 'review' ? (
+                // o problema abre aqui mesmo: registrar, pausar e pedir dica sem sair da sessão
+                openProblem !== problemIdOf(first) && (
+                  <Button onClick={openFirst} variant="primary" size="lg" className="mt-3 w-full" aria-label={`${action}: ${first.title}`}>
+                    {action}
+                    <ArrowRight size={18} aria-hidden />
+                  </Button>
+                )
+              ) : (
+                <ButtonLink to={taskHref(first)} variant="primary" size="lg" className="mt-3 w-full" aria-label={`${action}: ${first.title}`}>
+                  {action}
+                  <ArrowRight size={18} aria-hidden />
+                </ButtonLink>
+              )}
+              {session.tasks.some((t) => t.estimated) && (
+                <p className="mt-3 text-center text-label text-faint">Tempos são estimativas nominais do material.</p>
+              )}
+            </div>
+          </>
+        )}
+
+        {pending.length === 0 && (
+          <div className="px-5 pb-5 pt-3">
+            <AttemptFollowUp />
+            {plans.upcoming && (
+              <p className="text-body text-mute">
+                Próxima sessão: <span className="text-ink">{formatDay(plans.upcoming.date)}</span>
+              </p>
+            )}
+          </div>
+        )}
+
+        {done.length > 0 && pending.length > 0 && (
+          <p className="border-t border-line/70 px-5 py-3 text-body-sm text-faint">
+            Feitas hoje: {done.map((t) => t.title).join(' · ')}
+          </p>
+        )}
+      </Card>
+    </HeroFrame>
   )
 }
 

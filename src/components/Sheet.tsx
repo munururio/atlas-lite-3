@@ -85,7 +85,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       >
         <div className="mx-auto mb-2 h-1 w-10 rounded-full bg-line md:hidden" aria-hidden />
         <div className="flex items-center justify-between gap-3 pb-2">
-          <h2 id={titleId} className="font-display text-[length:calc(var(--text-heading-xs)+1px)] font-medium text-ink">
+          <h2 id={titleId} className="font-display text-[length:calc(var(--text-heading-xs)+1px)] font-bold text-ink">
             {title}
           </h2>
           <IconButton label="Fechar" onClick={onClose} className="-mr-2">

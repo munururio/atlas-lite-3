@@ -96,7 +96,7 @@ export default function ModulePage() {
             onClick={() => setOriginOpen(true)}
             className={cn(
               'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-label font-medium transition-colors',
-              module.origin === 'course' ? 'border-line text-mute hover:text-ink' : 'border-blue/40 text-blue-soft',
+              module.origin === 'course' ? 'border-border-control text-mute hover:text-ink' : 'border-blue/40 text-blue-soft',
             )}
             aria-label={`Origem: ${ORIGIN_META[module.origin].label}. Alterar`}
           >

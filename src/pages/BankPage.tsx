@@ -184,7 +184,7 @@ export default function BankPage() {
           { label: 'Tipo', value: type, set: setType, options: Object.entries(PROBLEM_TYPES) },
         ].map(filter => <div key={filter.label} className="text-sm text-mute">
           <label htmlFor={`bank-filter-${filter.label}`}>{filter.label}</label>
-          <select id={`bank-filter-${filter.label}`} className="mt-1 block w-full rounded-xl border border-line bg-surface p-2 text-ink" value={filter.value} onChange={e => filter.set(e.target.value)}>
+          <select id={`bank-filter-${filter.label}`} className="mt-1 block w-full rounded-xl border border-border-control bg-surface p-2 text-ink" value={filter.value} onChange={e => filter.set(e.target.value)}>
             <option value="">Todos</option>
             {filter.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>

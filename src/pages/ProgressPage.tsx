@@ -28,7 +28,7 @@ function Tile({ id, label, value, detail, className }: { id: string; label: stri
     <Card className={cn('p-4', className)}>
       <dt className="text-label text-faint">{label}</dt>
       <dd className="mt-3">
-        <span data-stat={id} className="block whitespace-nowrap font-display text-[length:calc(var(--text-heading-lg)-2px)] font-medium leading-none tracking-[-0.02em] text-ink">
+        <span data-stat={id} className="block whitespace-nowrap font-display text-[length:calc(var(--text-heading-lg)-2px)] font-bold leading-none tracking-[-0.02em] text-ink">
           {value}
         </span>
         <span className="mt-1.5 block text-label leading-snug text-mute">{detail}</span>
@@ -47,7 +47,7 @@ function Summary({ progress }: { progress: Progress }) {
           <Eyebrow>Tentativas registradas</Eyebrow>
         </dt>
         <dd className="mt-4">
-          <span data-stat="attempts" className="block font-display text-stat font-medium leading-none tracking-[-0.03em] text-ink">
+          <span data-stat="attempts" className="block font-display text-stat font-bold leading-none tracking-[-0.03em] text-ink">
             {totals.attempts}
           </span>
           <span className="mt-3 block text-body text-mute">{weekTrend(progress)}</span>

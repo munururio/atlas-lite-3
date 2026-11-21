@@ -1,78 +1,108 @@
 @import 'tailwindcss';
 
-@theme static {
-  --color-bg: #0b0b0f;
-  --color-surface: #181820;
-  --color-raised: #1d1d27;
-  --color-raised-hover: #222230;
-  --color-nav-surface: #13131a;
-  --color-nav-surface-translucent: #13131ad9;
-  --color-fg: #f5f7ff;
-  --color-fg-muted: #a7aec4;
-  --color-fg-subtle: #7f86a0;
-  --color-border: #2a2a36;
-  --color-border-hover: #3a3a4a;
-  --color-border-idle: #3d3d4d;
-  --color-accent: #7c5cff;
-  --color-accent-soft: #a592ff;
-  --color-on-accent: #fff;
-  --color-focus: var(--color-accent-soft);
-  --color-success: var(--color-accent);
-  --color-info: #3b82f6;
-  --color-info-soft: #6fa4ff;
-  --color-warning: #f5c26b;
-  --color-danger: #ff9aa8;
-  --color-danger-border: #5a2a36;
-  --color-switch-thumb-muted: #9aa0b8;
-  --color-mask-opaque: #000;
-  --gradient-cta: linear-gradient(180deg, #8669ff 0%, #7457fb 45%, #6243ee 100%);
+/*
+ * Sora, a única família do app: um arquivo variável (pesos 100–800), só o subconjunto latino
+ * (cobre o português inteiro), com font-display: swap para o texto aparecer antes da fonte chegar.
+ */
+@font-face {
+  font-family: 'Sora Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url('@fontsource-variable/sora/files/sora-latin-wght-normal.woff2') format('woff2-variations');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329,
+    U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
 
-  /* Rampa do progresso, em ordem crescente de intensidade. */
-  --color-chart-progress-low: #51449a;
-  --color-chart-progress-medium: #7059dc;
-  --color-chart-progress-high: #9a86ff;
-  --color-chart-progress-highest: #d2c9ff;
-  --color-chart-progress-assisted: #6c6c88;
-  --color-chart-progress-covered: #d2c9ff66;
+/*
+ * Identidade (PR1b): noite índigo, cartão claro, brasa e âmbar. Os contrastes de cada par usado
+ * são medidos em src/lib/contrast.test.ts, que lê este arquivo.
+ */
+@theme static {
+  --color-bg: #17142a;
+  --color-surface: #241f3d;
+  --color-raised: #2e2850;
+  --color-raised-hover: #352e5c;
+  --color-nav-surface: #241f3d;
+  --color-nav-surface-translucent: #241f3df2;
+  --color-fg: #f6f3ff;
+  --color-fg-muted: #bdb6dd;
+  --color-fg-subtle: #a49dc6;
+  --color-border: #3a3360;
+  --color-border-hover: #4a4278;
+  --color-border-idle: #4a4278;
+  /* borda que identifica um controle (campo, botão secundário, interruptor): ≥ 3:1 nos fundos escuros */
+  --color-border-control: #8e86b8;
+  --color-accent: #ff7a33;
+  --color-accent-soft: #ffc94a;
+  --color-on-accent: #1b1730;
+  --color-focus: #ffc94a;
+  --color-success: #7be0a0;
+  --color-info: #7c8cff;
+  --color-info-soft: #a8b8ff;
+  --color-warning: #ffd166;
+  --color-danger: #ff9a8a;
+  --color-danger-border: #6a2e3a;
+  --color-switch-thumb-muted: #bdb6dd;
+  --color-mask-opaque: #000;
+  /* cartão claro (o cartão da sessão em Hoje) e destaque amarelo */
+  --color-hero: #ffe4c9;
+  --color-on-hero: #1b1730;
+  --color-on-hero-muted: #5b4636;
+  --color-highlight: #ffc94a;
+  --color-on-highlight: #1b1730;
+  /* botão principal: brasa com texto escuro; as duas paradas têm ≥ 4,5:1 com o texto */
+  --color-on-cta: #1b1730;
+  --gradient-cta: linear-gradient(180deg, #ff8a47 0%, #ff7a33 55%, #ff7028 100%);
+  /* progresso: só decoração, o número vem sempre em texto */
+  --gradient-progress: linear-gradient(90deg, #ff7a33, #ff4f7b 60%, #8b6cff);
+
+  /* Rampa do progresso, em ordem crescente de intensidade (a mesma família do gradiente). */
+  --color-chart-progress-low: #8b6cff;
+  --color-chart-progress-medium: #ff4f7b;
+  --color-chart-progress-high: #ff7a33;
+  --color-chart-progress-highest: #ffc94a;
+  --color-chart-progress-assisted: #7a72a6;
+  --color-chart-progress-covered: #ffc94a66;
 
   /* Paradas de cor por face do anel, na ordem em que aparecem no SVG. */
-  --color-chart-orbit-lit-top-1: #4a33c4;
-  --color-chart-orbit-lit-top-2: #8f78ff;
-  --color-chart-orbit-lit-top-3: #d2c8ff;
-  --color-chart-orbit-lit-top-4: #7c5cff;
-  --color-chart-orbit-lit-top-5: #5641e0;
-  --color-chart-orbit-lit-top-6: #a796ff;
-  --color-chart-orbit-lit-top-7: #6d8dff;
-  --color-chart-orbit-lit-top-8: #3555d6;
-  --color-chart-orbit-lit-wall-1: #21176a;
-  --color-chart-orbit-lit-wall-2: #5a44df;
-  --color-chart-orbit-lit-wall-3: #a08cff;
-  --color-chart-orbit-lit-wall-4: #3b2aa6;
-  --color-chart-orbit-lit-wall-5: #7864f4;
-  --color-chart-orbit-lit-wall-6: #22307a;
-  --color-chart-orbit-lit-inner-1: #3c2ca0;
-  --color-chart-orbit-lit-inner-2: #16113f;
-  --color-chart-orbit-lit-inner-3: #2c3a92;
-  --color-chart-orbit-idle-top-1: #1d1c27;
-  --color-chart-orbit-idle-top-2: #3b3950;
-  --color-chart-orbit-idle-top-3: #6c6890;
-  --color-chart-orbit-idle-top-4: #2b2a3a;
-  --color-chart-orbit-idle-top-5: #4a4766;
-  --color-chart-orbit-idle-top-6: #1c1b26;
-  --color-chart-orbit-idle-wall-ends: #0f0f15;
-  --color-chart-orbit-idle-wall-2: #262533;
-  --color-chart-orbit-idle-wall-3: #45425c;
-  --color-chart-orbit-idle-wall-4: #1a1a24;
-  --color-chart-orbit-idle-wall-5: #2c2a3c;
-  --color-chart-orbit-idle-inner-1: #2a2838;
-  --color-chart-orbit-idle-inner-2: #101016;
-  --color-chart-orbit-idle-inner-3: #282636;
+  --color-chart-orbit-lit-top-1: #c46233;
+  --color-chart-orbit-lit-top-2: #ffa578;
+  --color-chart-orbit-lit-top-3: #ffdbc8;
+  --color-chart-orbit-lit-top-4: #ff975c;
+  --color-chart-orbit-lit-top-5: #e07041;
+  --color-chart-orbit-lit-top-6: #ffb996;
+  --color-chart-orbit-lit-top-7: #ff6d75;
+  --color-chart-orbit-lit-top-8: #d6353a;
+  --color-chart-orbit-lit-wall-1: #6a2f17;
+  --color-chart-orbit-lit-wall-2: #df7444;
+  --color-chart-orbit-lit-wall-3: #ffb38c;
+  --color-chart-orbit-lit-wall-4: #a6502a;
+  --color-chart-orbit-lit-wall-5: #f49064;
+  --color-chart-orbit-lit-wall-6: #7a2322;
+  --color-chart-orbit-lit-inner-1: #a04f2c;
+  --color-chart-orbit-lit-inner-2: #3f1e11;
+  --color-chart-orbit-lit-inner-3: #922f2c;
+  --color-chart-orbit-idle-top-1: #1d1a2e;
+  --color-chart-orbit-idle-top-2: #3c355f;
+  --color-chart-orbit-idle-top-3: #6f64a8;
+  --color-chart-orbit-idle-top-4: #2c2745;
+  --color-chart-orbit-idle-top-5: #4b4179;
+  --color-chart-orbit-idle-top-6: #1c192d;
+  --color-chart-orbit-idle-wall-ends: #100e19;
+  --color-chart-orbit-idle-wall-2: #27223d;
+  --color-chart-orbit-idle-wall-3: #453d6e;
+  --color-chart-orbit-idle-wall-4: #1b182b;
+  --color-chart-orbit-idle-wall-5: #2c2747;
+  --color-chart-orbit-idle-inner-1: #2a2543;
+  --color-chart-orbit-idle-inner-2: #110f1a;
+  --color-chart-orbit-idle-inner-3: #282340;
   --color-chart-orbit-shadow: #000;
   --color-chart-orbit-edge: #fff;
-  --color-chart-orbit-glow: #7c5cff;
-  --color-chart-orbit-active-edge: #a592ff;
-  --color-chart-orbit-active-highlight: #c4b8ff;
-  --color-chart-orbit-label: #f5f7ff;
+  --color-chart-orbit-glow: #ff7a33;
+  --color-chart-orbit-active-edge: #ffc94a;
+  --color-chart-orbit-active-highlight: #ffe4c9;
+  --color-chart-orbit-label: #f6f3ff;
 }
 
 @theme {
@@ -87,9 +117,10 @@
   --color-blue-soft: var(--color-info-soft);
   --color-warn: var(--color-warning);
 
-  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
-  --font-display: 'Sora Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
-  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Sora Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-display: var(--font-sans);
+  /* números e códigos: a mesma Sora, com algarismos de largura fixa (utilitário font-mono abaixo) */
+  --font-mono: var(--font-sans);
 
   --text-caption: 10px;
   --text-caption-lg: 11px;
@@ -114,11 +145,11 @@
   --spacing-nav-clearance: 92px;
   --spacing-plan-column-offset: 92px;
 
-  --radius-card: 20px;
+  --radius-card: 26px;
 
-  --shadow-card: inset 0 1px 0 0 rgb(255 255 255 / 0.045), 0 1px 2px 0 rgb(0 0 0 / 0.5),
-    0 18px 40px -24px rgb(0 0 0 / 0.8);
-  --shadow-cta: inset 0 1px 0 0 rgb(255 255 255 / 0.28), 0 10px 28px -12px rgb(124 92 255 / 0.65);
+  --shadow-card: inset 0 1px 0 0 rgb(255 255 255 / 0.04), 0 18px 40px -26px rgb(0 0 0 / 0.75);
+  --shadow-cta: inset 0 1px 0 0 rgb(255 255 255 / 0.3), 0 10px 26px -12px rgb(255 122 51 / 0.6);
+  --shadow-nav: 0 12px 32px rgb(0 0 0 / 0.45);
 
   --ease-out-soft: cubic-bezier(0.2, 0.7, 0.2, 1);
 
@@ -193,19 +224,24 @@
     background: var(--color-bg);
     color: var(--color-fg);
     font-family: var(--font-sans);
-    font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
     text-rendering: optimizeLegibility;
   }
 
   ::selection {
-    background: rgb(124 92 255 / 0.35);
+    background: rgb(255 122 51 / 0.38);
   }
 
+  /* foco: âmbar nos fundos escuros (≥ 8:1), tinta no cartão claro (.surface-hero) */
   :focus-visible {
-    outline: 2px solid var(--color-focus);
+    outline: 3px solid var(--color-focus);
     outline-offset: 2px;
+  }
+
+  /* algarismos de largura fixa onde antes havia a fonte monoespaçada */
+  .font-mono {
+    font-variant-numeric: tabular-nums;
   }
 
   button {
@@ -214,6 +250,50 @@
 
   button:disabled {
     cursor: default;
+  }
+}
+
+/*
+ * Cartão claro: redefine os tokens no próprio cartão, então tudo que já usa text-ink, text-mute,
+ * border-line etc. dentro dele fica com as cores claras certas, sem classe nova nos filhos.
+ */
+@layer components {
+  .surface-hero {
+    --color-bg: var(--color-hero);
+    --color-surface: var(--color-hero);
+    --color-raised: #fff1e3;
+    --color-raised-hover: #fff7ee;
+    --color-fg: var(--color-on-hero);
+    --color-fg-muted: var(--color-on-hero-muted);
+    --color-fg-subtle: #6b5040;
+    --color-border: #94735a;
+    --color-border-hover: #7a5d47;
+    --color-border-control: #8a6a52;
+    --color-accent: #d24a12;
+    --color-accent-soft: #9c3a0a;
+    --color-focus: var(--color-on-hero);
+    --color-info: #24339e;
+    --color-info-soft: #24339e;
+    --color-canvas: var(--color-bg);
+    --color-line: var(--color-border);
+    --color-ink: var(--color-fg);
+    --color-mute: var(--color-fg-muted);
+    --color-faint: var(--color-fg-subtle);
+    --color-violet: var(--color-accent);
+    --color-violet-soft: var(--color-accent-soft);
+    --color-blue: var(--color-info);
+    --color-blue-soft: var(--color-info-soft);
+    background: var(--color-hero);
+    color: var(--color-fg);
+  }
+
+  /* Figuras dos enunciados (PNG de fundo branco): uma folha branca com margem, de propósito, no fundo escuro. */
+  .problem-figure {
+    margin-block: 0.75rem;
+    padding: 10px;
+    border-radius: 18px;
+    background: #fff;
+    box-shadow: 0 0 0 1px rgb(255 255 255 / 0.08);
   }
 }
 
@@ -242,6 +322,23 @@
   }
   50% {
     opacity: 1;
+  }
+}
+
+/* Mascote: um único movimento de chegada, só para quem não pediu menos movimento. */
+@media (prefers-reduced-motion: no-preference) {
+  .mascot-hop {
+    animation: mascot-hop 700ms cubic-bezier(0.3, 1.4, 0.5, 1) both;
+  }
+}
+@keyframes mascot-hop {
+  from {
+    opacity: 0;
+    transform: translateY(18px) scale(0.9);
+  }
+  to {
+    opacity: 1;
+    transform: none;
   }
 }
 

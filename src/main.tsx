@@ -1,6 +1,4 @@
-import '@fontsource-variable/inter'
-import '@fontsource-variable/sora'
-import '@fontsource-variable/jetbrains-mono'
+// A fonte (Sora, subconjunto latino) é declarada com @font-face em index.css.
 import './index.css'
 import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'

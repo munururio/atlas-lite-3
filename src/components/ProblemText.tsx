@@ -16,7 +16,7 @@ function Figure({ figure }: { figure: ProblemFigure }) {
       alt={figure.alt}
       loading="lazy"
       decoding="async"
-      className="my-2 block h-auto max-w-full rounded-lg bg-white"
+      className="problem-figure block h-auto max-w-full"
     />
   )
 }

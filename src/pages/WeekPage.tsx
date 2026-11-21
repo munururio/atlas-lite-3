@@ -61,7 +61,7 @@ function AvailabilitySwitch({ date, unavailable }: { date: string; unavailable: 
         <span
           className={cn(
             'absolute top-2xs size-3.5 rounded-full transition-transform',
-            unavailable ? 'translate-x-[2px] bg-switch-thumb-muted' : 'translate-x-[17px] bg-white',
+            unavailable ? 'translate-x-[2px] bg-switch-thumb-muted' : 'translate-x-[17px] bg-on-accent',
           )}
         />
       </span>

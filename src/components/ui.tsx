@@ -6,12 +6,11 @@ type Variant = 'primary' | 'secondary' | 'ghost'
 type Size = 'md' | 'lg'
 
 const base =
-  'inline-flex select-none items-center justify-center gap-2 rounded-full font-medium transition-[transform,background-color,color,border-color,opacity] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,background-color,color,border-color,opacity] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40'
 
 const variants: Record<Variant, string> = {
-  primary:
-    'bg-(image:--gradient-cta) text-on-accent shadow-cta hover:brightness-110',
-  secondary: 'border border-line bg-raised text-ink hover:border-border-hover hover:bg-raised-hover',
+  primary: 'bg-(image:--gradient-cta) font-bold text-on-cta shadow-cta hover:brightness-105',
+  secondary: 'border border-border-control bg-raised text-ink hover:bg-raised-hover',
   ghost: 'text-mute hover:bg-white/[0.04] hover:text-ink',
 }
 
@@ -66,11 +65,11 @@ export function IconButton({
 }
 
 export const chipClass =
-  'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-line bg-surface/70 px-3.5 text-body-sm text-mute transition-colors hover:border-border-hover hover:text-ink'
+  'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-border-control bg-surface/70 px-3.5 text-body-sm font-medium text-mute transition-colors hover:text-ink'
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
-    <div className={cn('rounded-card border border-line/80 bg-surface shadow-card', className)}>{children}</div>
+    <div className={cn('rounded-card border border-line/60 bg-surface shadow-card', className)}>{children}</div>
   )
 }
 
@@ -112,7 +111,7 @@ export function ScreenHeader({
   return (
     <Container className={cn(row && 'flex items-center justify-between gap-3 pb-6 pt-2', dated && 'pb-2 pt-6', className)}>
       {eyebrow}
-      <h1 className={cn('font-display font-medium text-ink', titleStyle, titleClassName)}>{title}</h1>
+      <h1 className={cn('font-display font-bold text-ink', titleStyle, titleClassName)}>{title}</h1>
       {aside}
       {children}
     </Container>
@@ -120,7 +119,7 @@ export function ScreenHeader({
 }
 
 export function Eyebrow({ children, className }: { children: ReactNode; className?: string }) {
-  return <p className={cn('text-label font-medium uppercase tracking-[0.08em] text-faint', className)}>{children}</p>
+  return <p className={cn('text-label font-semibold uppercase tracking-[0.08em] text-faint', className)}>{children}</p>
 }
 
 export function Section({
@@ -184,9 +183,9 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
   const compact = 'compact' in props && props.compact
   const frame = cn('inline-flex rounded-full border border-line p-1', !compact && 'w-full bg-surface')
   const item = (active: boolean, className: string) => cn(
-    'rounded-full font-medium transition-colors',
+    'rounded-full font-semibold transition-colors',
     className,
-    active ? cn('bg-raised text-ink', !compact && 'shadow-card') : 'text-faint hover:text-mute',
+    active ? cn('bg-accent text-on-accent', !compact && 'shadow-card') : 'text-mute hover:text-ink',
   )
   const wideItem = 'flex h-9 flex-1 items-center justify-center text-body-sm'
 
@@ -221,7 +220,7 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
 }
 
 export const inputClass =
-  'h-12 w-full rounded-2xl border border-line bg-raised px-4 text-body-lg text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none'
+  'h-12 w-full rounded-2xl border border-border-control bg-raised px-4 text-body-lg text-ink placeholder:text-faint focus:border-accent'
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -256,8 +255,8 @@ export function ChoiceGroup<T extends string>({
             className={cn(
               'h-10 rounded-full border px-4 text-body transition-colors',
               value === option.value
-                ? 'border-violet/70 bg-violet/15 text-ink'
-                : 'border-line text-mute hover:text-ink',
+                ? 'border-violet bg-violet/15 text-ink'
+                : 'border-border-control text-mute hover:text-ink',
             )}
           >
             {option.label}
@@ -284,7 +283,7 @@ export function EmptyState({
       <div className="mb-5 flex size-14 items-center justify-center rounded-full border border-line bg-surface text-violet-soft">
         {icon}
       </div>
-      <p className="font-display text-heading-xs font-medium text-ink">{title}</p>
+      <p className="font-display text-heading-xs font-bold text-ink">{title}</p>
       {text && <p className="mt-1.5 max-w-[30ch] text-body leading-relaxed text-mute">{text}</p>}
       {action && <div className="mt-6">{action}</div>}
     </div>
@@ -318,13 +317,13 @@ export function Toggle({
         aria-hidden
         className={cn(
           'relative h-7 w-12 shrink-0 rounded-full border transition-colors duration-200',
-          checked ? 'border-violet bg-violet' : 'border-line bg-raised',
+          checked ? 'border-violet bg-violet' : 'border-border-control bg-raised',
         )}
       >
         <span
           className={cn(
             'absolute top-xs size-5 rounded-full shadow transition-transform duration-200',
-            checked ? 'translate-x-[23px] bg-white' : 'translate-x-[3px] bg-switch-thumb-muted',
+            checked ? 'translate-x-[23px] bg-on-accent' : 'translate-x-[3px] bg-switch-thumb-muted',
           )}
         />
       </span>

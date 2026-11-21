@@ -49,7 +49,7 @@ export function MonthCalendar({ year, month, onMonthChange, selected, onSelect, 
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="pl-1 font-display text-heading-xs font-medium text-ink" aria-live="polite">
+        <h2 className="pl-1 font-display text-heading-xs font-bold text-ink" aria-live="polite">
           {formatMonth(year, month)}
         </h2>
         <div className="-mr-1 flex items-center">
