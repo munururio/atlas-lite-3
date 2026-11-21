@@ -146,7 +146,7 @@ export function BackupSettings() {
       </Eyebrow>
       <Card className="divide-y divide-line/70">
         <div className="px-4 py-3.5">
-          <p className="text-[14px] leading-relaxed text-mute">
+          <p className="text-body leading-relaxed text-mute">
             O progresso, a agenda e as preferências ficam só neste navegador. Baixe um backup de vez em quando e guarde o arquivo
             fora do aparelho, no Drive, no e-mail ou no computador.
           </p>
@@ -168,8 +168,8 @@ export function BackupSettings() {
         </div>
         {undo && (
           <div className="px-4 py-3.5">
-            <p className="text-[14px] text-ink">Cópia para desfazer</p>
-            <p className="mt-0.5 text-[12px] text-faint">Guardada em {dateTime.format(new Date(undo.savedAt))}, antes da última troca de dados.</p>
+            <p className="text-body text-ink">Cópia para desfazer</p>
+            <p className="mt-0.5 text-label text-faint">Guardada em {dateTime.format(new Date(undo.savedAt))}, antes da última troca de dados.</p>
             {confirmingUndo ? (
               <div className="mt-2.5 flex gap-2">
                 <Button variant="ghost" className="flex-1" onClick={() => setConfirmingUndo(false)}>
@@ -184,10 +184,10 @@ export function BackupSettings() {
                 Voltar a esta cópia
               </Button>
             )}
-            {confirmingUndo && <p className="mt-2 text-[12px] text-faint">O que está no aparelho agora fica guardado no lugar dela.</p>}
+            {confirmingUndo && <p className="mt-2 text-label text-faint">O que está no aparelho agora fica guardado no lugar dela.</p>}
           </div>
         )}
-        <p className="px-4 py-3 text-[12px] leading-relaxed text-faint">
+        <p className="px-4 py-3 text-label leading-relaxed text-faint">
           Ao restaurar, o Atlas guarda neste navegador uma cópia do que havia antes, só para desfazer. Ela some se os dados do
           navegador forem apagados: contra isso, só o arquivo baixado protege.
         </p>
@@ -213,8 +213,8 @@ function BackupSheet({
     <Sheet open={!!read} onClose={onClose} title={title}>
       {read && !read.ok && (
         <>
-          <p className="pt-1 text-[15px] leading-relaxed text-mute">{read.reason}</p>
-          <p className="mt-2 text-[13px] text-faint">Nada foi alterado neste aparelho.</p>
+          <p className="pt-1 text-body-lg leading-relaxed text-mute">{read.reason}</p>
+          <p className="mt-2 text-body-sm text-faint">Nada foi alterado neste aparelho.</p>
           <Button variant="secondary" className="mt-5 w-full" onClick={onClose}>
             Fechar
           </Button>
@@ -244,14 +244,14 @@ function BackupDetails({
 
   return (
     <div className="pt-1">
-      <p className="text-[14px] text-faint">Backup de {dateTime.format(new Date(read.exportedAt))}</p>
-      <p className="mt-2 text-[15px] leading-relaxed text-mute" role="status">
+      <p className="text-body text-faint">Backup de {dateTime.format(new Date(read.exportedAt))}</p>
+      <p className="mt-2 text-body-lg leading-relaxed text-mute" role="status">
         {differ.length === 0
           ? 'Arquivo válido e igual ao que está neste aparelho.'
           : `Arquivo válido, mas diferente deste aparelho em: ${differ.map((area) => AREA_LABEL[area].toLowerCase()).join(', ')}.`}
       </p>
 
-      <table className="mt-4 w-full text-[13px] tabular">
+      <table className="mt-4 w-full text-body-sm tabular">
         <thead>
           <tr className="text-faint">
             <th className="pb-1 text-left font-normal">
@@ -267,7 +267,7 @@ function BackupDetails({
               <th scope="rowgroup" colSpan={3} className="pb-1 pt-3 text-left font-medium text-ink">
                 <span className="flex items-center justify-between gap-2">
                   {AREA_LABEL[area]}
-                  <span className={cn('flex items-center gap-1 text-[12px] font-normal', same[area] ? 'text-blue-soft' : 'text-violet-soft')}>
+                  <span className={cn('flex items-center gap-1 text-label font-normal', same[area] ? 'text-blue-soft' : 'text-violet-soft')}>
                     {same[area] && <Check size={14} aria-hidden />}
                     {same[area] ? 'igual' : 'diferente'}
                   </span>
@@ -288,7 +288,7 @@ function BackupDetails({
       {mode === 'check' ? (
         <>
           {differ.length > 0 && (
-            <p className="mt-4 text-[13px] leading-relaxed text-faint">
+            <p className="mt-4 text-body-sm leading-relaxed text-faint">
               Se você usou o app depois de baixar este arquivo, a diferença é normal. Baixe um backup novo para levar tudo.
             </p>
           )}
@@ -298,7 +298,7 @@ function BackupDetails({
         </>
       ) : (
         <>
-          <p className="mt-4 text-[13px] leading-relaxed text-faint">
+          <p className="mt-4 text-body-sm leading-relaxed text-faint">
             {differ.length === 0
               ? 'Restaurar não muda nada: o arquivo é igual ao que já está aqui.'
               : `O progresso, a agenda e as preferências deste aparelho serão trocados pelos do arquivo (${plural(differ.length, 'área muda', 'áreas mudam')}). O que está aqui agora fica guardado neste navegador, e dá para desfazer.`}

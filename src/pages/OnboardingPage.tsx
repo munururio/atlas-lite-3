@@ -3,7 +3,7 @@ import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router'
 import { LevelPicker, TogglePill } from '../components/SkillMeta'
 import { toast } from '../components/Toast'
-import { Button, Card, Eyebrow, IconButton, Page } from '../components/ui'
+import { Button, Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import type { DeclaredLevel } from '../curriculum/knowledge'
 import { ONBOARDING_GROUPS, unansweredGroups, type OnboardingGroup } from '../curriculum/onboarding'
 import { cn } from '../lib/cn'
@@ -25,14 +25,14 @@ function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolea
     <Card className="p-4 sm:p-5">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <h2 id={`group-${group.id}`} className="text-[16px] font-medium text-ink">
+          <h2 id={`group-${group.id}`} className="text-body-xl font-medium text-ink">
             {group.name}
           </h2>
-          <p className="mt-0.5 text-[12px] leading-relaxed text-faint">{group.skills.map((s) => s.name).join(' · ')}</p>
+          <p className="mt-0.5 text-label leading-relaxed text-faint">{group.skills.map((s) => s.name).join(' · ')}</p>
         </div>
-        {group.priority && <span className="shrink-0 rounded-full border border-violet/40 px-2 py-0.5 text-[11px] text-violet-soft">prioridade</span>}
+        {group.priority && <span className="shrink-0 rounded-full border border-violet/40 px-2 py-0.5 text-caption-lg text-violet-soft">prioridade</span>}
       </div>
-      {missing && <p className="mt-2 text-[12px] text-violet-soft">{mixed ? 'Falta responder alguma habilidade desta área.' : 'Falta responder esta área.'}</p>}
+      {missing && <p className="mt-2 text-label text-violet-soft">{mixed ? 'Falta responder alguma habilidade desta área.' : 'Falta responder esta área.'}</p>}
 
       <div className="mt-4">
         <LevelPicker
@@ -40,7 +40,7 @@ function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolea
           labelledBy={`group-${group.id}`}
           onChange={(level) => dispatch({ type: 'declareSkills', skillIds: ids, level })}
         />
-        {mixed && <p className="mt-2 text-[12px] text-faint">Respostas diferentes por habilidade (veja abaixo).</p>}
+        {mixed && <p className="mt-2 text-label text-faint">Respostas diferentes por habilidade (veja abaixo).</p>}
       </div>
 
       <div className="mt-3 flex flex-wrap gap-2">
@@ -56,7 +56,7 @@ function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolea
         type="button"
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
-        className="mt-3 flex h-10 items-center gap-1 text-[13px] text-mute hover:text-ink"
+        className="mt-3 flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink"
       >
         <ChevronDown size={16} className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
         Refinar por habilidade ({group.skills.length})
@@ -65,7 +65,7 @@ function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolea
         <ul className="mt-1 space-y-4 border-t border-line/70 pt-4">
           {group.skills.map((skill) => (
             <li key={skill.id}>
-              <p id={`skill-${skill.id}`} className="mb-2 text-[14px] text-ink">
+              <p id={`skill-${skill.id}`} className="mb-2 text-body text-ink">
                 {skill.name}
               </p>
               <LevelPicker
@@ -93,8 +93,8 @@ function WatchedModules() {
     <Card className="p-4 sm:p-5">
       <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 text-left">
         <span>
-          <span className="block text-[16px] font-medium text-ink">Já fiz no curso</span>
-          <span className="mt-0.5 block text-[12px] text-faint">
+          <span className="block text-body-xl font-medium text-ink">Já fiz no curso</span>
+          <span className="mt-0.5 block text-label text-faint">
             Opcional. Marque módulos inteiros{count ? ` · ${count} marcados` : ''}.
           </span>
         </span>
@@ -113,8 +113,8 @@ function WatchedModules() {
                     onChange={() => dispatch({ type: 'setModuleWatched', moduleId: module.id, watched: !checked })}
                     className="size-5 shrink-0 accent-violet"
                   />
-                  <span className="w-12 shrink-0 font-mono text-[12px] text-faint">{module.code}</span>
-                  <span className="min-w-0 flex-1 truncate text-[14px] text-mute">{module.title}</span>
+                  <span className="w-12 shrink-0 font-mono text-label text-faint">{module.code}</span>
+                  <span className="min-w-0 flex-1 truncate text-body text-mute">{module.title}</span>
                 </label>
               </li>
             )
@@ -152,11 +152,12 @@ export default function OnboardingPage() {
           <ArrowLeft size={22} />
         </IconButton>
       </div>
-      <h1 className="pt-4 font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">Ponto de partida</h1>
-      <p className="mt-2 text-[15px] leading-relaxed text-mute">
-        O Atlas ainda não sabe o que você conhece. Responda por área e refine só onde quiser. Ele assume a sua avaliação por enquanto e
-        ajusta com o que você fizer depois.
-      </p>
+      <ScreenHeader layout="plain" title="Ponto de partida" titleClassName="pt-4">
+        <p className="mt-2 text-body-lg leading-relaxed text-mute">
+          O Atlas ainda não sabe o que você conhece. Responda por área e refine só onde quiser. Ele assume a sua avaliação por enquanto e
+          ajusta com o que você fizer depois.
+        </p>
+      </ScreenHeader>
 
       <div className="mt-8 space-y-4">
         {ONBOARDING_GROUPS.map((group) => (
@@ -168,8 +169,8 @@ export default function OnboardingPage() {
         <Card className="p-4 sm:p-5">
           <label className="flex cursor-pointer items-start justify-between gap-4">
             <span>
-              <span className="block text-[16px] font-medium text-ink">Exercícios do curso mesmo sabendo a teoria</span>
-              <span className="mt-0.5 block text-[12px] leading-relaxed text-faint">
+              <span className="block text-body-xl font-medium text-ink">Exercícios do curso mesmo sabendo a teoria</span>
+              <span className="mt-0.5 block text-label leading-relaxed text-faint">
                 Fixação e Embasamento continuam disponíveis como prática opcional nas habilidades que você já domina.
               </span>
             </span>
@@ -185,14 +186,14 @@ export default function OnboardingPage() {
       </div>
 
       <Eyebrow className="mt-8 px-1">Depois</Eyebrow>
-      <p className="mt-2 px-1 text-[13px] leading-relaxed text-faint">
+      <p className="mt-2 px-1 text-body-sm leading-relaxed text-faint">
         Aulas assistidas, exercícios feitos e problemas resolvidos ajustam esta avaliação. Você pode voltar aqui quando quiser.
       </p>
       <Button variant="primary" size="lg" className="mt-6 w-full" onClick={finish}>
         {knowledge.onboardedAt ? 'Salvar' : 'Concluir'}
       </Button>
       {missing.length > 0 && (
-        <p role={tried ? 'alert' : undefined} className={cn('mt-3 px-1 text-[13px] leading-relaxed', tried ? 'text-violet-soft' : 'text-faint')}>
+        <p role={tried ? 'alert' : undefined} className={cn('mt-3 px-1 text-body-sm leading-relaxed', tried ? 'text-violet-soft' : 'text-faint')}>
           {missing.length === 1 ? 'Falta responder 1 área' : `Faltam ${missing.length} áreas`}: {missing.map((g) => g.name).join(', ')}. "Não estudei" também é resposta.
         </p>
       )}

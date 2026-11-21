@@ -117,11 +117,11 @@ export function OrbitRing({ statuses, activeIndex, label, title, className }: Or
           </g>
         ))}
         <polygon points={band(seg.lo, seg.hi)} fill={g(`${tone}-top`)} />
-        {shade > 0.01 && <polygon points={band(seg.lo, seg.hi)} fill="#000" opacity={shade} />}
+        {shade > 0.01 && <polygon points={band(seg.lo, seg.hi)} fill="var(--color-chart-orbit-shadow)" opacity={shade} />}
         <polyline
           points={arc(seg.lo, seg.hi, R_OUT).join(' ')}
           fill="none"
-          stroke="#fff"
+          stroke="var(--color-chart-orbit-edge)"
           strokeOpacity={tone === 'lit' ? 0.45 : 0.2}
           strokeWidth={0.8}
           strokeLinecap="round"
@@ -129,7 +129,7 @@ export function OrbitRing({ statuses, activeIndex, label, title, className }: Or
         <polyline
           points={arc(seg.lo, seg.hi, R_IN).join(' ')}
           fill="none"
-          stroke="#fff"
+          stroke="var(--color-chart-orbit-edge)"
           strokeOpacity={tone === 'lit' ? 0.2 : 0.06}
           strokeWidth={0.6}
         />
@@ -142,56 +142,56 @@ export function OrbitRing({ statuses, activeIndex, label, title, className }: Or
       {title && <title>{title}</title>}
       <defs>
         <linearGradient id={`${id}-lit-top`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
-          <stop offset="0" stopColor="#4a33c4" />
-          <stop offset="0.17" stopColor="#8f78ff" />
-          <stop offset="0.31" stopColor="#d2c8ff" />
-          <stop offset="0.45" stopColor="#7c5cff" />
-          <stop offset="0.6" stopColor="#5641e0" />
-          <stop offset="0.76" stopColor="#a796ff" />
-          <stop offset="0.9" stopColor="#6d8dff" />
-          <stop offset="1" stopColor="#3555d6" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-lit-top-1)" />
+          <stop offset="0.17" stopColor="var(--color-chart-orbit-lit-top-2)" />
+          <stop offset="0.31" stopColor="var(--color-chart-orbit-lit-top-3)" />
+          <stop offset="0.45" stopColor="var(--color-chart-orbit-lit-top-4)" />
+          <stop offset="0.6" stopColor="var(--color-chart-orbit-lit-top-5)" />
+          <stop offset="0.76" stopColor="var(--color-chart-orbit-lit-top-6)" />
+          <stop offset="0.9" stopColor="var(--color-chart-orbit-lit-top-7)" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-lit-top-8)" />
         </linearGradient>
         <linearGradient id={`${id}-lit-wall`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
-          <stop offset="0" stopColor="#21176a" />
-          <stop offset="0.24" stopColor="#5a44df" />
-          <stop offset="0.4" stopColor="#a08cff" />
-          <stop offset="0.55" stopColor="#3b2aa6" />
-          <stop offset="0.76" stopColor="#7864f4" />
-          <stop offset="1" stopColor="#22307a" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-lit-wall-1)" />
+          <stop offset="0.24" stopColor="var(--color-chart-orbit-lit-wall-2)" />
+          <stop offset="0.4" stopColor="var(--color-chart-orbit-lit-wall-3)" />
+          <stop offset="0.55" stopColor="var(--color-chart-orbit-lit-wall-4)" />
+          <stop offset="0.76" stopColor="var(--color-chart-orbit-lit-wall-5)" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-lit-wall-6)" />
         </linearGradient>
         <linearGradient id={`${id}-lit-inner`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
-          <stop offset="0" stopColor="#3c2ca0" />
-          <stop offset="0.5" stopColor="#16113f" />
-          <stop offset="1" stopColor="#2c3a92" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-lit-inner-1)" />
+          <stop offset="0.5" stopColor="var(--color-chart-orbit-lit-inner-2)" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-lit-inner-3)" />
         </linearGradient>
         <linearGradient id={`${id}-idle-top`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
-          <stop offset="0" stopColor="#1d1c27" />
-          <stop offset="0.18" stopColor="#3b3950" />
-          <stop offset="0.32" stopColor="#6c6890" />
-          <stop offset="0.46" stopColor="#2b2a3a" />
-          <stop offset="0.7" stopColor="#4a4766" />
-          <stop offset="1" stopColor="#1c1b26" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-idle-top-1)" />
+          <stop offset="0.18" stopColor="var(--color-chart-orbit-idle-top-2)" />
+          <stop offset="0.32" stopColor="var(--color-chart-orbit-idle-top-3)" />
+          <stop offset="0.46" stopColor="var(--color-chart-orbit-idle-top-4)" />
+          <stop offset="0.7" stopColor="var(--color-chart-orbit-idle-top-5)" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-idle-top-6)" />
         </linearGradient>
         <linearGradient id={`${id}-idle-wall`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
-          <stop offset="0" stopColor="#0f0f15" />
-          <stop offset="0.28" stopColor="#262533" />
-          <stop offset="0.4" stopColor="#45425c" />
-          <stop offset="0.58" stopColor="#1a1a24" />
-          <stop offset="0.8" stopColor="#2c2a3c" />
-          <stop offset="1" stopColor="#0f0f15" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-idle-wall-ends)" />
+          <stop offset="0.28" stopColor="var(--color-chart-orbit-idle-wall-2)" />
+          <stop offset="0.4" stopColor="var(--color-chart-orbit-idle-wall-3)" />
+          <stop offset="0.58" stopColor="var(--color-chart-orbit-idle-wall-4)" />
+          <stop offset="0.8" stopColor="var(--color-chart-orbit-idle-wall-5)" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-idle-wall-ends)" />
         </linearGradient>
         <linearGradient id={`${id}-idle-inner`} gradientUnits="userSpaceOnUse" x1="0" y1="0" x2={W} y2="0">
-          <stop offset="0" stopColor="#2a2838" />
-          <stop offset="0.5" stopColor="#101016" />
-          <stop offset="1" stopColor="#282636" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-idle-inner-1)" />
+          <stop offset="0.5" stopColor="var(--color-chart-orbit-idle-inner-2)" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-idle-inner-3)" />
         </linearGradient>
         <linearGradient id={`${id}-wall-shade`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="#000" stopOpacity="0" />
-          <stop offset="1" stopColor="#000" stopOpacity="0.6" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-shadow)" stopOpacity="0" />
+          <stop offset="1" stopColor="var(--color-chart-orbit-shadow)" stopOpacity="0.6" />
         </linearGradient>
         <radialGradient id={`${id}-glow`} cx="0.5" cy="0.5" r="0.5">
-          <stop offset="0" stopColor="#7c5cff" stopOpacity={0.22 + 0.2 * (total ? done / total : 0)} />
-          <stop offset="1" stopColor="#7c5cff" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--color-chart-orbit-glow)" stopOpacity={0.22 + 0.2 * (total ? done / total : 0)} />
+          <stop offset="1" stopColor="var(--color-chart-orbit-glow)" stopOpacity="0" />
         </radialGradient>
         <filter id={`${id}-blur`} x="-20%" y="-50%" width="140%" height="200%">
           <feGaussianBlur stdDeviation="3" />
@@ -212,13 +212,13 @@ export function OrbitRing({ statuses, activeIndex, label, title, className }: Or
             <g className="ring-pulse">
               <polygon
                 points={band(seg.lo, seg.hi)}
-                fill="#7c5cff"
+                fill="var(--color-chart-orbit-glow)"
                 fillOpacity={0.35}
-                stroke="#a592ff"
+                stroke="var(--color-chart-orbit-active-edge)"
                 strokeWidth={1.4}
                 filter={`url(#${id}-blur)`}
               />
-              <polygon points={band(seg.lo, seg.hi)} fill="none" stroke="#c4b8ff" strokeWidth={0.9} />
+              <polygon points={band(seg.lo, seg.hi)} fill="none" stroke="var(--color-chart-orbit-active-highlight)" strokeWidth={0.9} />
             </g>
           )}
         </g>
@@ -229,11 +229,10 @@ export function OrbitRing({ statuses, activeIndex, label, title, className }: Or
           x={CX}
           y={CY + 16}
           textAnchor="middle"
-          fill="#f5f7ff"
-          fontSize="17"
+          fill="var(--color-chart-orbit-label)"
           fontFamily="var(--font-mono)"
           letterSpacing="0.5"
-          className="tabular"
+          className="tabular text-[length:calc(var(--text-body-xl)+1px)]"
         >
           {label}
         </text>

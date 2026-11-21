@@ -13,10 +13,9 @@ import { cn } from '../lib/cn'
 import { isDateKey } from '../lib/dateKey'
 import { applyFormChanges, newExamId } from '../state/agenda'
 import { currentExam, dispatchExam, examStore } from '../state/examStore'
-import { ChoiceGroup, Field, inputClass } from './ModuleForms'
 import { Sheet } from './Sheet'
 import { toast } from './Toast'
-import { Button, Toggle } from './ui'
+import { Button, ChoiceGroup, Field, inputClass, Toggle } from './ui'
 
 interface ExamSheetProps {
   open: boolean
@@ -82,7 +81,7 @@ function ExamForm({ exam, defaultDate, subjects, onClose }: Omit<ExamSheetProps,
   return (
     <form onSubmit={submit} className="space-y-5 pt-2">
       {exam?.source === 'imported' && (
-        <p className="text-[13px] text-faint">
+        <p className="text-body-sm text-faint">
           {exam.orphan
             ? 'Saiu do calendário importado. Continua aqui porque você a alterou.'
             : 'Do calendário da escola. O que você mudar aqui vale sobre o arquivo.'}
@@ -165,7 +164,7 @@ function ExamForm({ exam, defaultDate, subjects, onClose }: Omit<ExamSheetProps,
             </Button>
             <Button
               variant="secondary"
-              className="flex-1 border-[#5a2a36] text-[#ff9aa8]"
+              className="flex-1 border-danger-border text-danger"
               onClick={() => {
                 removeExam(exam)
                 onClose()

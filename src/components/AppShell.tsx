@@ -44,9 +44,9 @@ function BottomNav() {
   return (
     <nav
       aria-label="Principal"
-      className="fixed inset-x-0 bottom-0 z-30 px-4 pb-[calc(env(safe-area-inset-bottom)+12px)] md:hidden"
+      className="fixed inset-x-0 bottom-0 z-30 px-4 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] md:hidden"
     >
-      <div className="mx-auto flex max-w-[420px] rounded-full border border-line/90 bg-[#13131a]/85 p-1.5 shadow-card backdrop-blur-xl">
+      <div className="mx-auto flex max-w-[420px] rounded-full border border-line/90 bg-nav-surface-translucent p-1.5 shadow-card backdrop-blur-xl">
         {destinations.map(({ to, label, icon: Icon, end }) => (
           <NavLink
             key={to}
@@ -54,7 +54,7 @@ function BottomNav() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'relative flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-[11px] font-medium transition-colors',
+                'relative flex h-[52px] flex-1 flex-col items-center justify-center gap-0.5 rounded-full text-caption-lg font-medium transition-colors',
                 active(to, isActive) ? 'bg-raised text-ink' : 'text-faint hover:text-mute',
               )
             }
@@ -64,7 +64,7 @@ function BottomNav() {
                 <span className="relative">
                   <Icon size={20} strokeWidth={active(to, isActive) ? 2 : 1.7} className={active(to, isActive) ? 'text-violet-soft' : ''} aria-hidden />
                   {to === '/revisao' && due > 0 && (
-                    <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-violet ring-2 ring-[#13131a]" aria-hidden />
+                    <span className="absolute -right-1 -top-0.5 size-2 rounded-full bg-violet ring-2 ring-nav-surface" aria-hidden />
                   )}
                 </span>
                 {label}
@@ -97,7 +97,7 @@ function Sidebar() {
             end={end}
             className={({ isActive }) =>
               cn(
-                'relative flex size-16 flex-col items-center justify-center gap-1 rounded-2xl text-[11px] font-medium transition-colors',
+                'relative flex size-16 flex-col items-center justify-center gap-1 rounded-2xl text-caption-lg font-medium transition-colors',
                 active(to, isActive) ? 'bg-raised text-ink' : 'text-faint hover:bg-white/[0.03] hover:text-mute',
               )
             }
@@ -123,11 +123,11 @@ export function AppShell() {
   const immersive = pathname.startsWith('/estudar')
 
   return (
-    <div className="min-h-dvh md:pl-[88px]">
+    <div className="min-h-dvh md:pl-sidebar">
       <Sidebar />
       <main
         className={cn(
-          'w-full px-5 pt-[calc(env(safe-area-inset-top)+12px)] md:px-10 md:pt-10',
+          'w-full px-5 pt-[calc(env(safe-area-inset-top)+var(--spacing-safe-inset))] md:px-10 md:pt-10',
           immersive ? 'pb-6' : 'pb-32 md:pb-16',
         )}
       >

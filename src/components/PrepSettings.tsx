@@ -48,10 +48,10 @@ export function PrepSettings() {
           const value = prefs[setting.key] ?? DEFAULT_PREFERENCES[setting.key]
           return (
             <div key={setting.key} className="px-4 py-3.5">
-              <p className="text-[14px] text-ink" id={`pref-${setting.key}`}>
+              <p className="text-body text-ink" id={`pref-${setting.key}`}>
                 {setting.label}
               </p>
-              <p className="mt-0.5 text-[12px] text-faint">{setting.hint}</p>
+              <p className="mt-0.5 text-label text-faint">{setting.hint}</p>
               <div role="radiogroup" aria-labelledby={`pref-${setting.key}`} className="mt-2.5 flex flex-wrap gap-1.5">
                 {setting.options.map((option) => (
                   <button
@@ -67,7 +67,7 @@ export function PrepSettings() {
                       )
                     }
                     className={cn(
-                      'h-9 min-w-[52px] rounded-full border px-3 text-[13px] tabular transition-colors',
+                      'h-9 min-w-[52px] rounded-full border px-3 text-body-sm tabular transition-colors',
                       value === option ? 'border-violet bg-violet/15 text-ink' : 'border-line text-mute hover:text-ink',
                     )}
                   >
@@ -79,7 +79,7 @@ export function PrepSettings() {
             </div>
           )
         })}
-        <p className="px-4 py-3 text-[12px] leading-relaxed text-faint">
+        <p className="px-4 py-3 text-label leading-relaxed text-faint">
           Na véspera de qualquer prova não entra matemática nova: o dia vai para a preparação de todas as provas do dia seguinte.
         </p>
       </Card>

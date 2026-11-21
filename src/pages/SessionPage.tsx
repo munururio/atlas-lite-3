@@ -3,7 +3,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { StatusIcon, TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, ButtonLink, EmptyState, IconButton, Page, Toggle } from '../components/ui'
+import { Button, ButtonLink, EmptyState, IconButton, Page, ScreenHeader, Toggle } from '../components/ui'
 import { activityOf, LEVEL_LABEL } from '../curriculum/activities'
 import { skillById } from '../curriculum/skills'
 import { COURSE_REFERENCE } from '../data/courseCatalog'
@@ -32,8 +32,8 @@ function CourseLinkCard({ link, detail }: { link?: CourseLink; detail: string })
         <MonitorPlay size={20} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-[15px] text-ink">{link ? link.label : 'Assista no curso'}</span>
-        <span className="mt-0.5 block truncate text-[13px] text-faint">{link ? detail : `${detail} · sem link cadastrado`}</span>
+        <span className="block text-body-lg text-ink">{link ? link.label : 'Assista no curso'}</span>
+        <span className="mt-0.5 block truncate text-body-sm text-faint">{link ? detail : `${detail} · sem link cadastrado`}</span>
       </span>
       {link && <ExternalLink size={18} className="shrink-0 text-mute" aria-hidden />}
     </>
@@ -44,7 +44,7 @@ function CourseLinkCard({ link, detail }: { link?: CourseLink; detail: string })
       href={link.url}
       target="_blank"
       rel="noopener noreferrer"
-      className={cn(className, 'transition-colors hover:border-[#3a3a4a] hover:bg-raised')}
+      className={cn(className, 'transition-colors hover:border-border-hover hover:bg-raised')}
     >
       {content}
       <span className="sr-only"> (abre em nova aba)</span>
@@ -161,7 +161,7 @@ function StudySession({ itemId }: { itemId: string }) {
           </IconButton>
           <Link
             to={`/trilha/${module.id}`}
-            className="flex h-11 items-center rounded-full px-3 font-mono text-[12px] text-faint transition-colors hover:text-mute"
+            className="flex h-11 items-center rounded-full px-3 font-mono text-label text-faint transition-colors hover:text-mute"
           >
             {module.code}
             <span className="mx-1.5 text-line">·</span>
@@ -172,20 +172,24 @@ function StudySession({ itemId }: { itemId: string }) {
           <span className="size-11" aria-hidden />
         </div>
 
-        <header className="pt-8">
-          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-            <TypeTag type={item.type} custom={item.custom} />
-            {activity?.practiceLevel && <span className="text-[12px] text-violet-soft">{LEVEL_LABEL[activity.practiceLevel]}</span>}
-          </span>
-          <h1 className="mt-3 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
-            {item.title}
-          </h1>
-          <p className="mt-2 text-[14px] text-mute">
+        <ScreenHeader
+          variant="detail"
+          className="pt-8"
+          eyebrow={
+            <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+              <TypeTag type={item.type} custom={item.custom} />
+              {activity?.practiceLevel && <span className="text-label text-violet-soft">{LEVEL_LABEL[activity.practiceLevel]}</span>}
+            </span>
+          }
+          title={item.title}
+          titleClassName="mt-3"
+        >
+          <p className="mt-2 text-body text-mute">
             {module.title}
             {item.questions && item.questions.length > 1 && <span className="text-faint"> · {item.questions.length} questões</span>}
           </p>
           {activity && activity.skillIds.length > 0 && (
-            <p className="mt-2 text-[13px] text-faint">
+            <p className="mt-2 text-body-sm text-faint">
               Treina:{' '}
               {activity.skillIds.map((id, i) => (
                 <span key={id}>
@@ -197,7 +201,7 @@ function StudySession({ itemId }: { itemId: string }) {
               ))}
             </p>
           )}
-        </header>
+        </ScreenHeader>
 
         {done && (
           <section className="mt-8 rounded-card border border-violet/25 bg-violet/[0.07] p-4 pb-2" aria-labelledby="done-heading">
@@ -205,13 +209,13 @@ function StudySession({ itemId }: { itemId: string }) {
               <span className="animate-pop">
                 <StatusIcon status="done" size={26} />
               </span>
-              <p id="done-heading" ref={doneHeading} tabIndex={-1} className="text-[15px] font-medium text-ink outline-none">
+              <p id="done-heading" ref={doneHeading} tabIndex={-1} className="text-body-lg font-medium text-ink outline-none">
                 Concluída
               </p>
             </div>
             {activity?.practiceLevel && (
               <div className="mt-3 border-t border-violet/15 px-1 pb-1 pt-3">
-                <p id="result-heading" className="text-[13px] text-mute">
+                <p id="result-heading" className="text-body-sm text-mute">
                   Como foi? <span className="text-faint">Ajusta o seu caminho.</span>
                 </p>
                 <div role="radiogroup" aria-labelledby="result-heading" className="mt-2 grid grid-cols-3 gap-1.5">
@@ -223,7 +227,7 @@ function StudySession({ itemId }: { itemId: string }) {
                       aria-checked={record?.result === value}
                       onClick={() => dispatch({ type: 'setResult', itemId: item.id, result: record?.result === value ? null : value })}
                       className={cn(
-                        'h-10 rounded-full border text-[13px] transition-colors',
+                        'h-10 rounded-full border text-body-sm transition-colors',
                         record?.result === value ? 'border-violet bg-violet/20 text-ink' : 'border-violet/20 text-mute hover:text-ink',
                       )}
                     >
@@ -261,7 +265,7 @@ function StudySession({ itemId }: { itemId: string }) {
         />
 
         <label className="mt-6 block">
-          <span className="mb-2 block text-[13px] text-mute">
+          <span className="mb-2 block text-body-sm text-mute">
             Nota <span className="text-faint">(opcional)</span>
           </span>
           <textarea
@@ -273,7 +277,7 @@ function StudySession({ itemId }: { itemId: string }) {
             onBlur={saveNotes}
             rows={3}
             placeholder="Uma ideia, uma dúvida, onde travou…"
-            className="block min-h-[96px] w-full resize-none rounded-2xl border border-line bg-surface p-4 text-[15px] leading-relaxed text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none"
+            className="block min-h-[96px] w-full resize-none rounded-2xl border border-line bg-surface p-4 text-body-lg leading-relaxed text-ink placeholder:text-faint focus:border-violet/60 focus:outline-none"
           />
         </label>
 
@@ -285,7 +289,7 @@ function StudySession({ itemId }: { itemId: string }) {
               toast('Atividade removida')
               navigate(`/trilha/${module.id}`, { replace: true })
             }}
-            className="mt-4 h-11 self-start rounded-full px-1 text-[13px] text-faint hover:text-mute"
+            className="mt-4 h-11 self-start rounded-full px-1 text-body-sm text-faint hover:text-mute"
           >
             Remover atividade
           </button>
@@ -295,7 +299,7 @@ function StudySession({ itemId }: { itemId: string }) {
 
         <div
           className={cn(
-            'sticky bottom-0 -mx-5 bg-[linear-gradient(to_top,var(--color-canvas)_72%,transparent)] px-5 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-6',
+            'sticky bottom-0 -mx-5 bg-[linear-gradient(to_top,var(--color-bg)_72%,transparent)] px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] pt-6',
             'md:static md:mx-0 md:bg-none md:px-0 md:pb-0',
           )}
         >

@@ -4,7 +4,7 @@ import { useState } from 'react'
 import { Brand } from '../components/Brand'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { toast } from '../components/Toast'
-import { Eyebrow, Page } from '../components/ui'
+import { Eyebrow, Notice, Page, ScreenHeader, SegmentedControl } from '../components/ui'
 import { ViewSwitch } from '../components/ViewSwitch'
 import { DIFFICULTY_LABEL } from '../data/exams'
 import { cn } from '../lib/cn'
@@ -17,6 +17,10 @@ import { dispatch, emptyPlanner, useAtlasState } from '../state/store'
 const WEEKDAY = ['Domingo', 'Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado']
 const monthDay = new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'long' })
 const TASK_PREVIEW = 3
+const weeks = [
+  { value: 'current', label: 'Esta' },
+  { value: 'next', label: 'Próxima' },
+] as const
 
 /** Habilidades trabalhadas na sessão, na ordem. */
 const skillsOf = (session: MathSession) => [...new Set(session.tasks.map((t) => t.skillName).filter((n): n is string => !!n))]
@@ -44,7 +48,7 @@ function AvailabilitySwitch({ date, unavailable }: { date: string; unavailable: 
           onAction: () => dispatch({ type: 'setUnavailable', date, unavailable }),
         })
       }}
-      className="flex h-10 items-center gap-2 rounded-full px-2 text-[12px] text-faint hover:text-mute"
+      className="flex h-10 items-center gap-2 rounded-full px-2 text-label text-faint hover:text-mute"
     >
       {unavailable ? 'Indisponível' : 'Livre'}
       <span
@@ -56,8 +60,8 @@ function AvailabilitySwitch({ date, unavailable }: { date: string; unavailable: 
       >
         <span
           className={cn(
-            'absolute top-[2px] size-3.5 rounded-full transition-transform',
-            unavailable ? 'translate-x-[2px] bg-[#9aa0b8]' : 'translate-x-[17px] bg-white',
+            'absolute top-2xs size-3.5 rounded-full transition-transform',
+            unavailable ? 'translate-x-[2px] bg-switch-thumb-muted' : 'translate-x-[17px] bg-white',
           )}
         />
       </span>
@@ -90,32 +94,32 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
       aria-current={isToday ? 'date' : undefined}
     >
       <div className="flex items-center justify-between gap-3 pl-4 pr-2 pt-2">
-        <p className="py-2 text-[14px] font-medium text-ink">
+        <p className="py-2 text-body font-medium text-ink">
           {WEEKDAY[weekdayOfKey(date)]} <span className="font-normal text-faint">{dateFromKey(date).getDate()}</span>
-          {isToday && <span className="ml-2 text-[12px] font-medium text-violet-soft">hoje</span>}
+          {isToday && <span className="ml-2 text-label font-medium text-violet-soft">hoje</span>}
         </p>
         {!past && <AvailabilitySwitch date={date} unavailable={unavailable} />}
       </div>
 
       <div className="px-4 pb-3">
         {dayExams.map((exam) => (
-          <p key={exam.id} className="flex items-center gap-2 py-1 text-[13px] text-violet-soft">
+          <p key={exam.id} className="flex items-center gap-2 py-1 text-body-sm text-violet-soft">
             <CircleAlert size={14} aria-hidden />
             Prova de {exam.subject} · {DIFFICULTY_LABEL[exam.difficulty].toLowerCase()}
           </p>
         ))}
         {blocked && !session && (
-          <p className="py-1 text-[13px] text-faint">{blocked.kind === 'eve' ? 'Véspera de prova' : 'Dia de prova'} · sem matemática</p>
+          <p className="py-1 text-body-sm text-faint">{blocked.kind === 'eve' ? 'Véspera de prova' : 'Dia de prova'} · sem matemática</p>
         )}
 
         {session && (
           <div className="mt-1">
-            <p className="flex items-center justify-between text-[13px] text-mute">
+            <p className="flex items-center justify-between text-body-sm text-mute">
               <span className="min-w-0">
                 Matemática · <span className={session.kind === 'optional' ? 'text-blue-soft' : ''}>{session.kind === 'required' ? 'obrigatória' : 'opcional'}</span>
-                {skillsOf(session).length > 0 && <span className="block truncate text-[12px] text-faint">{skillsOf(session).join(' · ')}</span>}
+                {skillsOf(session).length > 0 && <span className="block truncate text-label text-faint">{skillsOf(session).join(' · ')}</span>}
               </span>
-              <span className="font-mono text-[12px] text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
+              <span className="font-mono text-label text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
             </p>
             <ul className="-mx-2">
               {tasks.map((task) => (
@@ -127,7 +131,7 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
                 type="button"
                 onClick={() => setExpanded((v) => !v)}
                 aria-expanded={expanded}
-                className="flex h-9 items-center text-[13px] text-mute hover:text-ink"
+                className="flex h-9 items-center text-body-sm text-mute hover:text-ink"
               >
                 {expanded ? 'Mostrar menos' : `+${session.tasks.length - TASK_PREVIEW} atividades`}
               </button>
@@ -144,11 +148,11 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
         )}
 
         {doneDay && (
-          <p className="py-1 text-[13px] text-mute">
+          <p className="py-1 text-body-sm text-mute">
             Feito: {doneDay.items} {doneDay.items === 1 ? 'atividade' : 'atividades'} · ~{minutesLabel(doneDay.minutes)}
           </p>
         )}
-        {empty && <p className="py-1 text-[13px] text-faint">{unavailable ? 'Sem estudo neste dia.' : 'Livre.'}</p>}
+        {empty && <p className="py-1 text-body-sm text-faint">{unavailable ? 'Sem estudo neste dia.' : 'Livre.'}</p>}
       </div>
     </li>
   )
@@ -174,31 +178,13 @@ function WeekPageContent() {
         <header className="flex h-12 items-center">
           <Brand />
         </header>
-        <div className="pb-2 pt-6">
-          <p className="text-[13px] text-faint">{weekRange(plan)}</p>
-          <h1 className="mt-1 font-display text-[30px] font-medium leading-tight tracking-[-0.025em] text-ink">Semana</h1>
-        </div>
+        <ScreenHeader layout="dated" eyebrow={<p className="text-body-sm text-faint">{weekRange(plan)}</p>} title="Semana" />
         <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
           <ViewSwitch />
-          <div className="inline-flex rounded-full border border-line p-1" role="group" aria-label="Qual semana">
-            {(['current', 'next'] as const).map((w) => (
-              <button
-                key={w}
-                type="button"
-                aria-pressed={which === w}
-                onClick={() => setWhich(w)}
-                className={cn(
-                  'h-8 rounded-full px-3 text-[12px] font-medium transition-colors',
-                  which === w ? 'bg-raised text-ink' : 'text-faint hover:text-mute',
-                )}
-              >
-                {w === 'current' ? 'Esta' : 'Próxima'}
-              </button>
-            ))}
-          </div>
+          <SegmentedControl compact label="Qual semana" options={weeks} value={which} onChange={setWhich} />
         </div>
 
-        <p className="mt-6 px-1 text-[13px] text-mute">
+        <p className="mt-6 px-1 text-body-sm text-mute">
           {plan.sessions.length
             ? `${required} ${required === 1 ? 'sessão obrigatória' : 'sessões obrigatórias'}${optional ? ` + ${optional} opcional` : ''} · ~${minutesLabel(mathMinutes)} de matemática`
             : 'Nenhuma sessão de matemática planejada.'}
@@ -210,14 +196,14 @@ function WeekPageContent() {
             </span>
           )}
         </p>
-        {which === 'next' && <p className="mt-1 px-1 text-[12px] text-faint">Prévia: supõe feito o que está planejado nesta semana.</p>}
+        {which === 'next' && <p className="mt-1 px-1 text-label text-faint">Prévia: supõe feito o que está planejado nesta semana.</p>}
 
         {messages.length > 0 && (
           <ul className="mt-4 space-y-2">
             {messages.map((note) => (
-              <li key={note.code + note.message} className="rounded-2xl border border-line bg-surface px-4 py-3 text-[13px] leading-relaxed text-mute">
+              <Notice as="li" key={note.code + note.message} className="bg-surface">
                 {note.message}
-              </li>
+              </Notice>
             ))}
           </ul>
         )}
@@ -228,7 +214,7 @@ function WeekPageContent() {
             <DayCard key={date} date={date} plan={plan} today={plans.today} />
           ))}
         </ul>
-        <p className="mt-8 text-center text-[12px] text-faint">
+        <p className="mt-8 text-center text-label text-faint">
           Matemática: os passos do seu caminho de habilidades, com tempos nominais estimados pelo material do curso. Escola: preparação por matéria, sem conteúdo inventado;
           véspera e dia de prova ficam sem matemática. Ajuste a preparação na Agenda.
         </p>

@@ -7,7 +7,7 @@ import { MonthCalendar } from '../components/MonthCalendar'
 import { PrepSettings } from '../components/PrepSettings'
 import { StatusIcon } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, Eyebrow, IconButton, Page, PageTitle } from '../components/ui'
+import { Button, Card, EmptyState, IconButton, ListRow, Page, ScreenHeader, Section } from '../components/ui'
 import { DIFFICULTY_LABEL, EXAM_TYPE_LABEL, type ExamView } from '../data/exams'
 import { cn } from '../lib/cn'
 import { capitalize, dateFromKey, daysBetween, formatDay, formatShortMonth, isDateKey, toDateKey, untilLabel } from '../lib/dateKey'
@@ -59,15 +59,14 @@ export default function AgendaPage() {
 
   return (
     <Page width="wide">
-      <PageTitle
+      <ScreenHeader
+        title="Agenda"
         aside={
           <IconButton label="Nova prova" onClick={() => setSheet({ mode: 'new', date: selected })} className="border border-line">
             <Plus size={20} />
           </IconButton>
         }
-      >
-        Agenda
-      </PageTitle>
+      />
 
       <div className="mx-auto grid max-w-[560px] grid-cols-1 items-start gap-10 lg:max-w-none lg:grid-cols-[minmax(0,420px)_minmax(0,1fr)]">
         <div>
@@ -84,13 +83,13 @@ export default function AgendaPage() {
           </Card>
 
           <section className="mt-6" aria-labelledby="day-heading">
-            <h2 id="day-heading" className="px-1 text-[13px] font-medium text-mute">
+            <h2 id="day-heading" className="px-1 text-body-sm font-medium text-mute">
               {formatDay(selected)}
             </h2>
             {dayExams.length > 0 ? (
               <ul className="mt-3 overflow-hidden rounded-card border border-line/80 bg-surface shadow-card">
                 {dayExams.map((exam, i) => (
-                  <li key={exam.id} className={cn('flex items-center', i > 0 && 'border-t border-line/70')}>
+                  <ListRow key={exam.id} divided={i > 0} className="flex items-center">
                     <button
                       type="button"
                       onClick={() => toggleDone(exam)}
@@ -106,17 +105,17 @@ export default function AgendaPage() {
                       className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 text-left transition-colors hover:bg-white/[0.02]"
                     >
                       <span className="min-w-0 flex-1">
-                        <span className={cn('block truncate text-[15px]', exam.done ? 'text-mute' : 'text-ink')}>{exam.subject}</span>
-                        <span className="mt-0.5 block text-[13px] text-faint">{examMeta(exam)}</span>
-                        {exam.notes && <span className="mt-1 block truncate text-[13px] text-mute">{exam.notes}</span>}
+                        <span className={cn('block truncate text-body-lg', exam.done ? 'text-mute' : 'text-ink')}>{exam.subject}</span>
+                        <span className="mt-0.5 block text-body-sm text-faint">{examMeta(exam)}</span>
+                        {exam.notes && <span className="mt-1 block truncate text-body-sm text-mute">{exam.notes}</span>}
                       </span>
                       <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
                     </button>
-                  </li>
+                  </ListRow>
                 ))}
               </ul>
             ) : (
-              <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] text-faint">Nenhuma prova neste dia.</p>
+              <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body text-faint">Nenhuma prova neste dia.</p>
             )}
             <Button variant="ghost" className="mt-2 w-full" onClick={() => setSheet({ mode: 'new', date: selected })}>
               <Plus size={18} aria-hidden />
@@ -126,10 +125,7 @@ export default function AgendaPage() {
         </div>
 
         <div className="space-y-10">
-          <section aria-labelledby="upcoming-heading">
-            <Eyebrow className="mb-3 px-1">
-              <span id="upcoming-heading">Próximas</span>
-            </Eyebrow>
+          <Section heading={{ id: 'upcoming-heading', title: 'Próximas', className: 'mb-3 px-1' }}>
             {upcoming.length === 0 ? (
               exams.length === 0 ? (
                 <EmptyState
@@ -144,41 +140,41 @@ export default function AgendaPage() {
                   }
                 />
               ) : (
-                <p className="px-1 text-[14px] text-faint">Nenhuma prova pela frente.</p>
+                <p className="px-1 text-body text-faint">Nenhuma prova pela frente.</p>
               )
             ) : (
               <div className="space-y-6">
                 {[...upcomingByMonth].map(([month, list]) => (
                   <div key={month}>
-                    <p className="mb-2 px-1 text-[13px] text-faint">{capitalize(monthName.format(dateFromKey(`${month}-01`)))}</p>
+                    <p className="mb-2 px-1 text-body-sm text-faint">{capitalize(monthName.format(dateFromKey(`${month}-01`)))}</p>
                     <ul className="overflow-hidden rounded-card border border-line/80 bg-surface shadow-card">
                       {list.map((exam, i) => {
                         const days = daysBetween(today, exam.date)
                         const prepared = prep.filter((p) => p.examId === exam.id).length
                         return (
-                          <li key={exam.id} className={cn(i > 0 && 'border-t border-line/70')}>
+                          <ListRow key={exam.id} divided={i > 0}>
                             <button
                               type="button"
                               onClick={() => setSheet({ mode: 'edit', id: exam.id })}
                               className="flex min-h-16 w-full items-center gap-4 px-4 py-3 text-left transition-colors hover:bg-white/[0.025]"
                             >
                               <span className="flex w-9 shrink-0 flex-col items-center leading-none" aria-hidden>
-                                <span className="font-display text-[19px] text-ink tabular">{Number(exam.date.slice(8))}</span>
-                                <span className="mt-1 font-mono text-[11px] text-faint">{formatShortMonth(exam.date)}</span>
+                                <span className="font-display text-[length:calc(var(--text-heading-xs)+1px)] text-ink tabular">{Number(exam.date.slice(8))}</span>
+                                <span className="mt-1 font-mono text-caption-lg text-faint">{formatShortMonth(exam.date)}</span>
                               </span>
                               <span className="min-w-0 flex-1">
-                                <span className="block truncate text-[15px] text-ink">{exam.subject}</span>
-                                <span className="mt-0.5 block truncate text-[13px] text-faint">
+                                <span className="block truncate text-body-lg text-ink">{exam.subject}</span>
+                                <span className="mt-0.5 block truncate text-body-sm text-faint">
                                   {examMeta(exam)}
                                   {prepared > 0 && ` · ${prepared} ${prepared === 1 ? 'preparação feita' : 'preparações feitas'}`}
                                 </span>
                               </span>
-                              <span className={cn('shrink-0 font-mono text-[12px] tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
+                              <span className={cn('shrink-0 font-mono text-label tabular', days <= 3 ? 'text-violet-soft' : 'text-faint')}>
                                 {untilLabel(days)}
                               </span>
                               <span className="sr-only">, {formatDay(exam.date)}</span>
                             </button>
-                          </li>
+                          </ListRow>
                         )
                       })}
                     </ul>
@@ -186,9 +182,9 @@ export default function AgendaPage() {
                 ))}
               </div>
             )}
-          </section>
+          </Section>
           <section aria-labelledby="settings-heading" className="space-y-6">
-            <h2 id="settings-heading" className="px-1 font-display text-[19px] font-medium text-ink">
+            <h2 id="settings-heading" className="px-1 font-display text-[length:calc(var(--text-heading-xs)+1px)] font-medium text-ink">
               Ajustes
             </h2>
             <PrepSettings />
@@ -198,7 +194,7 @@ export default function AgendaPage() {
       </div>
 
       {schoolCalendar.issues.length > 0 && (
-        <details className="mt-10 text-[13px] text-faint">
+        <details className="mt-10 text-body-sm text-faint">
           <summary className="cursor-pointer px-1">
             {schoolCalendar.issues.length === 1
               ? '1 item do calendário importado foi ignorado'

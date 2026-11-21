@@ -90,8 +90,8 @@ export function ProblemTaskRow({
           className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-2 pr-1 text-left"
         >
           <span className="min-w-0 flex-1">
-            <span className={cn('block truncate text-[14px] leading-snug', task.done ? 'text-faint line-through decoration-line' : 'text-ink')}>{task.title}</span>
-            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
+            <span className={cn('block truncate text-body leading-snug', task.done ? 'text-faint line-through decoration-line' : 'text-ink')}>{task.title}</span>
+            <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-label text-faint">
               <span>{KIND_META.desafio.label}</span>
               {planned?.band && <span>{BAND_LABEL[planned.band]}</span>}
               <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
@@ -104,9 +104,9 @@ export function ProblemTaskRow({
       </div>
       {open && (
         <div id={panelId} role="region" aria-label={task.title} className="mb-3 ml-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
-          {planned?.why && <p className="text-[12px] leading-relaxed text-mute">{planned.why}</p>}
+          {planned?.why && <p className="text-label leading-relaxed text-mute">{planned.why}</p>}
           {planned?.offerHelp && !task.done && (
-            <p className="text-[12px] leading-relaxed text-violet-soft">
+            <p className="text-label leading-relaxed text-violet-soft">
               Em andamento há 3 sessões ou mais: se quiser, peça a próxima ajuda ({HELP_LABEL[planned.offerHelp]}). Bater o tempo não é falha.
             </p>
           )}
@@ -122,17 +122,17 @@ export function ProblemTaskRow({
               <AttemptButtons problem={problem} />
             </>
           ) : (
-            <p className="text-[13px] text-faint">Este problema não está mais no banco.</p>
+            <p className="text-body-sm text-faint">Este problema não está mais no banco.</p>
           )}
           {canNudge && (
             <div role="group" aria-label={`Trocar o problema: ${task.title}`} className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
-              <span className="text-[12px] text-faint">Trocar por:</span>
+              <span className="text-label text-faint">Trocar por:</span>
               {NUDGES.map(({ kind, label, asked }) => (
                 <button
                   key={kind}
                   type="button"
                   onClick={() => nudge(kind, asked)}
-                  className="h-9 rounded-full border border-line px-3 text-[12px] text-mute transition-colors hover:border-violet/50 hover:text-ink"
+                  className="h-9 rounded-full border border-line px-3 text-label text-mute transition-colors hover:border-violet/50 hover:text-ink"
                 >
                   {label}
                 </button>

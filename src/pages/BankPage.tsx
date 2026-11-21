@@ -9,7 +9,7 @@ import { AnswerCheck } from '../components/AnswerCheck'
 import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
+import { Button, Card, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
 import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import type { SkillStatus } from '../curriculum/knowledge'
@@ -35,21 +35,21 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
     <li>
       <Card className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <p className="text-[15px] font-medium leading-snug text-ink">{problemLabel(problem)}</p>
-          <span className="shrink-0 text-[11px] text-faint">{problem.origin === 'atlas' ? 'Atlas' : 'seu'}</span>
+          <p className="text-body-lg font-medium leading-snug text-ink">{problemLabel(problem)}</p>
+          <span className="shrink-0 text-caption-lg text-faint">{problem.origin === 'atlas' ? 'Atlas' : 'seu'}</span>
         </div>
-        <p className="mt-1 text-[13px] text-mute">{skillNames(problem.skills)}</p>
-        {problem.requires.length > 0 && <p className="mt-0.5 text-[12px] text-faint">Exige: {skillNames(problem.requires)}</p>}
+        <p className="mt-1 text-body-sm text-mute">{skillNames(problem.skills)}</p>
+        {problem.requires.length > 0 && <p className="mt-0.5 text-label text-faint">Exige: {skillNames(problem.requires)}</p>}
         <div className="mt-2">
           <DifficultyDots value={problem.difficulty} />
         </div>
         {missing.length > 0 && (
-          <p className="mt-2 text-[12px] leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
+          <p className="mt-2 text-label leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
         )}
         {problem.warning && <div className="mt-3"><ProblemWarning problem={problem} /></div>}
         {problem.content && (
           <details className="mt-3 rounded-2xl border border-line px-3" onToggle={event => setStatementOpen(event.currentTarget.open)}>
-            <summary className="cursor-pointer py-2 text-[14px] font-medium text-ink">Enunciado</summary>
+            <summary className="cursor-pointer py-2 text-body font-medium text-ink">Enunciado</summary>
             {statementOpen && <div className="-mx-2 pb-3"><ProblemStatement content={problem.content} /></div>}
           </details>
         )}
@@ -64,7 +64,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
                 // desfazer devolve o problema e as tentativas (a evidência delas)
                 toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem, attempts: mine, inProgress: inProgress[problem.id] }) })
               }}
-              className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute"
+              className="h-10 rounded-full px-3 text-body-sm text-faint hover:text-mute"
             >
               Remover
             </button>
@@ -73,7 +73,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={inProgress[problem.id]?.help === 'solucao'} /></div>}
         {/* tentativas antigas salvas em questão anulada: guardadas, mas fora das contas (nada some em silêncio) */}
         {excluded.some((a) => a.problemId === problem.id) && (
-          <p className="mt-3 text-[12px] leading-relaxed text-faint">
+          <p className="mt-3 text-label leading-relaxed text-faint">
             {excluded.filter((a) => a.problemId === problem.id).length === 1
               ? '1 registro antigo desta questão continua guardado, mas não conta para nível, faixa, histórico nem plano.'
               : `${excluded.filter((a) => a.problemId === problem.id).length} registros antigos desta questão continuam guardados, mas não contam para nível, faixa, histórico nem plano.`}
@@ -84,7 +84,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
           <AttemptFollowUp problemId={problem.id} />
         </div>
         {mine.length > 0 && (
-          <ul className="mt-3 space-y-0.5 border-t border-line/70 pt-2 text-[12px] text-faint">
+          <ul className="mt-3 space-y-0.5 border-t border-line/70 pt-2 text-label text-faint">
             {mine.map((a) => (
               <li key={a.id}>
                 {day(a.at)} · {attemptLabel(a)}
@@ -106,8 +106,8 @@ function SkillGroup({ skillId, problems, open }: { skillId: string; problems: Ol
       <details open={open} className="group rounded-card border border-line/80 bg-surface shadow-card">
         <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] text-ink">{skillById.get(skillId)?.name ?? skillId}</span>
-            <span className="mt-0.5 block text-[12px] text-faint">
+            <span className="block text-body-lg text-ink">{skillById.get(skillId)?.name ?? skillId}</span>
+            <span className="mt-0.5 block text-label text-faint">
               {problems.length} {problems.length === 1 ? 'desafio' : 'desafios'}
               {ready > 0 ? ` · ${ready} ${ready === 1 ? 'acessível' : 'acessíveis'} agora` : ''}
             </span>
@@ -169,10 +169,11 @@ export default function BankPage() {
           <Plus size={20} />
         </IconButton>
       </div>
-      <h1 className="pt-4 font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">Banco olímpico</h1>
-      <p className="mt-2 text-[15px] leading-relaxed text-mute">
-        Desafios de olimpíada (nível 3), independentes do curso. Consulte o enunciado no Atlas quando disponível e registre sua tentativa.
-      </p>
+      <ScreenHeader layout="plain" title="Banco olímpico" titleClassName="pt-4">
+        <p className="mt-2 text-body-lg leading-relaxed text-mute">
+          Desafios de olimpíada (nível 3), independentes do curso. Consulte o enunciado no Atlas quando disponível e registre sua tentativa.
+        </p>
+      </ScreenHeader>
 
       <BankStatus />
       <div className="mt-6 grid grid-cols-2 gap-3">
@@ -189,11 +190,8 @@ export default function BankPage() {
           </select>
         </div>)}
       </div>
-      <p className="mt-2 text-[12px] text-faint">Faixa e tipo filtram apenas a seleção do Atlas. Os seus problemas continuam visíveis; fonte e técnica valem para todos.</p>
-      <section className="mt-8" aria-labelledby="atlas-heading">
-        <Eyebrow className="px-1">
-          <span id="atlas-heading">Seleção do Atlas · {atlas.length}</span>
-        </Eyebrow>
+      <p className="mt-2 text-label text-faint">Faixa e tipo filtram apenas a seleção do Atlas. Os seus problemas continuam visíveis; fonte e técnica valem para todos.</p>
+      <Section className="mt-8" heading={{ id: 'atlas-heading', title: `Seleção do Atlas · ${atlas.length}`, className: 'px-1' }}>
         {atlas.length ? (
           <ul className="mt-3 space-y-3">
             {groups.map((g) => (
@@ -206,17 +204,14 @@ export default function BankPage() {
             ))}
           </ul>
         ) : bank.status === 'ready' ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-[14px] leading-relaxed text-faint">
+          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body leading-relaxed text-faint">
             {hasFilters ? 'Nenhum problema encontrado para os filtros selecionados.' : 'Ainda sem problemas verificados na seleção do Atlas.'}
             {bank.issues.length > 0 && ` ${bank.issues.length} itens do arquivo foram recusados.`}
           </p>
         ) : null}
-      </section>
+      </Section>
 
-      <section className="mt-8" aria-labelledby="mine-heading">
-        <Eyebrow className="px-1">
-          <span id="mine-heading">Os seus · {personal.length}</span>
-        </Eyebrow>
+      <Section className="mt-8" heading={{ id: 'mine-heading', title: `Os seus · ${personal.length}`, className: 'px-1' }}>
         {personal.length ? (
           <ul className="mt-3 space-y-3">
             {personal.map((p) => (
@@ -236,7 +231,7 @@ export default function BankPage() {
             }
           />
         )}
-      </section>
+      </Section>
 
       <NewProblemSheet
         open={creating}

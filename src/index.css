@@ -1,22 +1,118 @@
 @import 'tailwindcss';
 
-@theme {
-  --color-canvas: #0b0b0f;
+@theme static {
+  --color-bg: #0b0b0f;
   --color-surface: #181820;
   --color-raised: #1d1d27;
-  --color-line: #2a2a36;
-  --color-ink: #f5f7ff;
-  --color-mute: #a7aec4;
-  --color-faint: #7f86a0;
-  --color-violet: #7c5cff;
-  --color-violet-soft: #a592ff;
-  --color-blue: #3b82f6;
-  --color-blue-soft: #6fa4ff;
-  --color-warn: #f5c26b;
+  --color-raised-hover: #222230;
+  --color-nav-surface: #13131a;
+  --color-nav-surface-translucent: #13131ad9;
+  --color-fg: #f5f7ff;
+  --color-fg-muted: #a7aec4;
+  --color-fg-subtle: #7f86a0;
+  --color-border: #2a2a36;
+  --color-border-hover: #3a3a4a;
+  --color-border-idle: #3d3d4d;
+  --color-accent: #7c5cff;
+  --color-accent-soft: #a592ff;
+  --color-on-accent: #fff;
+  --color-focus: var(--color-accent-soft);
+  --color-success: var(--color-accent);
+  --color-info: #3b82f6;
+  --color-info-soft: #6fa4ff;
+  --color-warning: #f5c26b;
+  --color-danger: #ff9aa8;
+  --color-danger-border: #5a2a36;
+  --color-switch-thumb-muted: #9aa0b8;
+  --color-mask-opaque: #000;
+  --gradient-cta: linear-gradient(180deg, #8669ff 0%, #7457fb 45%, #6243ee 100%);
+
+  /* Rampa do progresso, em ordem crescente de intensidade. */
+  --color-chart-progress-low: #51449a;
+  --color-chart-progress-medium: #7059dc;
+  --color-chart-progress-high: #9a86ff;
+  --color-chart-progress-highest: #d2c9ff;
+  --color-chart-progress-assisted: #6c6c88;
+  --color-chart-progress-covered: #d2c9ff66;
+
+  /* Paradas de cor por face do anel, na ordem em que aparecem no SVG. */
+  --color-chart-orbit-lit-top-1: #4a33c4;
+  --color-chart-orbit-lit-top-2: #8f78ff;
+  --color-chart-orbit-lit-top-3: #d2c8ff;
+  --color-chart-orbit-lit-top-4: #7c5cff;
+  --color-chart-orbit-lit-top-5: #5641e0;
+  --color-chart-orbit-lit-top-6: #a796ff;
+  --color-chart-orbit-lit-top-7: #6d8dff;
+  --color-chart-orbit-lit-top-8: #3555d6;
+  --color-chart-orbit-lit-wall-1: #21176a;
+  --color-chart-orbit-lit-wall-2: #5a44df;
+  --color-chart-orbit-lit-wall-3: #a08cff;
+  --color-chart-orbit-lit-wall-4: #3b2aa6;
+  --color-chart-orbit-lit-wall-5: #7864f4;
+  --color-chart-orbit-lit-wall-6: #22307a;
+  --color-chart-orbit-lit-inner-1: #3c2ca0;
+  --color-chart-orbit-lit-inner-2: #16113f;
+  --color-chart-orbit-lit-inner-3: #2c3a92;
+  --color-chart-orbit-idle-top-1: #1d1c27;
+  --color-chart-orbit-idle-top-2: #3b3950;
+  --color-chart-orbit-idle-top-3: #6c6890;
+  --color-chart-orbit-idle-top-4: #2b2a3a;
+  --color-chart-orbit-idle-top-5: #4a4766;
+  --color-chart-orbit-idle-top-6: #1c1b26;
+  --color-chart-orbit-idle-wall-ends: #0f0f15;
+  --color-chart-orbit-idle-wall-2: #262533;
+  --color-chart-orbit-idle-wall-3: #45425c;
+  --color-chart-orbit-idle-wall-4: #1a1a24;
+  --color-chart-orbit-idle-wall-5: #2c2a3c;
+  --color-chart-orbit-idle-inner-1: #2a2838;
+  --color-chart-orbit-idle-inner-2: #101016;
+  --color-chart-orbit-idle-inner-3: #282636;
+  --color-chart-orbit-shadow: #000;
+  --color-chart-orbit-edge: #fff;
+  --color-chart-orbit-glow: #7c5cff;
+  --color-chart-orbit-active-edge: #a592ff;
+  --color-chart-orbit-active-highlight: #c4b8ff;
+  --color-chart-orbit-label: #f5f7ff;
+}
+
+@theme {
+  --color-canvas: var(--color-bg);
+  --color-line: var(--color-border);
+  --color-ink: var(--color-fg);
+  --color-mute: var(--color-fg-muted);
+  --color-faint: var(--color-fg-subtle);
+  --color-violet: var(--color-accent);
+  --color-violet-soft: var(--color-accent-soft);
+  --color-blue: var(--color-info);
+  --color-blue-soft: var(--color-info-soft);
+  --color-warn: var(--color-warning);
 
   --font-sans: 'Inter Variable', ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
   --font-display: 'Sora Variable', 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
   --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-caption: 10px;
+  --text-caption-lg: 11px;
+  --text-label: 12px;
+  --text-body-sm: 13px;
+  --text-body: 14px;
+  --text-body-lg: 15px;
+  --text-body-xl: 16px;
+  --text-heading-xs: 18px;
+  --text-heading-sm: 20px;
+  --text-heading-md: 24px;
+  --text-heading-lg: 28px;
+  --text-heading-xl: 30px;
+  --text-stat: 64px;
+
+  --spacing-2xs: 2px;
+  --spacing-xs: 3px;
+  --spacing-list-marker-offset: 7px;
+  --spacing-safe-inset: 12px;
+  --spacing-page-inset: 20px;
+  --spacing-sidebar: 88px;
+  --spacing-nav-clearance: 92px;
+  --spacing-plan-column-offset: 92px;
 
   --radius-card: 20px;
 
@@ -87,15 +183,15 @@
 @layer base {
   html {
     color-scheme: dark;
-    background: var(--color-canvas);
+    background: var(--color-bg);
     -webkit-text-size-adjust: 100%;
     -webkit-tap-highlight-color: transparent;
   }
 
   body {
     min-height: 100dvh;
-    background: var(--color-canvas);
-    color: var(--color-ink);
+    background: var(--color-bg);
+    color: var(--color-fg);
     font-family: var(--font-sans);
     font-feature-settings: 'cv11', 'ss01';
     -webkit-font-smoothing: antialiased;
@@ -108,7 +204,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--color-violet-soft);
+    outline: 2px solid var(--color-focus);
     outline-offset: 2px;
   }
 

@@ -34,7 +34,7 @@ export default function ProblemFormula({ latex }: { latex: string }) {
       {...(scrolls && { role: 'region', tabIndex: 0, 'aria-label': 'Fórmula larga: role para os lados para ver o resto' })}
       data-wide={scrolls || undefined}
       className="inline-block max-w-full overflow-x-auto align-middle"
-      style={more === 'right' ? { maskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)', WebkitMaskImage: 'linear-gradient(to right, #000 calc(100% - 28px), transparent)' } : undefined}
+      style={more === 'right' ? { maskImage: 'linear-gradient(to right, var(--color-mask-opaque) calc(100% - 28px), transparent)', WebkitMaskImage: 'linear-gradient(to right, var(--color-mask-opaque) calc(100% - 28px), transparent)' } : undefined}
       dangerouslySetInnerHTML={{ __html: html }}
     />
   )

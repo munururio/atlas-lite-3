@@ -2,6 +2,7 @@ import { lazy } from 'react'
 import { createHashRouter, RouterProvider } from 'react-router'
 import { AppShell } from './components/AppShell'
 import NotFoundPage from './pages/NotFoundPage'
+import RouteErrorPage from './pages/RouteErrorPage'
 import TodayPage from './pages/TodayPage'
 
 // Hoje carrega junto; as demais telas chegam sob demanda
@@ -21,6 +22,7 @@ const ProgressPage = lazy(() => import('./pages/ProgressPage'))
 const router = createHashRouter([
   {
     element: <AppShell />,
+    errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <TodayPage /> },
       { path: 'trilha', element: <TrailPage /> },

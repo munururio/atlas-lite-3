@@ -30,12 +30,11 @@ import { cn } from '../lib/cn'
 import { uid } from '../lib/text'
 import { useOlympic } from '../state/olympic'
 import { dispatch, getState, type Action } from '../state/store'
-import { ChoiceGroup, Field, inputClass } from './ModuleForms'
 import { ProblemText } from './ProblemText'
 import { Sheet } from './Sheet'
 import { TogglePill } from './SkillMeta'
 import { toast } from './Toast'
-import { Button } from './ui'
+import { Button, ChoiceGroup, Field, inputClass, Notice } from './ui'
 
 const KNOWN = new Set(SKILLS.map((s) => s.id))
 
@@ -48,7 +47,7 @@ export function DifficultyDots({ value }: { value: OlympicProblem['difficulty'] 
           <span key={n} className={cn('size-1.5 rounded-full', n <= value ? 'bg-violet-soft' : 'bg-line')} />
         ))}
       </span>
-      <span className="text-[12px] text-faint">{DIFFICULTY_LABEL[value]}</span>
+      <span className="text-label text-faint">{DIFFICULTY_LABEL[value]}</span>
     </span>
   )
 }
@@ -60,22 +59,22 @@ export function DifficultyDots({ value }: { value: OlympicProblem['difficulty'] 
 export function ProblemWarning({ problem }: { problem: Pick<OlympicProblem, 'warning'> }) {
   if (!problem.warning) return null
   return (
-    <div role="note" aria-label="Aviso sobre a questão" className="flex min-w-0 items-start gap-2 rounded-2xl border border-warn/50 bg-warn/10 px-3 py-2 text-[13px] leading-relaxed text-ink">
+    <Notice tone="warning" role="note" aria-label="Aviso sobre a questão">
       <TriangleAlert size={16} className="mt-0.5 shrink-0 text-warn" aria-hidden />
       <p className="min-w-0 wrap-anywhere">{problem.warning}</p>
-    </div>
+    </Notice>
   )
 }
 
 export function ProblemLink({ problem }: { problem: OlympicProblem }) {
   return (
     <div className="flex flex-wrap items-center gap-x-2">
-      {problem.content && <span className="text-[12px] text-faint">{problem.content.credit}</span>}
+      {problem.content && <span className="text-label text-faint">{problem.content.credit}</span>}
       <a
         href={problem.url}
         target="_blank"
         rel="noopener noreferrer"
-        className={cn('inline-flex h-10 items-center gap-1.5 text-[13px]', problem.content
+        className={cn('inline-flex h-10 items-center gap-1.5 text-body-sm', problem.content
           ? 'text-mute underline underline-offset-2 hover:text-ink'
           : 'rounded-full border border-line px-3 text-ink hover:border-violet/50')}
       >
@@ -101,7 +100,7 @@ export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
     if (recordHelp) dispatch({ type: 'useHelp', problemId: problem.id, help: 'solucao' })
     else onOpened?.()
   }
-  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-[13px]', recordHelp
+  const controlClass = cn('inline-flex min-h-10 items-center gap-1.5 rounded-full px-3 text-left text-body-sm', recordHelp
     ? 'border border-line text-ink hover:border-violet/50'
     : 'text-mute underline-offset-2 hover:text-ink hover:underline')
   const localSolution = problem.content?.solution
@@ -167,7 +166,7 @@ const subscribeFollowUp = (l: () => void) => {
 const useLastRecorded = () => useSyncExternalStore(subscribeFollowUp, () => lastRecorded)
 
 const optionClass =
-  'min-h-11 rounded-2xl border border-line px-3 py-2 text-left text-[13px] leading-tight text-mute transition-colors hover:border-violet/50 hover:text-ink'
+  'min-h-11 rounded-2xl border border-line px-3 py-2 text-left text-body-sm leading-tight text-mute transition-colors hover:border-violet/50 hover:text-ink'
 
 const pausesLabel = (n: number) => (n === 1 ? 'pausado 1 vez' : `pausado ${n} vezes`)
 
@@ -187,14 +186,14 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
   return (
     <div className="space-y-2">
       {shownHints.map((hint, i) => (
-        <p key={hint} className="rounded-2xl bg-violet/10 px-3 py-2 text-[13px] leading-relaxed text-ink">
+        <p key={hint} className="rounded-2xl bg-violet/10 px-3 py-2 text-body-sm leading-relaxed text-ink">
           <span className="text-faint">Dica {i + 1}: </span>
           {hint}
         </p>
       ))}
       {solutionSeen || (offerSolution && next === 'solucao') ? (
         <div className="space-y-2">
-          <p className="text-[12px] leading-relaxed text-faint">
+          <p className="text-label leading-relaxed text-faint">
             {solutionSeen ? 'Com a solução vista, a tentativa conta como com apoio.' : problem.hints?.length
               ? `As dicas acabaram: a próxima ajuda é ${solutionName}.`
               : `Este problema ainda não tem dica conferida: a ajuda é ${solutionName}.`}
@@ -202,7 +201,7 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
           <div className="flex flex-wrap gap-2">
             <ProblemSolution problem={problem} recordHelp />
             {!solutionSeen && (
-              <button type="button" onClick={() => setOfferSolution(false)} className="h-10 rounded-full px-3 text-[13px] text-faint hover:text-mute">
+              <button type="button" onClick={() => setOfferSolution(false)} className="h-10 rounded-full px-3 text-body-sm text-faint hover:text-mute">
                 Agora não
               </button>
             )}
@@ -210,7 +209,7 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
         </div>
       ) : (
         next && (
-          <button type="button" onClick={askHint} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-mute hover:border-violet/50 hover:text-ink">
+          <button type="button" onClick={askHint} className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-body-sm text-mute hover:border-violet/50 hover:text-ink">
             <Lightbulb size={14} aria-hidden />
             {next === 'dica-2' ? 'Pedir a dica 2' : 'Pedir dica'}
           </button>
@@ -258,7 +257,7 @@ export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
   // questão anulada: só consulta. Nenhum botão que prometa progresso, e nada do que se faz nela conta para o nível
   if (isAnswerless(problem)) {
     return (
-      <p className="rounded-2xl border border-line px-3 py-2 text-[13px] leading-relaxed text-mute">
+      <p className="rounded-2xl border border-line px-3 py-2 text-body-sm leading-relaxed text-mute">
         Só consulta: esta questão foi anulada e não conta para o seu nível, faixa, histórico nem plano.
       </p>
     )
@@ -270,7 +269,7 @@ export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
       {/* por problema e por rodada: a oferta da solução não passa para o próximo desafio */}
       <HelpBox key={`${problem.id}:${round}`} problem={problem} seen={help} />
       {open && open.pauses.length > 0 && (
-        <p className="text-[12px] text-faint">
+        <p className="text-label text-faint">
           Em andamento · {pausesLabel(open.pauses.length)} · desde {new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(open.pauses[0]))}
         </p>
       )}
@@ -326,14 +325,14 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   return (
     <div role="group" aria-label="Ajuda para a ideia" className="space-y-2">
       {shown.map((hint, i) => (
-        <p key={hint} className="rounded-2xl bg-violet/10 px-3 py-2 text-[13px] leading-relaxed text-ink">
+        <p key={hint} className="rounded-2xl bg-violet/10 px-3 py-2 text-body-sm leading-relaxed text-ink">
           <span className="text-faint">Dica {i + 1}: </span>
           {hint}
         </p>
       ))}
       {next && next !== 'solucao' && (
         <>
-          <p className="text-[12px] leading-relaxed text-faint">
+          <p className="text-label leading-relaxed text-faint">
             {next === 'dica-1'
               ? 'Antes da solução, a dica 1 (a técnica). Tente de novo com ela, agora ou na próxima sessão.'
               : 'Se ainda travar: a dica 2 (a observação-chave). A solução só vem depois dela.'}
@@ -341,7 +340,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
           <button
             type="button"
             onClick={() => dispatch({ type: 'useHelp', problemId: problem.id, help: next })}
-            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-[13px] text-ink hover:border-violet/50"
+            className="inline-flex h-10 items-center gap-1.5 rounded-full border border-line px-3 text-body-sm text-ink hover:border-violet/50"
           >
             <Lightbulb size={14} aria-hidden />
             {next === 'dica-1' ? 'Ver a dica 1' : 'Ver a dica 2'}
@@ -350,7 +349,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
       )}
       {(next === 'solucao' || seen === 'solucao') && (problem.content?.solution || problem.solutionUrl) && (
         <>
-          <p className="text-[12px] leading-relaxed text-faint">
+          <p className="text-label leading-relaxed text-faint">
             {seen === 'solucao'
               ? 'Solução vista: vale anotar a ideia em poucas linhas.'
               : problem.hints?.length
@@ -365,7 +364,7 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
 }
 
 const FollowUpHeader = ({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) => (
-  <p className="text-[12px] leading-relaxed text-faint">
+  <p className="text-label leading-relaxed text-faint">
     {problemLabel(problem)} · {attemptLabel(attempt)}
   </p>
 )
@@ -392,7 +391,7 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
     return (
       <form onSubmit={save} aria-label="Técnicas que usei" className="mt-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
         <FollowUpHeader attempt={attempt} problem={problem} />
-        <p className="text-[13px] text-mute">
+        <p className="text-body-sm text-mute">
           Técnicas que usei <span className="text-faint">· opcional</span>
         </p>
         {suggested.length > 0 && (
@@ -407,7 +406,7 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
         <Field label="Outra (opcional, separadas por vírgula)">
           <input value={other} onChange={(e) => setOther(e.target.value)} maxLength={MAX_TECHNIQUE_LENGTH * 2} className={inputClass} />
         </Field>
-        <p className="text-[12px] leading-relaxed text-faint">Só as técnicas que você marcar contam como suas.</p>
+        <p className="text-label leading-relaxed text-faint">Só as técnicas que você marcar contam como suas.</p>
         <div className="flex flex-wrap gap-2">
           <Button type="submit" variant="primary">
             Salvar
@@ -421,7 +420,7 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
   return (
     <div role="group" aria-label="O que faltou" className="mt-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
       <FollowUpHeader attempt={attempt} problem={problem} />
-      <p className="text-[13px] text-mute">
+      <p className="text-body-sm text-mute">
         O que faltou? <span className="text-faint">· opcional</span>
       </p>
       <div className="flex flex-wrap gap-2">
@@ -431,11 +430,11 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
           </TogglePill>
         ))}
       </div>
-      {attempt.missing && attempt.missing !== 'ideia' && <p className="text-[12px] leading-relaxed text-faint">{AFTER_MISSING[attempt.missing]}</p>}
+      {attempt.missing && attempt.missing !== 'ideia' && <p className="text-label leading-relaxed text-faint">{AFTER_MISSING[attempt.missing]}</p>}
       <IdeaHelp attempt={attempt} problem={problem} />
       {askHelp && (
         <>
-          <p className="text-[13px] text-mute">
+          <p className="text-body-sm text-mute">
             Que ajuda? <span className="text-faint">· opcional</span>
           </p>
           <div className="flex flex-wrap gap-2">
@@ -459,13 +458,13 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
 function SkillChecklist({ label, selected, onToggle, exclude = [] }: { label: string; selected: string[]; onToggle: (id: string) => void; exclude?: string[] }) {
   return (
     <fieldset>
-      <legend className="mb-2 block text-[13px] text-mute">{label}</legend>
+      <legend className="mb-2 block text-body-sm text-mute">{label}</legend>
       <div className="max-h-56 space-y-3 overflow-y-auto rounded-2xl border border-line bg-raised p-3">
         {AREAS.map((area) => (
           <div key={area.id}>
-            <p className="mb-1 text-[11px] uppercase tracking-[0.08em] text-faint">{area.name}</p>
+            <p className="mb-1 text-caption-lg uppercase tracking-[0.08em] text-faint">{area.name}</p>
             {SKILLS.filter((s) => s.area === area.id && !exclude.includes(s.id)).map((skill) => (
-              <label key={skill.id} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-[14px] text-mute">
+              <label key={skill.id} className="flex min-h-9 cursor-pointer items-center gap-2.5 text-body text-mute">
                 <input type="checkbox" checked={selected.includes(skill.id)} onChange={() => onToggle(skill.id)} className="size-4 shrink-0 accent-violet" />
                 {skill.name}
               </label>
@@ -525,7 +524,7 @@ export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onC
   return (
     <Sheet open={open} onClose={close} title="Cadastrar desafio">
       <form onSubmit={submit} className="space-y-5">
-        <p className="text-[13px] leading-relaxed text-faint">
+        <p className="text-body-sm leading-relaxed text-faint">
           Cadastre a referência e o link da prova para consultar o enunciado.
         </p>
         <div className="grid grid-cols-2 gap-3">
@@ -560,7 +559,7 @@ export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onC
           <input value={fields.techniques} onChange={set('techniques')} placeholder="paridade, casos" className={inputClass} />
         </Field>
         {error && (
-          <p role="alert" className="text-[13px] text-violet-soft">
+          <p role="alert" className="text-body-sm text-violet-soft">
             {error}
           </p>
         )}

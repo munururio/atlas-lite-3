@@ -39,13 +39,13 @@ export function ToastViewport({ raised }: { raised: boolean }) {
       aria-live="polite"
       className={cn(
         'pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4',
-        raised ? 'bottom-[calc(env(safe-area-inset-bottom)+92px)] md:bottom-8' : 'bottom-[calc(env(safe-area-inset-bottom)+20px)]',
+        raised ? 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-nav-clearance))] md:bottom-8' : 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset))]',
       )}
     >
       {items.map((t) => (
         <div
           key={t.id}
-          className="pointer-events-auto flex min-h-12 max-w-[420px] animate-rise items-center gap-4 rounded-full border border-line bg-raised/95 py-1.5 pl-5 pr-1.5 text-[14px] text-ink shadow-card backdrop-blur"
+          className="pointer-events-auto flex min-h-12 max-w-[420px] animate-rise items-center gap-4 rounded-full border border-line bg-raised/95 py-1.5 pl-5 pr-1.5 text-body text-ink shadow-card backdrop-blur"
         >
           <span className="py-1.5">{t.message}</span>
           {t.actionLabel && (

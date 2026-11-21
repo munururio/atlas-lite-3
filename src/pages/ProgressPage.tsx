@@ -3,7 +3,7 @@ import { Link } from 'react-router'
 import { BankBoundary } from '../components/BankBoundary'
 import { attemptsLabel, BandLadderStrip, BandTime, DayCalendar, LadderLegend, shortDate, SoloLine, WeekColumns, WeekSpark } from '../components/ProgressCharts'
 import { StageBadge } from '../components/SkillMeta'
-import { ButtonLink, Card, EmptyState, Eyebrow, IconButton, Page } from '../components/ui'
+import { ButtonLink, Card, EmptyState, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import { BAND_LABEL, evidenceHeadline } from '../curriculum/evidence'
 import { durationLabel, durationShort, type Conquest, type Progress, type SkillProgress } from '../curriculum/progress'
 import { areaById, skillById } from '../curriculum/skills'
@@ -26,12 +26,12 @@ function weekTrend(progress: Progress): string {
 function Tile({ id, label, value, detail, className }: { id: string; label: string; value: string; detail: string; className?: string }) {
   return (
     <Card className={cn('p-4', className)}>
-      <dt className="text-[12px] text-faint">{label}</dt>
+      <dt className="text-label text-faint">{label}</dt>
       <dd className="mt-3">
-        <span data-stat={id} className="block whitespace-nowrap font-display text-[26px] font-medium leading-none tracking-[-0.02em] text-ink">
+        <span data-stat={id} className="block whitespace-nowrap font-display text-[length:calc(var(--text-heading-lg)-2px)] font-medium leading-none tracking-[-0.02em] text-ink">
           {value}
         </span>
-        <span className="mt-1.5 block text-[12px] leading-snug text-mute">{detail}</span>
+        <span className="mt-1.5 block text-label leading-snug text-mute">{detail}</span>
       </dd>
     </Card>
   )
@@ -47,11 +47,11 @@ function Summary({ progress }: { progress: Progress }) {
           <Eyebrow>Tentativas registradas</Eyebrow>
         </dt>
         <dd className="mt-4">
-          <span data-stat="attempts" className="block font-display text-[64px] font-medium leading-none tracking-[-0.03em] text-ink">
+          <span data-stat="attempts" className="block font-display text-stat font-medium leading-none tracking-[-0.03em] text-ink">
             {totals.attempts}
           </span>
-          <span className="mt-3 block text-[14px] text-mute">{weekTrend(progress)}</span>
-          <span className="mt-1 block text-[12px] text-faint">
+          <span className="mt-3 block text-body text-mute">{weekTrend(progress)}</span>
+          <span className="mt-1 block text-label text-faint">
             {count(totals.problems, 'problema diferente', 'problemas diferentes')}
             {totals.first && ` · desde ${shortDate(totals.first)}`}
           </span>
@@ -85,13 +85,13 @@ function Conquests({ conquests }: { conquests: Conquest[] }) {
     <section aria-labelledby="progress-conquests">
       <Card className="h-full p-5">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="progress-conquests" className="text-[15px] font-medium text-ink">
+          <h2 id="progress-conquests" className="text-body-lg font-medium text-ink">
             Conquistas por faixa
           </h2>
-          <span className="shrink-0 text-[12px] text-faint">da mais recente à mais antiga</span>
+          <span className="shrink-0 text-label text-faint">da mais recente à mais antiga</span>
         </div>
         {conquests.length === 0 ? (
-          <p className="mt-3 text-[13px] leading-relaxed text-mute">
+          <p className="mt-3 text-body-sm leading-relaxed text-mute">
             Nenhuma faixa conquistada ainda. Uma faixa é sua com 3 problemas inéditos resolvidos sozinho, de 2 tipos ou fontes, separados por 7 dias ou mais.
           </p>
         ) : (
@@ -103,12 +103,12 @@ function Conquests({ conquests }: { conquests: Conquest[] }) {
                     <Trophy size={15} />
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block truncate text-[14px] text-ink">{skillById.get(c.skillId)?.name ?? c.skillId}</span>
-                    <span className="block text-[12px] text-mute">
+                    <span className="block truncate text-body text-ink">{skillById.get(c.skillId)?.name ?? c.skillId}</span>
+                    <span className="block text-label text-mute">
                       {BAND_LABEL[c.band]} conquistada{c.revalidate && ' · a revalidar'}
                     </span>
                   </span>
-                  <span className="shrink-0 font-mono text-[12px] text-faint tabular">{shortDate(c.day)}</span>
+                  <span className="shrink-0 font-mono text-label text-faint tabular">{shortDate(c.day)}</span>
                 </Link>
               </li>
             ))}
@@ -128,8 +128,8 @@ function SkillRow({ skill }: { skill: SkillProgress }) {
       <Link to={`/habilidade/${skill.skillId}`} className="block px-4 py-3.5 transition-colors hover:bg-white/[0.025]">
         <span className="flex items-start gap-3">
           <span className="min-w-0 flex-1">
-            <span className="block text-[15px] leading-snug text-ink">{info.name}</span>
-            <span className="mt-0.5 block text-[12px] text-faint">
+            <span className="block text-body-lg leading-snug text-ink">{info.name}</span>
+            <span className="mt-0.5 block text-label text-faint">
               {areaById.get(info.area)?.name} · {attemptsLabel(skill.attempts)} · {skill.solo} sozinho · última em {shortDate(skill.last)}
             </span>
           </span>
@@ -137,14 +137,14 @@ function SkillRow({ skill }: { skill: SkillProgress }) {
           <ChevronRight size={16} className="-mr-1 mt-1 shrink-0 text-faint" aria-hidden />
         </span>
         <span className="mt-3 flex items-end gap-4">
-          <span className="min-w-0 flex-1 pb-[3px]">
+          <span className="min-w-0 flex-1 pb-xs">
             <BandLadderStrip evidence={skill.evidence} />
           </span>
           <WeekSpark weeks={skill.weeks} />
         </span>
-        {headline && <span className="mt-2 block text-[12px] leading-snug text-mute">{headline}</span>}
+        {headline && <span className="mt-2 block text-label leading-snug text-mute">{headline}</span>}
         {skill.conquests.length > 0 && (
-          <span className="mt-1 block text-[12px] leading-snug text-faint">
+          <span className="mt-1 block text-label leading-snug text-faint">
             Conquistas: {skill.conquests.map((c) => `${BAND_LABEL[c.band]} em ${shortDate(c.day)}`).join(' · ')}
           </span>
         )}
@@ -158,12 +158,12 @@ function Skills({ progress }: { progress: Progress }) {
     <section aria-labelledby="progress-skills" className="mt-8">
       <div className="mb-3 px-1">
         <div className="flex items-baseline justify-between gap-3">
-          <h2 id="progress-skills" className="text-[15px] font-medium text-ink">
+          <h2 id="progress-skills" className="text-body-lg font-medium text-ink">
             Evolução por habilidade
           </h2>
-          <span className="font-mono text-[12px] text-faint tabular">{String(progress.skills.length).padStart(2, '0')}</span>
+          <span className="font-mono text-label text-faint tabular">{String(progress.skills.length).padStart(2, '0')}</span>
         </div>
-        <p className="mt-1 text-[12px] leading-relaxed text-faint">
+        <p className="mt-1 text-label leading-relaxed text-faint">
           As cinco faixas, de Aquecimento a Extremo, e as tentativas das últimas {progress.weeks.length} semanas (a parte clara foi resolvida sozinho). Conta a habilidade principal de cada problema.
         </p>
         <div className="mt-2.5">
@@ -208,7 +208,7 @@ function Dashboard() {
         </div>
       </div>
       <Skills progress={progress} />
-      <p className="mt-10 px-1 text-center text-[12px] text-faint">
+      <p className="mt-10 px-1 text-center text-label text-faint">
         Lido das tentativas que você registrou nos desafios e da evidência por faixa · nada aqui muda o seu treino
       </p>
     </>
@@ -225,7 +225,7 @@ export default function ProgressPage() {
           <ArrowLeft size={22} />
         </IconButton>
       </div>
-      <h1 className="pb-6 pt-4 font-display text-[28px] font-medium leading-tight tracking-[-0.02em] text-ink">Progresso</h1>
+      <ScreenHeader layout="plain" title="Progresso" titleClassName="pb-6 pt-4" />
       <BankBoundary>
         <Dashboard />
       </BankBoundary>

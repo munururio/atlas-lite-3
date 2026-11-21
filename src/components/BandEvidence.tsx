@@ -30,8 +30,8 @@ function detail(b: BandEvidence): string | undefined {
 function Measure({ label, children }: { label: string; children: string }) {
   return (
     <div className="flex items-baseline justify-between gap-4 py-2.5">
-      <dt className="shrink-0 text-[13px] text-faint">{label}</dt>
-      <dd className="min-w-0 text-right text-[14px] text-ink">{children}</dd>
+      <dt className="shrink-0 text-body-sm text-faint">{label}</dt>
+      <dd className="min-w-0 text-right text-body text-ink">{children}</dd>
     </div>
   )
 }
@@ -52,8 +52,8 @@ export function BandLadder({ evidence }: { evidence: SkillEvidence }) {
         <Measure label="Confiança">{CONFIDENCE_LABEL[evidence.confidence]}</Measure>
       </dl>
       {evidence.legacyMastered && (
-        <p className="border-t border-line/70 py-3 text-[13px] text-mute">
-          <span className="rounded-full border border-line px-2 py-0.5 text-[11px] font-medium">{LEGACY_SEAL}</span>
+        <p className="border-t border-line/70 py-3 text-body-sm text-mute">
+          <span className="rounded-full border border-line px-2 py-0.5 text-caption-lg font-medium">{LEGACY_SEAL}</span>
         </p>
       )}
       <ol className="divide-y divide-line/70 border-t border-line/70" aria-label="Faixas, da mais fácil à mais difícil">
@@ -62,23 +62,23 @@ export function BandLadder({ evidence }: { evidence: SkillEvidence }) {
           return (
             <li key={b.band} className="py-3">
               <div className="flex items-center justify-between gap-3">
-                <span className="text-[15px] text-ink">
+                <span className="text-body-lg text-ink">
                   {BAND_LABEL[b.band]}
-                  {b.work && <span className="ml-2 text-[11px] text-violet-soft">faixa de trabalho</span>}
+                  {b.work && <span className="ml-2 text-caption-lg text-violet-soft">faixa de trabalho</span>}
                 </span>
-                <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full border px-2 text-[11px] font-medium', STATE_TONE[b.state])}>
+                <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full border px-2 text-caption-lg font-medium', STATE_TONE[b.state])}>
                   {BAND_STATE_LABEL[b.state]}
                 </span>
               </div>
-              {text && <p className="mt-1 text-[13px] leading-relaxed text-faint">{text}</p>}
+              {text && <p className="mt-1 text-body-sm leading-relaxed text-faint">{text}</p>}
             </li>
           )
         })}
       </ol>
       {evidence.reasons.length > 0 && (
         <div className="border-t border-line/70 py-3">
-          <p className="text-[12px] font-medium text-mute">Por quê</p>
-          <ul className="mt-1.5 space-y-1 text-[13px] leading-relaxed text-faint">
+          <p className="text-label font-medium text-mute">Por quê</p>
+          <ul className="mt-1.5 space-y-1 text-body-sm leading-relaxed text-faint">
             {evidence.reasons.map((reason) => (
               <li key={reason}>{reason}</li>
             ))}

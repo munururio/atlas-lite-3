@@ -83,10 +83,10 @@ export function PlanTaskRow({ task, sessionDate }: { task: PlannedTask; sessionD
       )}
       <Link to={href} className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-2 pr-1">
         <span className="min-w-0 flex-1">
-          <span className={cn('block truncate text-[14px] leading-snug', task.done ? 'text-faint line-through decoration-line' : 'text-ink')}>
+          <span className={cn('block truncate text-body leading-snug', task.done ? 'text-faint line-through decoration-line' : 'text-ink')}>
             {task.title}
           </span>
-          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-[12px] text-faint">
+          <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-label text-faint">
             <TaskKind task={task} />
             {task.problem?.band ? <span>{BAND_LABEL[task.problem.band]}</span> : task.practiceLevel && <span>nível {task.practiceLevel}</span>}
             <span className="font-mono tabular">{minutesLabel(task.minutes)}</span>
@@ -138,16 +138,16 @@ export function SchoolBlockRow({ block, today }: { block: SchoolBlock; today: st
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span className={cn('block truncate text-[14px]', block.done ? 'text-faint line-through decoration-line' : 'text-ink')}>
+        <span className={cn('block truncate text-body', block.done ? 'text-faint line-through decoration-line' : 'text-ink')}>
           {block.label}
         </span>
-        <span className="mt-0.5 block truncate text-[12px] text-faint">
+        <span className="mt-0.5 block truncate text-label text-faint">
           {block.kind === 'eve' && <span className="text-violet-soft">Véspera · </span>}
           Prova {untilLabel(days)}
           {days > 1 && ` · ${WEEKDAY_SHORT[weekdayOfKey(block.examDate)]} ${Number(block.examDate.slice(8))}`}
         </span>
       </span>
-      <span className="shrink-0 font-mono text-[12px] text-faint tabular">{minutesLabel(block.minutes)}</span>
+      <span className="shrink-0 font-mono text-label text-faint tabular">{minutesLabel(block.minutes)}</span>
     </li>
   )
 }

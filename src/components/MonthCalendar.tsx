@@ -49,7 +49,7 @@ export function MonthCalendar({ year, month, onMonthChange, selected, onSelect, 
   return (
     <div>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="pl-1 font-display text-[18px] font-medium text-ink" aria-live="polite">
+        <h2 className="pl-1 font-display text-heading-xs font-medium text-ink" aria-live="polite">
           {formatMonth(year, month)}
         </h2>
         <div className="-mr-1 flex items-center">
@@ -57,7 +57,7 @@ export function MonthCalendar({ year, month, onMonthChange, selected, onSelect, 
             <button
               type="button"
               onClick={goToday}
-              className="mr-1 h-9 rounded-full border border-line px-3 text-[13px] text-mute transition-colors hover:text-ink"
+              className="mr-1 h-9 rounded-full border border-line px-3 text-body-sm text-mute transition-colors hover:text-ink"
             >
               Hoje
             </button>
@@ -71,7 +71,7 @@ export function MonthCalendar({ year, month, onMonthChange, selected, onSelect, 
         </div>
       </div>
 
-      <div className="mt-3 grid grid-cols-7 gap-1 text-center text-[11px] font-medium text-faint">
+      <div className="mt-3 grid grid-cols-7 gap-1 text-center text-caption-lg font-medium text-faint">
         {WEEKDAYS.map(([short, full]) => (
           <abbr key={full} title={full} className="no-underline">
             {short}
@@ -98,14 +98,14 @@ export function MonthCalendar({ year, month, onMonthChange, selected, onSelect, 
               aria-current={isToday ? 'date' : undefined}
               aria-label={`${formatDay(key)}${exams.length ? `, ${plural(exams.length, 'prova', 'provas')}` : ''}`}
               className={cn(
-                'flex h-12 flex-col items-center justify-center rounded-xl text-[14px] tabular transition-colors',
+                'flex h-12 flex-col items-center justify-center rounded-xl text-body tabular transition-colors',
                 isSelected ? 'bg-violet/15 ring-1 ring-violet/60' : 'hover:bg-white/[0.04]',
                 isToday && !isSelected && 'ring-1 ring-line',
                 isToday ? 'font-semibold text-violet-soft' : exams.length ? 'font-medium text-ink' : 'text-mute',
               )}
             >
               {day}
-              <span className="mt-1 flex h-1.5 gap-[3px]" aria-hidden>
+              <span className="mt-1 flex h-1.5 gap-xs" aria-hidden>
                 {exams.slice(0, 3).map((exam) => (
                   <span key={exam.id} className={cn('size-1.5 rounded-full', exam.done ? 'bg-faint/40' : 'bg-violet')} />
                 ))}

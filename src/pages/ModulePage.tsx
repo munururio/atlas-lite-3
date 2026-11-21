@@ -5,7 +5,7 @@ import { AddItemSheet } from '../components/ModuleForms'
 import { Sheet } from '../components/Sheet'
 import { ORIGIN_META, ProgressStrip, STATUS_LABEL, StatusIcon, TYPE_META, TypeTag, typeMeta } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, ButtonLink, EmptyState, IconButton, Page } from '../components/ui'
+import { Button, ButtonLink, EmptyState, IconButton, ListRow, Page, ScreenHeader } from '../components/ui'
 import type { Module, ModuleOrigin, StudyItem, StudyItemType } from '../data/types'
 import { cn } from '../lib/cn'
 import { courseLinkFor } from '../lib/courseLink'
@@ -30,7 +30,7 @@ function Prerequisites({ module, codeOf }: { module: Module; codeOf: (id: string
   const inferred = list('inferred')
   const reasons = info.filter((p) => p.source === 'inferred').map((p) => `${codeOf(p.moduleId)}: ${p.reason}`)
   return (
-    <p className="mt-2 text-[13px] leading-relaxed text-faint" title={reasons.join('\n') || undefined}>
+    <p className="mt-2 text-body-sm leading-relaxed text-faint" title={reasons.join('\n') || undefined}>
       Antes:{' '}
       {fromCourse.length > 0 && <span className="text-mute">{fromCourse.join(', ')}</span>}
       {fromCourse.length > 0 && ' (no curso)'}
@@ -84,7 +84,7 @@ export default function ModulePage() {
               href={link.url}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-[12px] font-medium text-mute transition-colors hover:text-ink"
+              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3.5 text-label font-medium text-mute transition-colors hover:text-ink"
               aria-label={`${link.label} (abre em nova aba)`}
             >
               {link.scope === 'module' ? 'Materiais' : 'Curso'}
@@ -95,7 +95,7 @@ export default function ModulePage() {
             type="button"
             onClick={() => setOriginOpen(true)}
             className={cn(
-              'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-[12px] font-medium transition-colors',
+              'inline-flex h-9 items-center gap-2 rounded-full border px-3.5 text-label font-medium transition-colors',
               module.origin === 'course' ? 'border-line text-mute hover:text-ink' : 'border-blue/40 text-blue-soft',
             )}
             aria-label={`Origem: ${ORIGIN_META[module.origin].label}. Alterar`}
@@ -105,16 +105,20 @@ export default function ModulePage() {
         </div>
       </div>
 
-      <header className="pt-5">
-        <p className="font-mono text-[13px] text-violet-soft">
-          {module.code}
-          {area && <span className="font-sans text-faint"> · {area.name}</span>}
-        </p>
-        <h1 className="mt-2 font-display text-[28px] font-medium leading-[1.15] tracking-[-0.02em] text-ink">
-          {module.title}
-        </h1>
+      <ScreenHeader
+        variant="detail"
+        className="pt-5"
+        eyebrow={
+          <p className="font-mono text-body-sm text-violet-soft">
+            {module.code}
+            {area && <span className="font-sans text-faint"> · {area.name}</span>}
+          </p>
+        }
+        title={module.title}
+        titleClassName="mt-2"
+      >
         {items.length > 0 && (
-          <p className="mt-2 text-[14px] text-mute">
+          <p className="mt-2 text-body text-mute">
             {plural(items.length, 'atividade', 'atividades')}
             {progress.hasData && (
               <span className="text-faint"> · {plural(progress.done, 'concluída', 'concluídas')}</span>
@@ -122,7 +126,7 @@ export default function ModulePage() {
           </p>
         )}
         <Prerequisites module={module} codeOf={(id) => catalog.moduleById.get(id)?.code} />
-      </header>
+      </ScreenHeader>
 
       {items.length > 0 && (
         <>
@@ -139,7 +143,7 @@ export default function ModulePage() {
               <ArrowRight size={18} aria-hidden />
             </ButtonLink>
           ) : (
-            <div className="mt-6 flex h-[52px] items-center justify-center gap-2 rounded-full border border-violet/30 bg-violet/10 text-[15px] text-violet-soft">
+            <div className="mt-6 flex h-[52px] items-center justify-center gap-2 rounded-full border border-violet/30 bg-violet/10 text-body-lg text-violet-soft">
               <Check size={18} aria-hidden />
               Tudo concluído
             </div>
@@ -156,12 +160,12 @@ export default function ModulePage() {
                     aria-pressed={filter === t}
                     onClick={() => setFilter(t)}
                     className={cn(
-                      'inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-[13px] transition-colors',
+                      'inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-body-sm transition-colors',
                       filter === t ? 'border-transparent bg-raised text-ink' : 'border-line text-faint hover:text-mute',
                     )}
                   >
                     {t === 'all' ? 'Tudo' : typeMeta(t, module.custom).plural}
-                    <span className="font-mono text-[11px] text-faint tabular">{count}</span>
+                    <span className="font-mono text-caption-lg text-faint tabular">{count}</span>
                   </button>
                 )
               })}
@@ -173,7 +177,7 @@ export default function ModulePage() {
               const status = statusOf(state, item.id)
               const isNext = item === next
               return (
-                <li key={item.id} className={cn('flex items-center', i > 0 && 'border-t border-line/70')}>
+                <ListRow key={item.id} divided={i > 0} className="flex items-center">
                   <button
                     type="button"
                     onClick={() => toggle(item)}
@@ -188,20 +192,20 @@ export default function ModulePage() {
                     className="flex min-h-[60px] min-w-0 flex-1 items-center gap-3 py-2.5 pr-3 transition-colors hover:bg-white/[0.02]"
                   >
                     <span className="min-w-0 flex-1">
-                      <span className={cn('block text-[15px] leading-snug', status === 'done' ? 'text-mute' : 'text-ink')}>
+                      <span className={cn('block text-body-lg leading-snug', status === 'done' ? 'text-mute' : 'text-ink')}>
                         {item.title}
                       </span>
                       <span className="mt-0.5 flex items-center gap-2">
                         <TypeTag type={item.type} custom={item.custom} />
                         {item.questions && item.questions.length > 1 && (
-                          <span className="text-[12px] text-faint">{item.questions.length} questões</span>
+                          <span className="text-label text-faint">{item.questions.length} questões</span>
                         )}
-                        {isNext && <span className="text-[12px] font-medium text-violet-soft">próxima</span>}
+                        {isNext && <span className="text-label font-medium text-violet-soft">próxima</span>}
                       </span>
                     </span>
                     <ChevronRight size={18} className="shrink-0 text-faint" aria-hidden />
                   </Link>
-                </li>
+                </ListRow>
               )
             })}
           </ul>
@@ -228,7 +232,7 @@ export default function ModulePage() {
       )}
 
       {!module.custom && module.coursePage && (
-        <p className="mt-8 text-center text-[12px] text-faint">
+        <p className="mt-8 text-center text-label text-faint">
           Do curso, a partir da p. {module.coursePage} · tempos são estimativas do cronograma
         </p>
       )}
@@ -242,7 +246,7 @@ export default function ModulePage() {
               </Button>
               <Button
                 variant="secondary"
-                className="border-[#5a2a36] text-[#ff9aa8]"
+                className="border-danger-border text-danger"
                 onClick={() => {
                   dispatch({ type: 'removeModule', moduleId: module.id })
                   goBack()
@@ -283,8 +287,8 @@ export default function ModulePage() {
                 )}
               >
                 <span className="min-w-0 flex-1">
-                  <span className="block text-[15px] text-ink">{ORIGIN_META[origin].label}</span>
-                  <span className="mt-0.5 block text-[13px] text-faint">{ORIGIN_META[origin].hint}</span>
+                  <span className="block text-body-lg text-ink">{ORIGIN_META[origin].label}</span>
+                  <span className="mt-0.5 block text-body-sm text-faint">{ORIGIN_META[origin].hint}</span>
                 </span>
                 {selected && <Check size={18} className="shrink-0 text-violet-soft" aria-hidden />}
               </button>

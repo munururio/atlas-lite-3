@@ -43,16 +43,16 @@ export function StatusIcon({ status, size = 22 }: { status: StudyStatus; size?: 
     <svg width={size} height={size} viewBox="0 0 22 22" aria-hidden className="shrink-0">
       {status === 'done' ? (
         <>
-          <circle cx="11" cy="11" r="10" fill="#7c5cff" />
-          <path d="M6.6 11.3l2.9 2.9 5.9-6" fill="none" stroke="#fff" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
+          <circle cx="11" cy="11" r="10" fill="var(--color-success)" />
+          <path d="M6.6 11.3l2.9 2.9 5.9-6" fill="none" stroke="var(--color-on-accent)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" />
         </>
       ) : status === 'in_progress' ? (
         <>
-          <circle cx="11" cy="11" r="9.25" fill="none" stroke="#3b82f6" strokeWidth="1.5" />
-          <path d="M11 4.5a6.5 6.5 0 0 1 0 13z" fill="#3b82f6" />
+          <circle cx="11" cy="11" r="9.25" fill="none" stroke="var(--color-info)" strokeWidth="1.5" />
+          <path d="M11 4.5a6.5 6.5 0 0 1 0 13z" fill="var(--color-info)" />
         </>
       ) : (
-        <circle cx="11" cy="11" r="9.25" fill="none" stroke="#3d3d4d" strokeWidth="1.5" />
+        <circle cx="11" cy="11" r="9.25" fill="none" stroke="var(--color-border-idle)" strokeWidth="1.5" />
       )}
     </svg>
   )
@@ -61,7 +61,7 @@ export function StatusIcon({ status, size = 22 }: { status: StudyStatus; size?: 
 export function TypeTag({ type, custom, className }: { type: StudyItemType; custom?: boolean; className?: string }) {
   const { label, icon: Icon } = typeMeta(type, custom)
   return (
-    <span className={cn('inline-flex items-center gap-1.5 text-[13px] text-faint', className)}>
+    <span className={cn('inline-flex items-center gap-1.5 text-body-sm text-faint', className)}>
       <Icon size={14} strokeWidth={1.8} aria-hidden />
       {label}
     </span>
@@ -71,13 +71,13 @@ export function TypeTag({ type, custom, className }: { type: StudyItemType; cust
 /** Barra fina segmentada: um traço por atividade, com o estado real. */
 export function ProgressStrip({ statuses, className }: { statuses: StudyStatus[]; className?: string }) {
   return (
-    <div className={cn('flex h-1.5 gap-[3px]', className)} aria-hidden>
+    <div className={cn('flex h-1.5 gap-xs', className)} aria-hidden>
       {statuses.map((status, i) => (
         <span
           key={i}
           className={cn(
             'h-full min-w-[3px] flex-1 rounded-full transition-colors duration-300',
-            status === 'done' ? 'bg-violet' : status === 'in_progress' ? 'bg-blue/70' : 'bg-line',
+            status === 'done' ? 'bg-success' : status === 'in_progress' ? 'bg-blue/70' : 'bg-line',
           )}
         />
       ))}

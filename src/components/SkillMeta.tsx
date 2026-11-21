@@ -14,7 +14,7 @@ const STAGE_TONE = {
 export function StageBadge({ status, className }: { status: SkillStatus; className?: string }) {
   if (!status.assessed) {
     return (
-      <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full border border-dashed border-line px-2 text-[11px] text-faint', className)}>
+      <span className={cn('inline-flex h-6 shrink-0 items-center rounded-full border border-dashed border-line px-2 text-caption-lg text-faint', className)}>
         Não avaliada
       </span>
     )
@@ -22,7 +22,7 @@ export function StageBadge({ status, className }: { status: SkillStatus; classNa
   return (
     <span
       className={cn(
-        'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-[11px] font-medium',
+        'inline-flex h-6 shrink-0 items-center gap-1 rounded-full border px-2 text-caption-lg font-medium',
         STAGE_TONE[status.stage],
         className,
       )}
@@ -56,7 +56,7 @@ export function LevelPicker({
           onClick={() => onChange(level)}
           className={cn(
             'min-h-9 rounded-full border px-2 text-center leading-tight transition-colors',
-            compact ? 'text-[11px]' : 'text-[13px]',
+            compact ? 'text-caption-lg' : 'text-body-sm',
             value === level ? 'border-violet bg-violet/15 text-ink' : 'border-line text-mute hover:text-ink',
           )}
         >
@@ -75,7 +75,7 @@ export function TogglePill({ pressed, onClick, children }: { pressed: boolean; o
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-[13px] transition-colors',
+        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-body-sm transition-colors',
         pressed ? 'border-blue/60 bg-blue/10 text-ink' : 'border-line text-mute hover:text-ink',
       )}
     >
