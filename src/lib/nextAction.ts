@@ -44,10 +44,16 @@ export function nextAction(plans: Plans): NextAction {
   return { kind: 'session', session, isToday, pending, done, first, label }
 }
 
+/** Começo do texto do motor para "nada a planejar porque o que falta foi adiado" (src/planner/plan.ts). */
+export const POSTPONED = 'Nada a planejar nesta semana: o que falta está adiado'
+
 /** A ação do estado vazio segue o primeiro motivo do motor (seção 7 de 02-arquitetura-proposta.md). */
 export function emptyStateAction(reasons: PlanNote[], onboarded: boolean): { to: string; label: string } {
   switch (reasons[0]?.code) {
     case 'nothing-eligible':
+      // o mesmo código cobre dois motivos: "o que falta está adiado" (a Semana é onde se vê e se ajusta o adiado) e
+      // "nada a planejar no caminho" (aí a ação é avaliar o ponto de partida ou treinar). O texto do motor diz qual é.
+      if (reasons[0].message.startsWith(POSTPONED)) return { to: '/semana', label: 'Ajustar a semana' }
       return onboarded ? { to: '/treinar', label: 'Abrir Treinar' } : { to: '/ponto-de-partida', label: 'Definir o ponto de partida' }
     case 'no-challenges':
       return { to: '/treinar', label: 'Abrir Treinar' }

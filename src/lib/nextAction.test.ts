@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest'
 import type { Plans } from '../planner/plans'
 import type { MathSession, PlannedTask, WeeklyPlan } from '../planner/types'
-import { emptyStateAction, nextAction } from './nextAction'
+import { readFileSync } from 'node:fs'
+import { emptyStateAction, nextAction, POSTPONED } from './nextAction'
 
 const week = (over: Partial<WeeklyPlan> = {}): WeeklyPlan =>
   ({ today: '2026-10-21', weekStart: '2026-10-19', weekEnd: '2026-10-25', sessions: [], schoolBlocks: [], blockedDays: [], doneDays: [], limitations: [], notes: [], ...over }) as WeeklyPlan
@@ -56,6 +57,17 @@ describe('emptyStateAction', () => {
     expect(emptyStateAction([{ code: 'nothing-eligible', message: '' }], false)).toEqual({ to: '/ponto-de-partida', label: 'Definir o ponto de partida' })
     expect(emptyStateAction([{ code: 'nothing-eligible', message: '' }], true)).toEqual({ to: '/treinar', label: 'Abrir Treinar' })
     expect(emptyStateAction([{ code: 'no-challenges', message: '' }], true)).toEqual({ to: '/treinar', label: 'Abrir Treinar' })
+    // "nothing-eligible" por adiamento: a ação é a Semana, com ou sem ponto de partida
+    const postponed = { code: 'nothing-eligible' as const, message: 'Nada a planejar nesta semana: o que falta está adiado para depois.' }
+    expect(emptyStateAction([postponed], true)).toEqual({ to: '/semana', label: 'Ajustar a semana' })
+    expect(emptyStateAction([postponed], false)).toEqual({ to: '/semana', label: 'Ajustar a semana' })
     expect(emptyStateAction([], true)).toEqual({ to: '/semana', label: 'Ajustar a semana' })
+  })
+})
+
+describe('textos do motor lidos na apresentação', () => {
+  it('o começo do motivo "adiado" é o que o motor gera hoje (se o motor mudar, este teste avisa)', () => {
+    const engine = readFileSync(new URL('../planner/plan.ts', import.meta.url), 'utf8')
+    expect(engine).toContain(POSTPONED)
   })
 })

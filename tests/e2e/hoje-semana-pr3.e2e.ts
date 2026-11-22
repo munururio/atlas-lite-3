@@ -193,6 +193,10 @@ test('com prova na janela e revisão vencida, as duas seções aparecem em Hoje'
   await page.goto('/#/')
   await expect(page.getByRole('region', { name: 'Provas', exact: true }).getByRole('link', { name: /Geografia/ })).toBeVisible()
   await expect(page.getByRole('region', { name: 'Revisões', exact: true }).getByRole('link', { name: '1 para revisar hoje' })).toBeVisible()
+  // o atalho leva direto à fila de revisões
+  await page.getByRole('region', { name: 'Revisões', exact: true }).getByRole('link', { name: '1 para revisar hoje' }).click()
+  await expect(page).toHaveURL(/#\/revisao$/)
+  await expect(h1(page)).toHaveText('Revisão')
 })
 
 // "Antes": a lista de avisos do planejador que Hoje mostrava na main 17b2a48 (PR2), capturada no mesmo relógio e estado.
@@ -281,6 +285,59 @@ test('o botão principal abre o problema no roteiro, que se abre sozinho, e leva
   await expect(panel.getByRole('group', { name: 'Enunciado' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Recolher o roteiro' })).toHaveAttribute('aria-expanded', 'true')
   await expect(panel).toBeInViewport()
+})
+
+test('pelo teclado: Enter em "Começar" leva o foco ao problema aberto, e o próximo Tab entra no painel', async ({ page }) => {
+  for (const [w, h] of [[360, 640], [390, 844], [1280, 900]]) {
+    await page.setViewportSize({ width: w, height: h })
+    await open(page, SCENARIOS.sessao)
+    await page.reload() // o mesmo cenário em cada tamanho, com o roteiro recolhido de novo
+    const start = page.getByRole('button', { name: `Começar: ${FIRST_PFC}` })
+    await start.focus()
+    await page.keyboard.press('Enter')
+    const row = page.getByRole('button', { name: new RegExp(`^${FIRST_PFC}`) })
+    await expect(row, `${w}px: o foco vai para o título do problema aberto`).toBeFocused()
+    await expect(row).toHaveAttribute('aria-expanded', 'true')
+    await expect(row, `${w}px: e ele está na tela`).toBeInViewport()
+    await page.keyboard.press('Tab')
+    const insidePanel = await page.evaluate((id) => !!document.activeElement?.closest(`#problema-${id}`), 'p-3')
+    expect(insidePanel, `${w}px: o Tab seguinte entra no painel do problema (não volta para "Recolher o roteiro")`).toBe(true)
+    await expect(page.getByRole('region', { name: FIRST_PFC })).toBeInViewport()
+  }
+})
+
+test('"Só problemas hoje" ligado e sessão concluída: o controle continua à vista e desligar devolve o curso', async ({ page }) => {
+  await open(page, SCENARIOS.sessao)
+  await page.getByRole('button', { name: /^Ver o roteiro/ }).click()
+  await page.getByRole('button', { name: 'Só problemas hoje' }).click()
+  await expect(page.getByRole('button', { name: 'Só problemas hoje' })).toHaveAttribute('aria-pressed', 'true')
+  // concluir a sessão de problemas: pausar conta como feito hoje (bater o tempo não é falha)
+  for (let i = 0; i < 8; i++) {
+    const next = primary(page)
+    if (!(await next.count())) break
+    const name = (await next.getAttribute('aria-label'))!.replace(/^(Começar|Continuar): /, '')
+    await next.click()
+    await page.getByRole('region', { name }).getByRole('group', { name: /Registrar tentativa/ }).getByRole('button', { name: 'Pausar', exact: true }).click()
+    await expect(page.getByRole('region', { name }), `${name}: pausado sai da lista de hoje`).toHaveCount(0)
+  }
+  await expect(page.getByRole('region', { name: 'Sessão concluída' })).toBeVisible()
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.today.v1')))!).onlyProblems, 'a escolha continua gravada').toBe(true)
+  // sem lista para abrir, o controle fica no resumo do roteiro, à vista
+  const roteiro = page.getByRole('region', { name: 'Roteiro de hoje' })
+  await expect(roteiro.getByRole('button', { name: /^Ver o roteiro/ })).toHaveCount(0)
+  const toggle = roteiro.getByRole('button', { name: 'Só problemas hoje' })
+  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
+  await toggle.click()
+  // desligado: o curso que tinha ficado de fora volta para hoje
+  await expect(page.getByRole('region', { name: 'Sessão concluída' })).toHaveCount(0)
+  await expect(primary(page), 'há de novo uma próxima tarefa').toHaveCount(1)
+  // o roteiro tem de novo o que abrir (ele pode estar aberto desde o começo do cenário)
+  const list = roteiro.getByRole('button', { name: /^(Ver o roteiro \(\d+\)|Recolher o roteiro)$/ })
+  await expect(list).toBeVisible()
+  if ((await list.getAttribute('aria-expanded')) === 'false') await list.click()
+  await expect(roteiro.getByRole('button', { name: 'Só problemas hoje' })).toHaveAttribute('aria-pressed', 'false')
+  expect(await roteiro.getByRole('button', { name: /: marcar como concluída$/ }).count(), 'atividades do curso de volta na sessão').toBeGreaterThan(0)
+  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.today.v1'))) ?? '{}').onlyProblems ?? false, 'a escolha foi desfeita').toBe(false)
 })
 
 test('estado vazio: o motivo principal, os outros a 1 toque, e a ação que o motivo pede', async ({ page }) => {

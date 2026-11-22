@@ -270,9 +270,12 @@ function PlanCard({ plans }: { plans: Plans }) {
   }, [openProblem, stillOpen])
   useEffect(() => {
     if (!reveal) return
-    // a linha do problema (título e painel), não só o painel: o título fica à vista
+    // a linha do problema (título e painel), não só o painel: o título fica à vista. O foco vai junto, para o título
+    // do problema aberto: quem usa teclado continua dali (o próximo Tab entra no painel), e não no botão lá em cima
     const panel = document.getElementById(`problema-${reveal}`)
-    ;(panel?.closest('li') ?? panel)?.scrollIntoView({ block: 'start' })
+    const row = panel?.closest('li')
+    ;(row ?? panel)?.scrollIntoView({ block: 'start' })
+    row?.querySelector<HTMLElement>(`[aria-controls="problema-${reveal}"]`)?.focus({ preventScroll: true })
     setReveal(undefined)
   }, [reveal])
   // em dia de prova a escola vem antes deste cartão; o mascote só aparece quando o cartão abre a tela
@@ -284,11 +287,10 @@ function PlanCard({ plans }: { plans: Plans }) {
     return (
       <HeroCard mascot={mascot} label="Matemática">
         <p className="mt-3 font-display text-heading-sm font-bold leading-snug text-ink">Hoje sem matemática</p>
+        {/* mesmo conteúdo, mais curto (seção 7): qual prova e quando, que hoje é escola, e que o treino volta sem dívida */}
         <p className="mt-1 text-body leading-relaxed text-mute">
-          {blocked.kind === 'eve'
-            ? `Amanhã tem prova de ${listPt(blocked.subjects)}: hoje a prioridade é a escola.`
-            : `Hoje tem prova de ${listPt(blocked.subjects)}.`}{' '}
-          O treino olímpico continua na próxima sessão, sem dívida.
+          {blocked.kind === 'eve' ? `Prova de ${listPt(blocked.subjects)} amanhã: hoje é dia de escola.` : `Prova de ${listPt(blocked.subjects)} hoje.`}{' '}
+          O treino volta na próxima sessão, sem dívida.
         </p>
         {upcoming && (
           <Link to="/semana" className="mt-3 flex min-h-11 items-center gap-2 rounded-full px-1 text-body text-mute hover:text-ink">
@@ -410,6 +412,13 @@ function PlanCard({ plans }: { plans: Plans }) {
                 )}
               </div>
             )}
+            {pending.length === 0 && isToday && choices.onlyProblems && (
+              // sessão concluída com "Só problemas hoje" ligado: sem lista para abrir, o controle fica aqui, à vista,
+              // para poder desligar (e o curso que tinha ficado de fora volta para hoje)
+              <div className="mt-4">
+                <OnlyProblemsToggle pressed />
+              </div>
+            )}
             {pending.length > 0 && (
               <button
                 type="button"
@@ -428,9 +437,7 @@ function PlanCard({ plans }: { plans: Plans }) {
             <div id="roteiro-lista" className="mt-3">
               {isToday && (unPending || choices.onlyProblems) && (
                 <div className="px-5 pb-1">
-                  <TogglePill pressed={!!choices.onlyProblems} onClick={() => setOnlyProblems(!choices.onlyProblems)}>
-                    Só problemas hoje
-                  </TogglePill>
+                  <OnlyProblemsToggle pressed={!!choices.onlyProblems} />
                 </div>
               )}
               <div className="border-t border-line/70">
@@ -488,6 +495,15 @@ function PlanCard({ plans }: { plans: Plans }) {
         </Card>
       </div>
     </>
+  )
+}
+
+/** "Só problemas hoje": a escolha vale só para hoje e tira o curso da sessão; desligar devolve o curso. */
+function OnlyProblemsToggle({ pressed }: { pressed: boolean }) {
+  return (
+    <TogglePill pressed={pressed} onClick={() => setOnlyProblems(!pressed)}>
+      Só problemas hoje
+    </TogglePill>
   )
 }
 
