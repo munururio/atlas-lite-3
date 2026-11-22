@@ -21,6 +21,7 @@ import { cn } from '../lib/cn'
 import { formatToday } from '../lib/date'
 import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
 import { emptyStateAction, nextAction } from '../lib/nextAction'
+import { etapasOf, type Etapa } from '../lib/roteiro'
 import { presentPlannerMessage } from '../lib/plannerText'
 import { listPt } from '../lib/text'
 import { greetingFor, situationFrom } from '../planner/greeting'
@@ -129,8 +130,8 @@ function StartingPoint() {
               Ponto de partida
             </h2>
             <p className="mt-1 text-body-sm leading-relaxed text-mute">
-              Por enquanto, o plano segue as recomendações iniciais: o caminho na ordem sugerida. Conte o que você já sabe e ele pula o que
-              não precisa; o que você registrar depois também ajusta.
+              Por enquanto, o plano usa as recomendações iniciais do caminho e o que você já declarou em alguma habilidade. Responda por área
+              e ele pula o que você já sabe; o que você registrar depois também ajusta.
             </p>
           </div>
         </div>
@@ -437,6 +438,13 @@ function PlanCard({ plans }: { plans: Plans }) {
         )}
       </HeroCard>
 
+      {!isToday && (
+        // a pergunta depois de registrar ("O que faltou?") continua em Hoje mesmo quando o dia vira dia sem sessão
+        <Card className="px-5 pb-5 pt-3 empty:hidden">
+          <AttemptFollowUp />
+        </Card>
+      )}
+
       {!isToday ? (
         // dia sem sessão: o roteiro da próxima sessão só aparece quando pedido, sem repetir o resumo do cartão
         expanded && (
@@ -469,6 +477,10 @@ function PlanCard({ plans }: { plans: Plans }) {
                     <div className="h-full min-w-2 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / s.tasks.length) * 100}%` }} />
                   )}
                 </div>
+              )}
+              {pending.length === 0 && problemMinutes > 0 && (
+                // sessão concluída: sem lista para abrir, a divisão do tempo (e o tipo de sessão) fica no resumo, à vista
+                <OlympicTime problemMinutes={problemMinutes} unMinutes={unMinutes} className="mt-1" />
               )}
               {pending.length === 0 && choices.onlyProblems && (
                 // sessão concluída com "Só problemas hoje" ligado: sem lista para abrir, o controle fica aqui, à vista,
@@ -507,23 +519,6 @@ function PlanCard({ plans }: { plans: Plans }) {
   )
 }
 
-/** Uma etapa do roteiro dentro de uma habilidade: atividades do mesmo tipo, na ordem do plano. */
-interface Etapa {
-  key: string
-  tasks: PlannedTask[]
-}
-
-function etapasOf(tasks: PlannedTask[]): Etapa[] {
-  const etapas: Etapa[] = []
-  for (const task of tasks) {
-    const key = task.source === 'review' ? 'review' : task.kind
-    const etapa = etapas.find((e) => e.key === key)
-    if (etapa) etapa.tasks.push(task)
-    else etapas.push({ key, tasks: [task] })
-  }
-  return etapas
-}
-
 /**
  * A lista do roteiro: por habilidade (com o porquê do motor) e, dentro dela, por etapa. Várias atividades do mesmo tipo
  * do curso (Exemplos, Fixação…) viram um grupo recolhível com contagem e tempo somado; as linhas continuam dentro dele.
@@ -553,12 +548,7 @@ function RoteiroList({
     <div id={id} className="mt-3">
       {(olympic || onlyProblems !== undefined) && (
         <div className="space-y-2 px-5 pb-3">
-          {olympic && (
-            <p className="text-body-sm text-faint">
-              Tempo olímpico: {minutesLabel(olympic.problemMinutes)} de problemas
-              {olympic.unMinutes > 0 ? ` · ${minutesLabel(olympic.unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
-            </p>
-          )}
+          {olympic && <OlympicTime {...olympic} />}
           {onlyProblems !== undefined && <OnlyProblemsToggle pressed={onlyProblems} />}
         </div>
       )}
@@ -609,9 +599,9 @@ function RoteiroList({
 /** Uma etapa: com várias atividades do curso, um cabeçalho recolhível (tipo, quantas, tempo somado); senão, as linhas. */
 function EtapaBlock({ id, etapa, children }: { id: string; etapa: Etapa; children: ReactNode }) {
   const [open, setOpen] = useState(false)
-  const collapsible = etapa.tasks.length > 1 && etapa.key !== 'desafio' && etapa.key !== 'review'
+  const collapsible = etapa.tasks.length > 1 && etapa.kind !== 'desafio' && etapa.kind !== 'review'
   if (!collapsible) return <ul>{children}</ul>
-  const meta = KIND_META[etapa.key as keyof typeof KIND_META]
+  const meta = KIND_META[etapa.kind as keyof typeof KIND_META]
   const Icon = meta.icon
   // a soma do que cada linha mostra (minutos já arredondados), para o total bater com as linhas
   const minutes = etapa.tasks.reduce((total, t) => total + Math.max(1, Math.round(t.minutes)), 0)
@@ -640,6 +630,16 @@ function EtapaBlock({ id, etapa, children }: { id: string; etapa: Etapa; childre
         {children}
       </ul>
     </div>
+  )
+}
+
+/** Tempo olímpico (D7): quanto da sessão é de problemas e quanto é de curso, que só entra com motivo; ou "só de problemas". */
+function OlympicTime({ problemMinutes, unMinutes, className }: { problemMinutes: number; unMinutes: number; className?: string }) {
+  return (
+    <p className={cn('text-body-sm text-faint', className)}>
+      Tempo olímpico: {minutesLabel(problemMinutes)} de problemas
+      {unMinutes > 0 ? ` · ${minutesLabel(unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
+    </p>
   )
 }
 
