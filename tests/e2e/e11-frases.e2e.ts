@@ -20,9 +20,9 @@ test('e11: frases de contexto (sessão, véspera de Português, várias provas)'
   await page.goto('/#/'); await page.evaluate(() => localStorage.clear()); await page.reload()
   const study = await h1()
   expect(study, `dia de sessão: frase de estudo ("${study}")`).toMatch(/estudar|ideias|cardápio|possibilidades|problema|combinatória|sessão/i)
-  await nav().getByRole('link', { name: 'Trilha' }).click(); await page.waitForURL(/trilha/)
+  await nav().getByRole('link', { name: 'Aprender' }).click(); await page.waitForURL(/#\/aprender$/)
   await nav().getByRole('link', { name: 'Hoje' }).click(); await page.waitForURL(/#\/$/)
-  await page.waitForFunction(() => !/^Trilha/.test(document.querySelector('main h1')?.textContent ?? 'Trilha'))
+  await page.waitForFunction(() => !/^Aprender/.test(document.querySelector('main h1')?.textContent ?? 'Aprender'))
   const back = await h1()
   expect(back, `a frase não troca ao navegar pelo app ("${back}")`).toBe(study)
 

@@ -69,7 +69,7 @@ function StudySession({ itemId }: { itemId: string }) {
   const item = catalog.itemById.get(itemId)
   const activity = useMemo(() => (item ? activityOf(item, skills.skillsByItem) : undefined), [item, skills.skillsByItem])
   const module = item ? catalog.moduleById.get(item.moduleId) : undefined
-  const goBack = useGoBack(module ? `/trilha/${module.id}` : '/trilha')
+  const goBack = useGoBack(module ? `/trilha/${module.id}` : '/aprender/biblioteca')
 
   const record = state.records[itemId]
   const status = record?.status ?? 'pending'
@@ -123,8 +123,8 @@ function StudySession({ itemId }: { itemId: string }) {
           icon={<SearchX size={22} />}
           title="Atividade não encontrada"
           action={
-            <ButtonLink to="/trilha" variant="secondary">
-              Ir para a trilha
+            <ButtonLink to="/aprender/biblioteca" variant="secondary">
+              Ir para a Biblioteca
             </ButtonLink>
           }
         />

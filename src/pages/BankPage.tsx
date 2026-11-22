@@ -8,6 +8,7 @@ import { useSearchParams } from 'react-router'
 import { AnswerCheck } from '../components/AnswerCheck'
 import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
+import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { toast } from '../components/Toast'
 import { Button, Card, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
 import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
@@ -126,7 +127,7 @@ function SkillGroup({ skillId, problems, open }: { skillId: string; problems: Ol
 
 /** Banco olímpico: a seleção verificada do Atlas e os problemas que você cadastra. */
 export default function BankPage() {
-  const goBack = useGoBack('/trilha')
+  const goBack = useGoBack('/')
   const { problems } = useOlympic()
   const bank = useBank()
   const [source, setSource] = useState('')
@@ -165,9 +166,12 @@ export default function BankPage() {
         <IconButton label="Voltar" onClick={goBack} className="-ml-3">
           <ArrowLeft size={22} />
         </IconButton>
-        <IconButton label="Cadastrar desafio" onClick={() => setCreating(true)} className="border border-line">
-          <Plus size={20} />
-        </IconButton>
+        <div className="flex items-center gap-2">
+          <IconButton label="Cadastrar desafio" onClick={() => setCreating(true)} className="border border-line">
+            <Plus size={20} />
+          </IconButton>
+          <MobileSecondaryNav />
+        </div>
       </div>
       <ScreenHeader layout="plain" title="Banco olímpico" titleClassName="pt-4">
         <p className="mt-2 text-body-lg leading-relaxed text-mute">

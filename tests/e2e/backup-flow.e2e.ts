@@ -47,7 +47,7 @@ async function screens(page: Page) {
   await page.goto('/#/')
   await expect(page.getByText(/Sessão de hoje|Próxima sessão/).first()).toBeVisible()
   const today = await page.locator('main').innerText()
-  await page.goto('/#/trilha')
+  await page.goto('/#/aprender')
   await expect(page.getByText(/Agora · etapa/).first()).toBeVisible()
   const trail = await page.locator('main').innerText()
   return { today, trail }
@@ -77,8 +77,8 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
   const saved = await stored(page)
 
   // exportar: o download sai do clique
-  await page.goto('/#/agenda')
-  await expect(page.getByRole('heading', { name: 'Ajustes' }), 'Agenda tem a seção Ajustes').toBeVisible()
+  await page.getByRole('navigation', { name: 'Acesso secundário' }).getByRole('link', { name: 'Configurações', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Seus dados', exact: true }), 'Configurações tem a seção Seus dados').toBeVisible()
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Baixar backup' }).click()
   const download = await downloading
@@ -105,7 +105,7 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
   expect(cleared.trail, 'sem dados, a Trilha muda').not.toBe(before.trail)
 
   // conferir agora mostra a diferença, sem mudar nada
-  await page.goto('/#/agenda')
+  await page.goto('/#/configuracoes')
   await pickFile(page, 'Conferir', file)
   await expect(page.getByText(/Arquivo válido, mas diferente deste aparelho em: progresso de matemática, agenda, preferências/), 'conferir: diferenças por área').toBeVisible()
   await page.getByRole('dialog').getByRole('button', { name: 'Fechar', exact: true }).last().click()
@@ -132,7 +132,7 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
 
   // arquivo inválido ou de versão futura: recusado com o motivo
   const rawBefore = await page.evaluate((keys) => keys.map((k) => localStorage.getItem(k)), KEYS)
-  await page.goto('/#/agenda')
+  await page.goto('/#/configuracoes')
   await pickFile(page, 'Restaurar', { name: 'outro.json', mimeType: 'application/json', buffer: Buffer.from('{"app":"outro"}') })
   await expect(page.getByRole('heading', { name: 'Arquivo recusado' }), 'arquivo de outro app recusado').toBeVisible()
   await expect(page.getByText('Este arquivo não é um backup do Atlas.'), 'com o motivo').toBeVisible()
@@ -152,7 +152,7 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
     return !!s && !Object.keys(s.records).length && Object.keys(s.sync.items).length > 0 && Object.values(s.sync.items).every((v) => (v as { deleted?: boolean }).deleted)
   }), 'desfazer: volta ao que havia antes').toBe(true)
   expect(await screens(page), 'desfazer: Hoje e Trilha de antes da restauração').toEqual(cleared)
-  await page.goto('/#/agenda')
+  await page.goto('/#/configuracoes')
   await page.getByRole('button', { name: 'Voltar a esta cópia' }).click()
   await page.getByRole('button', { name: 'Voltar à cópia' }).click()
   expect(await stored(page), 'refazer: o backup volta').toEqual(saved)
@@ -160,11 +160,11 @@ test('backup: exportar, limpar, importar e ver o mesmo Hoje e a mesma Trilha', a
   // layouts, com o resumo aberto
   for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1280, 860]]) {
     await page.setViewportSize({ width: w, height: h })
-    await page.goto('/#/agenda')
+    await page.goto('/#/configuracoes')
     await pickFile(page, 'Restaurar', file)
     await expect(page.getByRole('heading', { name: 'Restaurar backup' })).toBeVisible()
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - innerWidth)
-    if (overflow > 0) errors.push(`${w} agenda: overflow ${overflow}px`)
+    if (overflow > 0) errors.push(`${w} configurações: overflow ${overflow}px`)
     await page.getByRole('dialog').getByRole('button', { name: 'Cancelar' }).click()
   }
 

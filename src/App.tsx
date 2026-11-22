@@ -1,5 +1,5 @@
 import { lazy } from 'react'
-import { createHashRouter, RouterProvider } from 'react-router'
+import { createHashRouter, Navigate, RouterProvider, useLocation } from 'react-router'
 import { AppShell } from './components/AppShell'
 import NotFoundPage from './pages/NotFoundPage'
 import RouteErrorPage from './pages/RouteErrorPage'
@@ -7,6 +7,7 @@ import TodayPage from './pages/TodayPage'
 
 // Hoje carrega junto; as demais telas chegam sob demanda
 const TrailPage = lazy(() => import('./pages/TrailPage'))
+const LibraryPage = lazy(() => import('./pages/LibraryPage'))
 const ModulePage = lazy(() => import('./pages/ModulePage'))
 const SessionPage = lazy(() => import('./pages/SessionPage'))
 const ReviewPage = lazy(() => import('./pages/ReviewPage'))
@@ -16,7 +17,17 @@ const SkillPage = lazy(() => import('./pages/SkillPage'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 const BankPage = lazy(() => import('./pages/BankPage'))
 const ProgressPage = lazy(() => import('./pages/ProgressPage'))
+const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
+function LegacyRedirect({ to }: { to: '/aprender' | '/treinar' | '/evolucao' }) {
+  const { search, hash } = useLocation()
+  const params = new URLSearchParams(search)
+  if (to === '/aprender' && params.get('ver') === 'materiais') {
+    params.delete('ver')
+    return <Navigate to={{ pathname: '/aprender/biblioteca', search: params.toString(), hash }} replace />
+  }
+  return <Navigate to={{ pathname: to, search, hash }} replace />
+}
 
 // Hash router: funciona em hospedagem estática sem configuração de servidor
 const router = createHashRouter([
@@ -25,16 +36,21 @@ const router = createHashRouter([
     errorElement: <RouteErrorPage />,
     children: [
       { index: true, element: <TodayPage /> },
-      { path: 'trilha', element: <TrailPage /> },
+      { path: 'aprender', element: <TrailPage /> },
+      { path: 'aprender/biblioteca', element: <LibraryPage /> },
+      { path: 'trilha', element: <LegacyRedirect to="/aprender" /> },
       { path: 'trilha/:moduleId', element: <ModulePage /> },
       { path: 'estudar/:itemId', element: <SessionPage /> },
       { path: 'revisao', element: <ReviewPage /> },
       { path: 'agenda', element: <AgendaPage /> },
+      { path: 'configuracoes', element: <SettingsPage /> },
       { path: 'semana', element: <WeekPage /> },
       { path: 'habilidade/:skillId', element: <SkillPage /> },
       { path: 'ponto-de-partida', element: <OnboardingPage /> },
-      { path: 'desafios', element: <BankPage /> },
-      { path: 'progresso', element: <ProgressPage /> },
+      { path: 'treinar', element: <BankPage /> },
+      { path: 'desafios', element: <LegacyRedirect to="/treinar" /> },
+      { path: 'evolucao', element: <ProgressPage /> },
+      { path: 'progresso', element: <LegacyRedirect to="/evolucao" /> },
       { path: '*', element: <NotFoundPage /> },
     ],
   },

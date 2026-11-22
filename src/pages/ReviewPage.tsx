@@ -1,12 +1,13 @@
-import { Check, Eye, LifeBuoy, RotateCcw } from 'lucide-react'
+import { ArrowLeft, Check, Eye, LifeBuoy, RotateCcw } from 'lucide-react'
 import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 import { TypeTag } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, ListRow, Page, ScreenHeader, Section } from '../components/ui'
+import { Button, Card, EmptyState, IconButton, ListRow, Page, ScreenHeader, Section } from '../components/ui'
 import { demoReviewItemIds } from '../data/courseCatalog'
 import type { Review, ReviewResult } from '../data/types'
 import { relativeDay } from '../lib/date'
+import { useGoBack } from '../lib/nav'
 import { splitReviews, useCatalog } from '../state/catalog'
 import { REVIEW_INTERVAL_DAYS, dispatch, useAtlasState } from '../state/store'
 
@@ -15,6 +16,7 @@ const QUEUE_PREVIEW = 5
 export default function ReviewPage() {
   const state = useAtlasState()
   const catalog = useCatalog()
+  const goBack = useGoBack('/aprender')
   const { due, upcoming } = splitReviews(state, catalog)
   const [selectedId, setSelectedId] = useState<string>()
   // vindo do plano (?item=…): abre aquela revisão, mesmo antes do vencimento
@@ -49,6 +51,12 @@ export default function ReviewPage() {
 
   return (
     <Page>
+      <div className="flex h-12 items-center">
+        <IconButton label="Voltar" onClick={goBack} className="-ml-3">
+          <ArrowLeft size={22} aria-hidden />
+        </IconButton>
+      </div>
+
       <ScreenHeader
         title="Revisão"
         aside={

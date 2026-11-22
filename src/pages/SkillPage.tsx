@@ -52,7 +52,7 @@ export default function SkillPage() {
 
 function SkillPageContent() {
   const { skillId = '' } = useParams()
-  const goBack = useGoBack('/trilha')
+  const goBack = useGoBack('/aprender')
   const catalog = useCatalog()
   const state = useAtlasState()
   const view = useSkills()
@@ -201,7 +201,7 @@ function SkillPageContent() {
           <Eyebrow>
             <span id="challenge-heading">Desafios olímpicos · nível 3</span>
           </Eyebrow>
-          <Link to="/desafios" className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-body-sm text-mute hover:text-ink">
+          <Link to="/treinar" className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-body-sm text-mute hover:text-ink">
             Banco
             <ChevronRight size={15} aria-hidden />
           </Link>
@@ -241,7 +241,7 @@ function SkillPageContent() {
               </Link>
             )}
             {readyForChallenges(status.stage) && gap !== undefined && (
-              <Link to={`/desafios?nova=1&habilidade=${skill.id}`} className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink">
+              <Link to={`/treinar?nova=1&habilidade=${skill.id}`} className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink">
                 Cadastrar um desafio
               </Link>
             )}

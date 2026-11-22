@@ -2,6 +2,7 @@ import { BankBoundary } from '../components/BankBoundary'
 import { CircleAlert, GraduationCap } from 'lucide-react'
 import { useState } from 'react'
 import { Brand } from '../components/Brand'
+import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { toast } from '../components/Toast'
 import { Eyebrow, Notice, Page, ScreenHeader, SegmentedControl } from '../components/ui'
@@ -162,7 +163,17 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
 }
 
 export default function WeekPage() {
-  return <BankBoundary fullPage><WeekPageContent /></BankBoundary>
+  return (
+    <Page width="wide">
+      <div className="mx-auto max-w-[640px]">
+        <header className="flex h-12 items-center justify-between">
+          <Brand />
+          <MobileSecondaryNav />
+        </header>
+        <BankBoundary><WeekPageContent /></BankBoundary>
+      </div>
+    </Page>
+  )
 }
 
 function WeekPageContent() {
@@ -176,52 +187,47 @@ function WeekPageContent() {
   const messages = [...plan.limitations, ...plan.notes.filter((n) => n.code !== 'estimates')]
 
   return (
-    <Page width="wide">
-      <div className="mx-auto max-w-[640px]">
-        <header className="flex h-12 items-center">
-          <Brand />
-        </header>
-        <ScreenHeader layout="dated" eyebrow={<p className="text-body-sm text-faint">{weekRange(plan)}</p>} title="Semana" />
-        <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-          <ViewSwitch />
-          <SegmentedControl compact label="Qual semana" options={weeks} value={which} onChange={setWhich} />
-        </div>
+    <>
+      <ScreenHeader layout="dated" eyebrow={<p className="text-body-sm text-faint">{weekRange(plan)}</p>} title="Semana" />
+      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
+        <ViewSwitch />
+        <SegmentedControl compact label="Qual semana" options={weeks} value={which} onChange={setWhich} />
+      </div>
 
-        <p className="mt-6 px-1 text-body-sm text-mute">
-          {plan.sessions.length
-            ? `${required} ${required === 1 ? 'sessão obrigatória' : 'sessões obrigatórias'}${optional ? ` + ${optional} opcional` : ''} · ~${minutesLabel(mathMinutes)} de matemática`
-            : 'Nenhuma sessão de matemática planejada.'}
-          {plan.schoolBlocks.length > 0 && (
-            <span className="text-faint">
-              {' · '}
-              <GraduationCap size={13} className="inline -translate-y-px" aria-hidden /> {plan.schoolBlocks.length}{' '}
-              {plan.schoolBlocks.length === 1 ? 'preparação escolar' : 'preparações escolares'}
-            </span>
-          )}
-        </p>
-        {which === 'next' && <p className="mt-1 px-1 text-label text-faint">Prévia: supõe feito o que está planejado nesta semana.</p>}
-
-        {messages.length > 0 && (
-          <ul className="mt-4 space-y-2">
-            {messages.map((note) => (
-              <Notice as="li" key={note.code + note.message} className="bg-surface">
-                {note.message}
-              </Notice>
-            ))}
-          </ul>
+      <p className="mt-6 px-1 text-body-sm text-mute">
+        {plan.sessions.length
+          ? `${required} ${required === 1 ? 'sessão obrigatória' : 'sessões obrigatórias'}${optional ? ` + ${optional} opcional` : ''} · ~${minutesLabel(mathMinutes)} de matemática`
+          : 'Nenhuma sessão de matemática planejada.'}
+        {plan.schoolBlocks.length > 0 && (
+          <span className="text-faint">
+            {' · '}
+            <GraduationCap size={13} className="inline -translate-y-px" aria-hidden /> {plan.schoolBlocks.length}{' '}
+            {plan.schoolBlocks.length === 1 ? 'preparação escolar' : 'preparações escolares'}
+          </span>
         )}
+      </p>
+      {which === 'next' && <p className="mt-1 px-1 text-label text-faint">Prévia: supõe feito o que está planejado nesta semana.</p>}
 
-        <Eyebrow className="mb-3 mt-8 px-1">Dias</Eyebrow>
-        <ul className="space-y-3">
-          {days.map((date) => (
-            <DayCard key={date} date={date} plan={plan} today={plans.today} />
+      {messages.length > 0 && (
+        <ul className="mt-4 space-y-2">
+          {messages.map((note) => (
+            <Notice as="li" key={note.code + note.message} className="bg-surface">
+              {note.message}
+            </Notice>
           ))}
         </ul>
-        <p className="mt-8 text-center text-label text-faint">
-          Matemática: os passos do seu caminho de habilidades, com tempos nominais estimados pelo material do curso. Escola: preparação por matéria, sem conteúdo inventado;
-          véspera e dia de prova ficam sem matemática. Ajuste a preparação na Agenda.
-        </p>
-      </div>
-    </Page>
+      )}
+
+      <Eyebrow className="mb-3 mt-8 px-1">Dias</Eyebrow>
+      <ul className="space-y-3">
+        {days.map((date) => (
+          <DayCard key={date} date={date} plan={plan} today={plans.today} />
+        ))}
+      </ul>
+      <p className="mt-8 text-center text-label text-faint">
+        Matemática: os passos do seu caminho de habilidades, com tempos nominais estimados pelo material do curso. Escola: preparação por matéria, sem conteúdo inventado;
+        véspera e dia de prova ficam sem matemática. Ajuste a preparação nas Configurações.
+      </p>
+    </>
   )
 }

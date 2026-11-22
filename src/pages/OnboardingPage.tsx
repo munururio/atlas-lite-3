@@ -1,6 +1,5 @@
 import { ArrowLeft, ChevronDown } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { useNavigate } from 'react-router'
 import { LevelPicker, TogglePill } from '../components/SkillMeta'
 import { toast } from '../components/Toast'
 import { Button, Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
@@ -126,8 +125,7 @@ function WatchedModules() {
 }
 
 export default function OnboardingPage() {
-  const goBack = useGoBack('/trilha')
-  const navigate = useNavigate()
+  const goBack = useGoBack('/aprender')
   const { knowledge } = useSkills()
   const [tried, setTried] = useState(false)
   const cards = useRef(new Map<string, HTMLDivElement | null>())
@@ -142,7 +140,7 @@ export default function OnboardingPage() {
     }
     dispatch({ type: 'completeOnboarding' })
     toast('Ponto de partida salvo')
-    navigate('/trilha')
+    goBack()
   }
 
   return (
