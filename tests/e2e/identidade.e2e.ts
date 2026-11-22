@@ -51,13 +51,22 @@ test('foco visível: âmbar no fundo escuro e tinta dentro do cartão claro', as
   // poll: transition-colors também anima a cor do contorno (150 ms)
   await expect.poll(outline).toEqual({ color: AMBER, width: '3px', style: 'solid' })
 
-  // "Só problemas hoje" fica no cartão claro: o anel ali é escuro (o âmbar sumiria no pêssego)
+  // dentro do cartão claro o anel é escuro (o âmbar sumiria no pêssego). PR3: "Só problemas hoje" saiu do cartão claro
+  // (foi para o roteiro, escuro); o controle do cartão claro agora é o botão principal do bloco "Agora"
+  const main = page.getByRole('region', { name: 'Agora' }).getByRole('link', { name: /^Começar: / })
+  await main.focus()
+  await page.keyboard.press('Shift+Tab')
+  await page.keyboard.press('Tab')
+  await expect(main).toBeFocused()
+  await expect.poll(() => main.evaluate((el) => ({ color: getComputedStyle(el).outlineColor, width: getComputedStyle(el).outlineWidth }))).toEqual({ color: INK, width: '3px' })
+  // e no roteiro (fundo escuro) o mesmo controle de antes volta a ter o anel âmbar
+  await page.getByRole('button', { name: /^Ver o roteiro/ }).click()
   const onlyProblems = page.getByRole('button', { name: 'Só problemas hoje' })
   await onlyProblems.focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
   await expect(onlyProblems).toBeFocused()
-  await expect.poll(() => onlyProblems.evaluate((el) => ({ color: getComputedStyle(el).outlineColor, width: getComputedStyle(el).outlineWidth }))).toEqual({ color: INK, width: '3px' })
+  await expect.poll(() => onlyProblems.evaluate((el) => ({ color: getComputedStyle(el).outlineColor, width: getComputedStyle(el).outlineWidth }))).toEqual({ color: AMBER, width: '3px' })
 })
 
 test.describe('com menos movimento (prefers-reduced-motion: reduce)', () => {
@@ -140,7 +149,8 @@ test('Semana: o dia indisponível não é atenuado; o interruptor e o rótulo co
 test('Hoje: com nenhuma atividade feita, a barra de progresso fica vazia', async ({ page }) => {
   await openToday(page)
   await expect(page.getByText(/^\d+ atividades pela frente$/).first()).toBeVisible()
-  const bar = page.locator('.surface-hero div[aria-hidden="true"]')
+  // PR3: a barra foi do cartão claro para o resumo do roteiro
+  const bar = page.getByRole('region', { name: 'Roteiro de hoje' }).locator('div[aria-hidden="true"]')
   await expect(bar).toHaveCount(1)
   await expect(bar.locator('div')).toHaveCount(0)
 })

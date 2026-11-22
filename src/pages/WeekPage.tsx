@@ -1,16 +1,15 @@
 import { BankBoundary } from '../components/BankBoundary'
 import { CircleAlert, GraduationCap } from 'lucide-react'
 import { useState } from 'react'
-import { Brand } from '../components/Brand'
-import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
+import { TODAY_COLUMNS, TODAY_FRAME, TodayHeader } from '../components/TodayHeader'
 import { toast } from '../components/Toast'
-import { Eyebrow, Notice, Page, ScreenHeader, SegmentedControl } from '../components/ui'
-import { ViewSwitch } from '../components/ViewSwitch'
+import { Eyebrow, Notice, Page, SegmentedControl } from '../components/ui'
 import { DIFFICULTY_LABEL } from '../data/exams'
 import { cn } from '../lib/cn'
 import { addDaysToKey, dateFromKey, weekdayOfKey } from '../lib/dateKey'
-import { usePlans } from '../planner/plans'
+import { presentPlannerMessage } from '../lib/plannerText'
+import { usePlans, type Plans } from '../planner/plans'
 import type { MathSession, WeeklyPlan } from '../planner/types'
 import { useExams } from '../state/examStore'
 import { dispatch, emptyPlanner, useAtlasState } from '../state/store'
@@ -163,22 +162,22 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
 }
 
 export default function WeekPage() {
+  const plans = usePlans()
+  const [which, setWhich] = useState<'current' | 'next'>('current')
   return (
     <Page width="wide">
-      <div className="mx-auto max-w-[640px]">
-        <header className="flex h-12 items-center justify-between">
-          <Brand />
-          <MobileSecondaryNav />
-        </header>
-        <BankBoundary><WeekPageContent /></BankBoundary>
+      <div className={TODAY_FRAME}>
+        {/* o mesmo cabeçalho de Hoje: a alternância e o título ficam no mesmo lugar nas duas telas */}
+        <TodayHeader date={weekRange(plans[which])} title="Semana" />
+        <BankBoundary>
+          <WeekPageContent plans={plans} which={which} onWhich={setWhich} />
+        </BankBoundary>
       </div>
     </Page>
   )
 }
 
-function WeekPageContent() {
-  const plans = usePlans()
-  const [which, setWhich] = useState<'current' | 'next'>('current')
+function WeekPageContent({ plans, which, onWhich }: { plans: Plans; which: 'current' | 'next'; onWhich: (value: 'current' | 'next') => void }) {
   const plan = plans[which]
   const days = Array.from({ length: 7 }, (_, i) => addDaysToKey(plan.weekStart, i))
   const required = plan.sessions.filter((s) => s.kind === 'required').length
@@ -187,47 +186,47 @@ function WeekPageContent() {
   const messages = [...plan.limitations, ...plan.notes.filter((n) => n.code !== 'estimates')]
 
   return (
-    <>
-      <ScreenHeader layout="dated" eyebrow={<p className="text-body-sm text-faint">{weekRange(plan)}</p>} title="Semana" />
-      <div className="mt-4 flex flex-wrap items-center justify-between gap-3">
-        <ViewSwitch />
-        <SegmentedControl compact label="Qual semana" options={weeks} value={which} onChange={setWhich} />
-      </div>
+    // no celular: resumo e avisos antes dos dias; no desktop: os dias à esquerda e o resumo na coluna lateral, como em Hoje
+    <div className={cn(TODAY_COLUMNS, 'mt-3 flex flex-col')}>
+      <section aria-label="Resumo da semana" className="lg:col-start-2 lg:row-start-1 lg:mt-6">
+        <SegmentedControl compact label="Qual semana" options={weeks} value={which} onChange={onWhich} />
+        <p className="mt-4 px-1 text-body-sm text-mute">
+          {plan.sessions.length
+            ? `${required} ${required === 1 ? 'sessão obrigatória' : 'sessões obrigatórias'}${optional ? ` + ${optional} opcional` : ''} · ~${minutesLabel(mathMinutes)} de matemática`
+            : 'Nenhuma sessão de matemática planejada.'}
+          {plan.schoolBlocks.length > 0 && (
+            <span className="text-faint">
+              {' · '}
+              <GraduationCap size={13} className="inline -translate-y-px" aria-hidden /> {plan.schoolBlocks.length}{' '}
+              {plan.schoolBlocks.length === 1 ? 'preparação escolar' : 'preparações escolares'}
+            </span>
+          )}
+        </p>
+        {which === 'next' && <p className="mt-1 px-1 text-label text-faint">Prévia: supõe feito o que está planejado nesta semana.</p>}
 
-      <p className="mt-6 px-1 text-body-sm text-mute">
-        {plan.sessions.length
-          ? `${required} ${required === 1 ? 'sessão obrigatória' : 'sessões obrigatórias'}${optional ? ` + ${optional} opcional` : ''} · ~${minutesLabel(mathMinutes)} de matemática`
-          : 'Nenhuma sessão de matemática planejada.'}
-        {plan.schoolBlocks.length > 0 && (
-          <span className="text-faint">
-            {' · '}
-            <GraduationCap size={13} className="inline -translate-y-px" aria-hidden /> {plan.schoolBlocks.length}{' '}
-            {plan.schoolBlocks.length === 1 ? 'preparação escolar' : 'preparações escolares'}
-          </span>
+        {messages.length > 0 && (
+          <ul className="mt-4 space-y-2">
+            {messages.map((note) => (
+              <Notice as="li" key={note.code + note.message} className="bg-surface">
+                {presentPlannerMessage(note)}
+              </Notice>
+            ))}
+          </ul>
         )}
-      </p>
-      {which === 'next' && <p className="mt-1 px-1 text-label text-faint">Prévia: supõe feito o que está planejado nesta semana.</p>}
+      </section>
 
-      {messages.length > 0 && (
-        <ul className="mt-4 space-y-2">
-          {messages.map((note) => (
-            <Notice as="li" key={note.code + note.message} className="bg-surface">
-              {note.message}
-            </Notice>
+      <div className="mt-8 lg:col-start-1 lg:row-start-1 lg:mt-6">
+        <Eyebrow className="mb-3 px-1">Dias</Eyebrow>
+        <ul className="space-y-3">
+          {days.map((date) => (
+            <DayCard key={date} date={date} plan={plan} today={plans.today} />
           ))}
         </ul>
-      )}
-
-      <Eyebrow className="mb-3 mt-8 px-1">Dias</Eyebrow>
-      <ul className="space-y-3">
-        {days.map((date) => (
-          <DayCard key={date} date={date} plan={plan} today={plans.today} />
-        ))}
-      </ul>
-      <p className="mt-8 text-center text-label text-faint">
-        Matemática: os passos do seu caminho de habilidades, com tempos nominais estimados pelo material do curso. Escola: preparação por matéria, sem conteúdo inventado;
-        véspera e dia de prova ficam sem matemática. Ajuste a preparação nas Configurações.
-      </p>
-    </>
+        <p className="mt-8 text-center text-label text-faint">
+          Matemática: os passos do seu caminho de habilidades, com tempos nominais estimados pelo material do curso. Escola: preparação por matéria, sem conteúdo inventado;
+          véspera e dia de prova ficam sem matemática. Ajuste a preparação nas Configurações.
+        </p>
+      </div>
+    </div>
   )
 }

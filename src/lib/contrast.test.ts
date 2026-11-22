@@ -81,6 +81,8 @@ const PAIRS: Pair[] = [
   { fg: 'on-cta', bg: 'accent', kind: 'texto', where: 'botão principal (parada central)' },
   { fg: 'on-hero', bg: 'hero', kind: 'texto', where: 'cartão claro: título' },
   { fg: 'on-hero-muted', bg: 'hero', kind: 'texto', where: 'cartão claro: texto secundário' },
+  { fg: 'hero', bg: 'on-hero', kind: 'texto', where: 'Hoje: botão principal no cartão "Agora" (pílula de tinta) e selo do cartão' },
+  { fg: 'on-hero', bg: 'hero', kind: 'controle', where: 'Hoje: contorno do botão principal contra o cartão claro' },
   { fg: 'on-highlight', bg: 'highlight', kind: 'texto', where: 'destaque amarelo' },
   // bordas de controle, foco e marcas no fundo escuro
   { fg: 'border-control', bg: 'bg', kind: 'controle', where: 'borda de campo/botão no fundo' },
