@@ -275,7 +275,10 @@ function PlanCard({ plans }: { plans: Plans }) {
     const panel = document.getElementById(`problema-${reveal}`)
     const row = panel?.closest('li')
     ;(row ?? panel)?.scrollIntoView({ block: 'start' })
-    row?.querySelector<HTMLElement>(`[aria-controls="problema-${reveal}"]`)?.focus({ preventScroll: true })
+    // sem montar seletor com o id: ids de problemas seus vêm do usuário (e do backup) e podem ter aspas, colchetes etc.
+    const target = `problema-${reveal}`
+    const title = [...(row?.querySelectorAll<HTMLElement>('[aria-controls]') ?? [])].find((el) => el.getAttribute('aria-controls') === target)
+    title?.focus({ preventScroll: true })
     setReveal(undefined)
   }, [reveal])
   // em dia de prova a escola vem antes deste cartão; o mascote só aparece quando o cartão abre a tela

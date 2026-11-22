@@ -24,8 +24,9 @@ export function TodayHeader({ date, title, compact, stable }: { date: ReactNode;
         eyebrow={<p className="text-body-sm text-faint">{date}</p>}
         title={title}
         compact={compact}
-        // frase do dia: reserva duas linhas, para o que vem abaixo não pular quando a frase muda
-        titleClassName={stable ? 'min-h-[2lh] text-balance' : undefined}
+        // frase do dia: no celular reserva duas linhas, para o botão principal não pular quando a frase muda; do tablet
+        // para cima as frases da sessão cabem numa linha e a reserva só abriria um vão
+        titleClassName={stable ? 'min-h-[2lh] text-balance md:min-h-0' : undefined}
       />
     </>
   )

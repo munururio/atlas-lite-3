@@ -300,10 +300,40 @@ test('pelo teclado: Enter em "Começar" leva o foco ao problema aberto, e o pró
     await expect(row).toHaveAttribute('aria-expanded', 'true')
     await expect(row, `${w}px: e ele está na tela`).toBeInViewport()
     await page.keyboard.press('Tab')
-    const insidePanel = await page.evaluate((id) => !!document.activeElement?.closest(`#problema-${id}`), 'p-3')
+    const insidePanel = await page.evaluate((id) => !!document.getElementById(`problema-${id}`)?.contains(document.activeElement), 'p-3')
     expect(insidePanel, `${w}px: o Tab seguinte entra no painel do problema (não volta para "Recolher o roteiro")`).toBe(true)
     await expect(page.getByRole('region', { name: FIRST_PFC })).toBeInViewport()
   }
+})
+
+test('pelo teclado, com um problema seu cujo id tem aspas: Enter em "Continuar" leva o foco ao problema sem derrubar Hoje', async ({ page }) => {
+  // ids de problemas seus vêm do usuário e do backup (o Atlas aceita aspas); nada pode montar seletor CSS com eles
+  const ID = 'caderno-"A"'
+  const errors: string[] = []
+  page.on('pageerror', (e) => errors.push(e.message))
+  page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()) })
+  await open(page, {
+    ...empty,
+    knowledge,
+    olympic: {
+      problems: [{ id: ID, origin: 'pessoal', source: { competition: 'Caderno', year: 2024, number: '"A"' }, url: 'https://example.org/prova', skills: ['cnt.pfc'], requires: [], difficulty: 1 }],
+      attempts: [],
+      inProgress: { [ID]: { pauses: ['2026-10-20T10:00:00.000Z'] } },
+    },
+  })
+  const start = page.getByRole('region', { name: 'Em andamento' }).getByRole('button', { name: /^Continuar: / })
+  await expect(start, 'o problema seu, em andamento, vem primeiro').toHaveCount(1)
+  await start.focus()
+  await page.keyboard.press('Enter')
+  await expect(page.getByRole('heading', { name: 'Falha ao carregar a tela' }), 'Hoje não cai').toHaveCount(0)
+  await expect(page.getByRole('region', { name: 'Em andamento' })).toBeVisible()
+  // o foco está no título do problema aberto (achado pelo atributo, sem seletor com o id)
+  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-controls'))).toBe(`problema-${ID}`)
+  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-expanded'))).toBe('true')
+  expect(await page.evaluate((id) => !!document.getElementById(`problema-${id}`), ID), 'o painel abriu').toBe(true)
+  await page.keyboard.press('Tab')
+  expect(await page.evaluate((id) => !!document.getElementById(`problema-${id}`)?.contains(document.activeElement), ID), 'o Tab seguinte entra no painel').toBe(true)
+  expect(errors, 'sem erro no console').toEqual([])
 })
 
 test('"Só problemas hoje" ligado e sessão concluída: o controle continua à vista e desligar devolve o curso', async ({ page }) => {
