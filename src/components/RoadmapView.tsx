@@ -183,11 +183,11 @@ export function RoadmapView() {
         Semanas estimadas pelos tempos nominais do material do curso, sem as datas do curso.
       </p>
       <div className="mt-2 flex justify-center gap-4">
-        <Link to="/trilha?ver=habilidades" className="flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink">
+        <Link to="/aprender?ver=habilidades" className="flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink">
           Todas as habilidades
           <ChevronRight size={15} aria-hidden />
         </Link>
-        <Link to="/desafios" className="flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink">
+        <Link to="/treinar" className="flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink">
           Banco olímpico
           <ChevronRight size={15} aria-hidden />
         </Link>

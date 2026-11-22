@@ -28,7 +28,8 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
   await page.getByLabel('Provas').getByRole('link', { name: 'Agenda' }).click()
   await expect(page.getByText('Nenhuma prova cadastrada').first(), 'Agenda vazia: estado vazio').toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Principal' }).last()
-  await expect(nav.getByRole('link', { name: 'Agenda' }), 'aba Agenda acesa (4 abas)').toHaveAttribute('data-active', 'true')
+  const secondaryNav = page.getByRole('navigation', { name: 'Acesso secundário' })
+  await expect(secondaryNav.getByRole('link', { name: 'Agenda', exact: true }), 'Agenda marcada como ativa no acesso secundário').toHaveAttribute('data-active', 'true')
   await expect(nav.getByRole('link'), 'navegação com 4 destinos').toHaveCount(4)
 
   const add = async ({ subject, date, type, difficulty, notes }: { subject: string, date: string, type: string, difficulty: string, notes?: string }) => {
@@ -83,12 +84,12 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
   await page.getByRole('link', { name: /Química/ }).click()
   await expect(page.locator('section[aria-labelledby=day-heading] li').first(), 'Hoje → Agenda abre no dia da prova').toBeVisible()
 
-  // reset da demo não apaga provas
+  // apagar progresso de matemática preserva as provas
   await page.goto('/#/')
-  await page.getByRole('button', { name: 'Dados' }).click()
+  await secondaryNav.getByRole('link', { name: 'Configurações', exact: true }).click()
   await page.getByRole('button', { name: 'Apagar progresso de matemática' }).click()
   await page.getByRole('button', { name: 'Apagar progresso', exact: true }).click()
-  expect(await page.evaluate(() => !!localStorage.getItem('atlas.exams.v1')), '"Recomeçar demonstração" preserva a agenda').toBe(true)
+  expect(await page.evaluate(() => !!localStorage.getItem('atlas.exams.v1')), 'Apagar progresso preserva a agenda').toBe(true)
 
   // layouts
   for (const [w, h] of [[360, 780], [390, 844], [768, 1024], [1280, 860]]) {

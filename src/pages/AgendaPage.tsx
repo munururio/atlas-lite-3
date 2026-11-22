@@ -1,16 +1,16 @@
-import { CalendarPlus, ChevronRight, Plus } from 'lucide-react'
+import { ArrowLeft, CalendarPlus, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { BackupSettings } from '../components/BackupSettings'
 import { ExamSheet } from '../components/ExamSheet'
 import { MonthCalendar } from '../components/MonthCalendar'
-import { PrepSettings } from '../components/PrepSettings'
+import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { StatusIcon } from '../components/StudyMeta'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, IconButton, ListRow, Page, ScreenHeader, Section } from '../components/ui'
+import { Button, ButtonLink, Card, EmptyState, IconButton, ListRow, Page, ScreenHeader, Section } from '../components/ui'
 import { DIFFICULTY_LABEL, EXAM_TYPE_LABEL, type ExamView } from '../data/exams'
 import { cn } from '../lib/cn'
 import { capitalize, dateFromKey, daysBetween, formatDay, formatShortMonth, isDateKey, toDateKey, untilLabel } from '../lib/dateKey'
+import { useGoBack } from '../lib/nav'
 import { groupByDate } from '../state/agenda'
 import { dispatchExam, schoolCalendar, useExams, usePrep } from '../state/examStore'
 
@@ -23,6 +23,7 @@ function examMeta(exam: ExamView) {
 }
 
 export default function AgendaPage() {
+  const goBack = useGoBack('/')
   const exams = useExams()
   const prep = usePrep()
   const today = toDateKey()
@@ -59,6 +60,12 @@ export default function AgendaPage() {
 
   return (
     <Page width="wide">
+      <header className="flex h-12 items-center justify-between">
+        <IconButton label="Voltar" onClick={goBack} className="-ml-3">
+          <ArrowLeft size={22} aria-hidden />
+        </IconButton>
+        <MobileSecondaryNav />
+      </header>
       <ScreenHeader
         title="Agenda"
         aside={
@@ -183,13 +190,10 @@ export default function AgendaPage() {
               </div>
             )}
           </Section>
-          <section aria-labelledby="settings-heading" className="space-y-6">
-            <h2 id="settings-heading" className="px-1 font-display text-[length:calc(var(--text-heading-xs)+1px)] font-bold text-ink">
-              Ajustes
-            </h2>
-            <PrepSettings />
-            <BackupSettings />
-          </section>
+          <ButtonLink to="/configuracoes#preparacao" variant="secondary">
+            Preparação para provas
+            <ChevronRight size={16} aria-hidden />
+          </ButtonLink>
         </div>
       </div>
 

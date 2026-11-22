@@ -2,6 +2,7 @@ import { ArrowLeft, ChartColumn, ChevronRight, Trophy } from 'lucide-react'
 import { Link } from 'react-router'
 import { BankBoundary } from '../components/BankBoundary'
 import { attemptsLabel, BandLadderStrip, BandTime, DayCalendar, LadderLegend, shortDate, SoloLine, WeekColumns, WeekSpark } from '../components/ProgressCharts'
+import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { StageBadge } from '../components/SkillMeta'
 import { ButtonLink, Card, EmptyState, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import { BAND_LABEL, evidenceHeadline } from '../curriculum/evidence'
@@ -188,7 +189,7 @@ function Dashboard() {
         title="Nenhuma tentativa ainda"
         text="Registre um desafio e o seu progresso aparece aqui: tentativas, tempo por faixa e conquistas."
         action={
-          <ButtonLink to="/desafios" variant="secondary">
+          <ButtonLink to="/treinar" variant="secondary">
             Abrir os desafios
           </ButtonLink>
         }
@@ -220,10 +221,11 @@ export default function ProgressPage() {
   const goBack = useGoBack('/')
   return (
     <Page width="wide">
-      <div className="flex h-12 items-center">
+      <div className="flex h-12 items-center justify-between">
         <IconButton label="Voltar" onClick={goBack} className="-ml-3">
           <ArrowLeft size={22} />
         </IconButton>
+        <MobileSecondaryNav />
       </div>
       <ScreenHeader layout="plain" title="Progresso" titleClassName="pb-6 pt-4" />
       <BankBoundary>

@@ -45,7 +45,7 @@ export default function ModulePage() {
   const { moduleId = '' } = useParams()
   const state = useAtlasState()
   const catalog = useCatalog()
-  const goBack = useGoBack('/trilha')
+  const goBack = useGoBack('/aprender/biblioteca')
   const [filter, setFilter] = useState<Filter>('all')
   const [originOpen, setOriginOpen] = useState(false)
   const [adding, setAdding] = useState(false)

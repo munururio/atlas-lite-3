@@ -69,6 +69,8 @@ const PAIRS: Pair[] = [
   { fg: 'warning', bg: 'surface', kind: 'texto', where: 'aviso oficial da questão' },
   { fg: 'danger', bg: 'bg', kind: 'texto', where: 'erro, "Apagar"' },
   { fg: 'danger', bg: 'surface', kind: 'texto', where: 'erro em cartão' },
+  { fg: 'danger', bg: 'raised', kind: 'texto', where: 'Configurações: ação de apagar progresso' },
+  { fg: 'danger', bg: 'raised-hover', kind: 'texto', where: 'Configurações: ação de apagar sob o ponteiro' },
   { fg: 'success', bg: 'surface', kind: 'texto', where: 'concluído' },
   { fg: 'fg', bg: 'surface', over: ['accent', 0.2], kind: 'texto', where: 'selo de faixa, opção marcada' },
   { fg: 'fg', bg: 'surface', over: ['accent', 0.15], kind: 'texto', where: 'opção marcada (escolha, autoavaliação)' },
@@ -84,6 +86,10 @@ const PAIRS: Pair[] = [
   { fg: 'border-control', bg: 'bg', kind: 'controle', where: 'borda de campo/botão no fundo' },
   { fg: 'border-control', bg: 'surface', kind: 'controle', where: 'borda de campo/botão em cartão' },
   { fg: 'border-control', bg: 'raised', kind: 'controle', where: 'borda de campo (fundo do próprio campo)' },
+  { fg: 'border-control', bg: 'raised-hover', kind: 'controle', where: 'Configurações e Aprender: borda de botão sob o ponteiro' },
+  { fg: 'accent', bg: 'surface', over: ['accent', 0.15], kind: 'controle', where: 'Configurações: borda contra o fundo da opção selecionada' },
+  { fg: 'accent-soft', bg: 'raised', kind: 'controle', where: 'Aprender: ponto de revisões pendentes' },
+  { fg: 'accent-soft', bg: 'raised-hover', kind: 'controle', where: 'Aprender: ponto de revisões pendentes sob o ponteiro' },
   { fg: 'focus', bg: 'bg', kind: 'controle', where: 'anel de foco no fundo' },
   { fg: 'focus', bg: 'surface', kind: 'controle', where: 'anel de foco em cartão e na barra' },
   { fg: 'focus', bg: 'raised', kind: 'controle', where: 'anel de foco em campo/botão' },
@@ -135,6 +141,16 @@ describe('contraste dos tokens da identidade (src/index.css)', () => {
       expect(measure(p).value).toBeGreaterThanOrEqual(minimum(p))
     },
   )
+
+  it('mantém o contraste de texto, pílula e foco da barra móvel sobre o fundo mais claro possível', () => {
+    const scope = 'escuro'
+    const surface = parseHex(resolve('color-nav-surface-translucent', scope))
+    const background = over(surface.rgb, surface.alpha, [255, 255, 255])
+    expect(ratio(color('fg', scope), background)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(color('fg-muted', scope), background)).toBeGreaterThanOrEqual(4.5)
+    expect(ratio(color('accent', scope), background)).toBeGreaterThanOrEqual(3)
+    expect(ratio(color('focus', scope), background)).toBeGreaterThanOrEqual(3)
+  })
 
   it('o texto do botão principal tem ≥ 4,5:1 em todo o gradiente, não só nas paradas', () => {
     const stops = [...resolve('gradient-cta', 'escuro').matchAll(/#[0-9a-f]{6}/gi)].map((m) => parseHex(m[0]).rgb)

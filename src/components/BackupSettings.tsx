@@ -155,11 +155,11 @@ export function BackupSettings() {
             Baixar backup
           </Button>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <Button variant="ghost" className="border border-line" onClick={() => choose('check')}>
+            <Button variant="ghost" className="border border-border-control" onClick={() => choose('check')}>
               <FileCheck size={18} aria-hidden />
               Conferir
             </Button>
-            <Button variant="ghost" className="border border-line" onClick={() => choose('restore')}>
+            <Button variant="ghost" className="border border-border-control" onClick={() => choose('restore')}>
               <Upload size={18} aria-hidden />
               Restaurar
             </Button>
@@ -180,7 +180,7 @@ export function BackupSettings() {
                 </Button>
               </div>
             ) : (
-              <Button variant="ghost" className="mt-2 w-full border border-line" onClick={() => setConfirmingUndo(true)}>
+              <Button variant="ghost" className="mt-2 w-full border border-border-control" onClick={() => setConfirmingUndo(true)}>
                 Voltar a esta cópia
               </Button>
             )}

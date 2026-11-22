@@ -1,14 +1,14 @@
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
-import { ArrowRight, ChartColumn, ChevronRight } from 'lucide-react'
+import { ArrowRight, ChevronRight } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Brand } from '../components/Brand'
-import { DemoBadge } from '../components/DemoNotice'
 import { Mascot } from '../components/Mascot'
 import { AttemptFollowUp } from '../components/OlympicItems'
 import { OrbitRing } from '../components/OrbitRing'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
+import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { problemIdOf, ProblemTaskRow } from '../components/SessionProblem'
 import { TogglePill } from '../components/SkillMeta'
 import { Button, ButtonLink, Card, Eyebrow, Notice, Page, ScreenHeader, Section } from '../components/ui'
@@ -472,13 +472,13 @@ function PlanNotices({ plans }: { plans: Plans }) {
       ))}
       <div className="flex flex-wrap gap-x-4">
         {notices.some((n) => n.code === 'no-challenges' || n.code === 'no-material') && (
-          <Link to="/desafios" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
+          <Link to="/treinar" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
             Banco olímpico
             <ChevronRight size={14} aria-hidden />
           </Link>
         )}
         {notices.some((n) => n.code === 'custom-unplanned') && (
-          <Link to="/trilha?ver=materiais" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
+          <Link to="/aprender/biblioteca" className="inline-flex h-9 items-center gap-0.5 text-mute underline underline-offset-2 hover:text-ink">
             Seus módulos
             <ChevronRight size={14} aria-hidden />
           </Link>
@@ -537,16 +537,7 @@ export default function TodayPage() {
       <div className="mx-auto max-w-[560px] lg:max-w-none">
         <header className="flex h-12 items-center justify-between">
           <Brand />
-          <div className="flex items-center gap-2">
-            <Link
-              to="/progresso"
-              className="inline-flex h-9 items-center gap-1.5 rounded-full border border-line px-3 text-label font-medium text-mute transition-colors hover:text-ink"
-            >
-              <ChartColumn size={14} className="text-violet-soft" aria-hidden />
-              Progresso
-            </Link>
-            <DemoBadge />
-          </div>
+          <MobileSecondaryNav />
         </header>
 
         <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_340px] lg:items-start lg:gap-12">
@@ -575,7 +566,7 @@ export default function TodayPage() {
                 </>
               )}
             </div>
-            {bank.status === 'error' && <ButtonLink to="/trilha?ver=materiais" variant="secondary" className="mt-3">Abrir materiais do curso</ButtonLink>}
+            {bank.status === 'error' && <ButtonLink to="/aprender/biblioteca" variant="secondary" className="mt-3">Abrir materiais do curso</ButtonLink>}
             {bank.status === 'ready' && <PlanNotices plans={plans} />}
           </div>
 

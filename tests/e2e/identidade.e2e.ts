@@ -39,17 +39,17 @@ test('tema escuro: theme-color, color-scheme, fundo e a fonte Sora carregada', a
 
 test('foco visível: âmbar no fundo escuro e tinta dentro do cartão claro', async ({ page }) => {
   await openToday(page)
-  const outline = (name: string) => page.getByRole('link', { name }).first().evaluate((el) => {
+  const evolution = page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Evolução', exact: true })
+  const outline = () => evolution.evaluate((el) => {
     const s = getComputedStyle(el)
     return { color: s.outlineColor, width: s.outlineWidth, style: s.outlineStyle }
   })
-  const progresso = page.getByRole('link', { name: 'Progresso' })
-  await progresso.focus()
+  await evolution.focus()
   await page.keyboard.press('Shift+Tab')
   await page.keyboard.press('Tab')
-  await expect(progresso).toBeFocused()
+  await expect(evolution).toBeFocused()
   // poll: transition-colors também anima a cor do contorno (150 ms)
-  await expect.poll(() => outline('Progresso')).toEqual({ color: AMBER, width: '3px', style: 'solid' })
+  await expect.poll(outline).toEqual({ color: AMBER, width: '3px', style: 'solid' })
 
   // "Só problemas hoje" fica no cartão claro: o anel ali é escuro (o âmbar sumiria no pêssego)
   const onlyProblems = page.getByRole('button', { name: 'Só problemas hoje' })
@@ -88,10 +88,10 @@ test.describe('sem preferência de movimento', () => {
   })
 })
 
-test('aba acesa sem diferenciar maiúsculas: /#/AGENDA e /#/TRILHA acendem a aba certa, como o roteador', async ({ page }) => {
+test('destinos ativos e pílula sem diferenciar maiúsculas, como o roteador', async ({ page }) => {
   await openToday(page)
   const bar = page.getByRole('navigation', { name: 'Principal' }).last()
-  for (const [path, name] of [['/#/AGENDA', 'Agenda'], ['/#/TRILHA', 'Trilha'], ['/#/Agenda', 'Agenda']]) {
+  for (const [path, name] of [['/#/TREINAR', 'Treinar'], ['/#/APRENDER', 'Aprender'], ['/#/Evolucao', 'Evolução']]) {
     await page.goto(path)
     const tab = bar.getByRole('link', { name })
     await expect(tab, `${path}: a tela abre e o roteador marca a aba`).toHaveAttribute('aria-current', 'page')
@@ -99,6 +99,14 @@ test('aba acesa sem diferenciar maiúsculas: /#/AGENDA e /#/TRILHA acendem a aba
     await expect(bar.locator('a[data-active="true"]'), `${path}: só uma aba acesa`).toHaveCount(1)
     // poll: transition-colors anima a cor da pílula ao trocar de aba
     await expect.poll(() => tab.locator('span').first().evaluate((el) => getComputedStyle(el).backgroundColor), `${path}: com a pílula`).toBe('rgb(255, 122, 51)')
+  }
+  const secondary = page.getByRole('navigation', { name: 'Acesso secundário' })
+  for (const path of ['/#/AGENDA', '/#/Agenda']) {
+    await page.goto(path)
+    const agenda = secondary.getByRole('link', { name: 'Agenda', exact: true })
+    await expect(agenda, `${path}: a tela abre e o roteador marca o acesso`).toHaveAttribute('aria-current', 'page')
+    await expect(agenda, `${path}: Agenda fica ativa`).toHaveAttribute('data-active', 'true')
+    await expect(secondary.locator('a[data-active="true"]'), `${path}: só um acesso secundário ativo`).toHaveCount(1)
   }
 })
 
