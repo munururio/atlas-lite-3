@@ -1,6 +1,6 @@
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
-import { ArrowRight, ChevronDown, ChevronRight, Info } from 'lucide-react'
+import { ArrowRight, ChevronDown, ChevronRight, Compass, Info } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link } from 'react-router'
 import { Mascot } from '../components/Mascot'
@@ -25,7 +25,7 @@ import { presentPlannerMessage } from '../lib/plannerText'
 import { listPt } from '../lib/text'
 import { greetingFor, situationFrom } from '../planner/greeting'
 import { usePlans, type Plans } from '../planner/plans'
-import { DEFAULT_PREFERENCES, type PlannedTask } from '../planner/types'
+import { DEFAULT_PREFERENCES, type MathSession, type PlannedTask } from '../planner/types'
 import { progressOf, splitReviews, statusOf, useCatalog } from '../state/catalog'
 import { useExams } from '../state/examStore'
 import { usePlannerPreferences } from '../state/settingsStore'
@@ -110,16 +110,36 @@ function Reviews() {
   )
 }
 
-/** Enquanto o Atlas não sabe o que você conhece, ele pergunta (sem supor). */
+/**
+ * Ponto de partida, enquanto o Atlas não sabe o que você já conhece: logo abaixo do roteiro, com o que muda ao responder.
+ * Sem ele, o plano segue a ordem recomendada do caminho; com ele, pula o que você já sabe.
+ */
 function StartingPoint() {
   const { knowledge } = useSkills()
   if (knowledge.onboardedAt) return null
   return (
-    <SecondarySection id="start-heading" title="Ponto de partida" link={{ to: '/ponto-de-partida', label: 'Definir' }}>
-      <p className="px-1 py-1.5 text-body leading-relaxed text-mute">
-        O Atlas ainda não sabe o que você já conhece. Responda por área para ele organizar o seu caminho.
-      </p>
-    </SecondarySection>
+    <section aria-labelledby="start-heading">
+      <Card className="p-5">
+        <div className="flex items-start gap-3">
+          <span className="mt-0.5 flex size-9 shrink-0 items-center justify-center rounded-full bg-violet/15 text-violet-soft" aria-hidden>
+            <Compass size={18} />
+          </span>
+          <div className="min-w-0">
+            <h2 id="start-heading" className="font-display text-heading-xs font-bold text-ink">
+              Ponto de partida
+            </h2>
+            <p className="mt-1 text-body-sm leading-relaxed text-mute">
+              Por enquanto, o plano segue as recomendações iniciais: o caminho na ordem sugerida. Conte o que você já sabe e ele pula o que
+              não precisa; o que você registrar depois também ajusta.
+            </p>
+          </div>
+        </div>
+        <ButtonLink to="/ponto-de-partida" variant="secondary" className="mt-4 w-full">
+          Definir o ponto de partida
+          <ChevronRight size={16} aria-hidden />
+        </ButtonLink>
+      </Card>
+    </section>
   )
 }
 
@@ -315,7 +335,7 @@ function PlanCard({ plans }: { plans: Plans }) {
       <HeroCard mascot={mascot} label="Plano da semana">
         <p className="mt-3 font-display text-heading-sm font-bold leading-snug text-ink">Nenhuma sessão planejada</p>
         {main && <p className="mt-1 text-body leading-relaxed text-mute">{presentPlannerMessage(main)}</p>}
-        {more.length > 0 && <MoreReasons reasons={more.map(presentPlannerMessage)} />}
+        {more.length > 0 && <MoreReasons reasons={more.map((r) => presentPlannerMessage(r))} />}
         <ButtonLink to={go.to} variant="primary" size="lg" className="mt-5 w-full">
           {go.label}
           <ArrowRight size={18} aria-hidden />
@@ -350,6 +370,22 @@ function PlanCard({ plans }: { plans: Plans }) {
   }
   const ongoing = first?.problem?.role === 'andamento'
 
+  const summary = isToday
+    ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
+    : `Sessão ${kind} · ${s.tasks.length} ${s.tasks.length === 1 ? 'atividade' : 'atividades'} · ~${minutesLabel(s.plannedMinutes)}`
+  const list = (
+    <RoteiroList
+      id="roteiro-lista"
+      session={s}
+      pending={pending}
+      isToday={isToday}
+      olympic={problemMinutes > 0 ? { problemMinutes, unMinutes } : undefined}
+      onlyProblems={isToday && (unPending || !!choices.onlyProblems) ? !!choices.onlyProblems : undefined}
+      openProblem={openProblem}
+      onToggleProblem={(id) => setOpenProblem((current) => (current === id ? undefined : id))}
+    />
+  )
+
   return (
     <>
       <HeroCard mascot={mascot} label={!isToday ? 'Próxima sessão' : !first ? 'Sessão concluída' : ongoing ? 'Em andamento' : 'Agora'}>
@@ -371,6 +407,22 @@ function PlanCard({ plans }: { plans: Plans }) {
               </ButtonLink>
             )}
             {now.why && <p className="mt-3 text-body-sm leading-relaxed text-mute">{now.why}</p>}
+            {!isToday && (
+              // dia sem sessão: um cartão só. O resumo da próxima sessão mora aqui, e os detalhes abrem o roteiro
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-line/50 pt-3">
+                <p className="text-body-sm font-semibold text-mute">{summary}</p>
+                <button
+                  type="button"
+                  onClick={() => setExpanded((v) => !v)}
+                  aria-expanded={expanded}
+                  aria-controls="roteiro-lista"
+                  className="-mr-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-body-sm font-semibold text-ink underline underline-offset-4"
+                >
+                  {expanded ? 'Esconder detalhes' : 'Ver detalhes'}
+                  <ChevronDown size={16} className={cn('shrink-0 transition-transform', expanded && 'rotate-180')} aria-hidden />
+                </button>
+              </div>
+            )}
           </>
         ) : (
           <>
@@ -385,119 +437,209 @@ function PlanCard({ plans }: { plans: Plans }) {
         )}
       </HeroCard>
 
-      {/* região sem <section>: os grupos de habilidade dentro dela é que são as seções do roteiro */}
-      <div role="region" aria-labelledby="roteiro-heading">
-        <Card className="overflow-hidden">
-          <div className="px-5 pt-5">
-            <div className="flex items-center justify-between gap-3">
-              <Eyebrow>{isToday ? `Sessão de hoje · ${kind}` : 'Próxima sessão'}</Eyebrow>
-              <span className="shrink-0 whitespace-nowrap font-mono text-label text-faint tabular">~{minutesLabel(s.plannedMinutes)}</span>
-            </div>
-            <h2 id="roteiro-heading" className="mt-2 font-display text-heading-xs font-bold text-ink">
-              {isToday ? 'Roteiro de hoje' : `Roteiro de ${formatDay(s.date)}`}
-            </h2>
-            <p className="mt-1 text-body-sm text-faint">
-              {isToday
-                ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
-                : `${kind} · ${s.tasks.length} ${s.tasks.length === 1 ? 'atividade' : 'atividades'}`}
-            </p>
-            {problemMinutes > 0 && (
-              <p className="mt-1 text-body-sm text-faint">
-                Tempo olímpico: {minutesLabel(problemMinutes)} de problemas
-                {unMinutes > 0 ? ` · ${minutesLabel(unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
-              </p>
-            )}
-            {isToday && s.tasks.length > 0 && (
-              // o mesmo número já está no texto acima ("N pela frente · M feitas"); a barra é só o desenho dele
-              <div className="mt-3 h-2 overflow-hidden rounded-full bg-line" aria-hidden>
-                {done.length > 0 && (
-                  <div className="h-full min-w-2 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / s.tasks.length) * 100}%` }} />
-                )}
-              </div>
-            )}
-            {pending.length === 0 && isToday && choices.onlyProblems && (
-              // sessão concluída com "Só problemas hoje" ligado: sem lista para abrir, o controle fica aqui, à vista,
-              // para poder desligar (e o curso que tinha ficado de fora volta para hoje)
-              <div className="mt-4">
-                <OnlyProblemsToggle pressed />
-              </div>
-            )}
-            {pending.length > 0 && (
-              <button
-                type="button"
-                onClick={() => setExpanded((v) => !v)}
-                aria-expanded={expanded}
-                aria-controls="roteiro-lista"
-                className="mt-4 flex h-11 w-full items-center justify-between gap-2 rounded-full border border-border-control bg-raised px-4 text-body font-semibold text-ink transition-colors hover:bg-raised-hover"
-              >
-                {expanded ? 'Recolher o roteiro' : `Ver o roteiro (${pending.length})`}
-                <ChevronDown size={18} className={cn('shrink-0 transition-transform', expanded && 'rotate-180')} aria-hidden />
-              </button>
-            )}
+      {!isToday ? (
+        // dia sem sessão: o roteiro da próxima sessão só aparece quando pedido, sem repetir o resumo do cartão
+        expanded && (
+          <div role="region" aria-labelledby="roteiro-heading">
+            <Card className="overflow-hidden pt-5">
+              <h2 id="roteiro-heading" className="px-5 font-display text-heading-xs font-bold text-ink">
+                Roteiro de {formatDay(s.date)}
+              </h2>
+              {list}
+            </Card>
           </div>
-
-          {pending.length > 0 && expanded && (
-            <div id="roteiro-lista" className="mt-3">
-              {isToday && (unPending || choices.onlyProblems) && (
-                <div className="px-5 pb-1">
-                  <OnlyProblemsToggle pressed={!!choices.onlyProblems} />
+        )
+      ) : (
+        /* região sem <section>: os grupos de habilidade dentro dela é que são as seções do roteiro */
+        <div role="region" aria-labelledby="roteiro-heading">
+          <Card className="overflow-hidden">
+            <div className="px-5 pt-5">
+              <div className="flex items-center justify-between gap-3">
+                <Eyebrow>{`Sessão de hoje · ${kind}`}</Eyebrow>
+                <span className="shrink-0 whitespace-nowrap font-mono text-label text-faint tabular">~{minutesLabel(s.plannedMinutes)}</span>
+              </div>
+              <h2 id="roteiro-heading" className="mt-2 font-display text-heading-xs font-bold text-ink">
+                Roteiro de hoje
+              </h2>
+              <p className="mt-1 text-body-sm text-faint">{summary}</p>
+              {s.tasks.length > 0 && (
+                // o mesmo número já está no texto acima ("N pela frente · M feitas"); a barra é só o desenho dele
+                <div className="mt-3 h-2 overflow-hidden rounded-full bg-line" aria-hidden>
+                  {done.length > 0 && (
+                    <div className="h-full min-w-2 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / s.tasks.length) * 100}%` }} />
+                  )}
                 </div>
               )}
-              <div className="border-t border-line/70">
-                {groupBySkill(pending).map((group) => (
-                  <section key={group.key} aria-label={group.skillName ?? 'Revisões'} className="px-3 pt-3">
-                    <div className="px-2">
-                      {group.skillId ? (
-                        <>
-                          <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
-                            <span className="text-body font-medium text-ink">{group.skillName}</span>
-                            {group.band && (
-                              <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-caption-lg text-ink">{BAND_LABEL[group.band]}</span>
-                            )}
-                            {group.step && (
-                              <span className="rounded-full border border-violet/40 px-2 py-0.5 text-caption-lg text-violet-soft">{STAGE_LABEL[group.step]}</span>
-                            )}
-                          </Link>
-                          {group.reason && <p className="mt-1 text-label leading-relaxed text-mute">Por quê: {group.reason}</p>}
-                          {group.unReason && <p className="text-label leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
-                          {group.olympic && <p className="text-label leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
-                        </>
-                      ) : (
-                        <p className="text-label font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
-                      )}
-                    </div>
-                    <ul>
-                      {group.tasks.map((task) =>
-                        task.kind === 'desafio' && task.source !== 'review' ? (
-                          <ProblemTaskRow
-                            key={task.itemId}
-                            task={task}
-                            adjustable={isToday}
-                            open={openProblem === problemIdOf(task)}
-                            onToggle={() => setOpenProblem((id) => (id === problemIdOf(task) ? undefined : problemIdOf(task)))}
-                          />
-                        ) : (
-                          <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={s.date} />
-                        ),
-                      )}
-                    </ul>
-                  </section>
-                ))}
-              </div>
-              {s.tasks.some((t) => t.estimated) && <p className="px-5 pt-3 text-center text-label text-faint">Tempos são estimativas nominais do material.</p>}
+              {pending.length === 0 && choices.onlyProblems && (
+                // sessão concluída com "Só problemas hoje" ligado: sem lista para abrir, o controle fica aqui, à vista,
+                // para poder desligar (e o curso que tinha ficado de fora volta para hoje)
+                <div className="mt-4">
+                  <OnlyProblemsToggle pressed />
+                </div>
+              )}
+              {pending.length > 0 && (
+                <button
+                  type="button"
+                  onClick={() => setExpanded((v) => !v)}
+                  aria-expanded={expanded}
+                  aria-controls="roteiro-lista"
+                  className="mt-4 flex h-11 w-full items-center justify-between gap-2 rounded-full border border-border-control bg-raised px-4 text-body font-semibold text-ink transition-colors hover:bg-raised-hover"
+                >
+                  {expanded ? 'Recolher o roteiro' : `Ver o roteiro (${pending.length})`}
+                  <ChevronDown size={18} className={cn('shrink-0 transition-transform', expanded && 'rotate-180')} aria-hidden />
+                </button>
+              )}
             </div>
-          )}
 
-          <div className="px-5 pb-5 pt-3 empty:hidden">
-            <AttemptFollowUp />
-          </div>
+            {pending.length > 0 && expanded && list}
 
-          {done.length > 0 && pending.length > 0 && (
-            <p className="border-t border-line/70 px-5 py-3 text-body-sm text-faint">Feitas hoje: {done.map((t) => t.title).join(' · ')}</p>
-          )}
-        </Card>
-      </div>
+            <div className="px-5 pb-5 pt-3 empty:hidden">
+              <AttemptFollowUp />
+            </div>
+
+            {done.length > 0 && pending.length > 0 && (
+              <p className="border-t border-line/70 px-5 py-3 text-body-sm text-faint">Feitas hoje: {done.map((t) => t.title).join(' · ')}</p>
+            )}
+          </Card>
+        </div>
+      )}
     </>
+  )
+}
+
+/** Uma etapa do roteiro dentro de uma habilidade: atividades do mesmo tipo, na ordem do plano. */
+interface Etapa {
+  key: string
+  tasks: PlannedTask[]
+}
+
+function etapasOf(tasks: PlannedTask[]): Etapa[] {
+  const etapas: Etapa[] = []
+  for (const task of tasks) {
+    const key = task.source === 'review' ? 'review' : task.kind
+    const etapa = etapas.find((e) => e.key === key)
+    if (etapa) etapa.tasks.push(task)
+    else etapas.push({ key, tasks: [task] })
+  }
+  return etapas
+}
+
+/**
+ * A lista do roteiro: por habilidade (com o porquê do motor) e, dentro dela, por etapa. Várias atividades do mesmo tipo
+ * do curso (Exemplos, Fixação…) viram um grupo recolhível com contagem e tempo somado; as linhas continuam dentro dele.
+ * Problemas e atividades únicas ficam sempre à vista: cada um é uma ação.
+ */
+function RoteiroList({
+  id,
+  session,
+  pending,
+  isToday,
+  olympic,
+  onlyProblems,
+  openProblem,
+  onToggleProblem,
+}: {
+  id: string
+  session: MathSession
+  pending: PlannedTask[]
+  isToday: boolean
+  olympic?: { problemMinutes: number; unMinutes: number }
+  /** o estado de "Só problemas hoje", quando o controle cabe aqui */
+  onlyProblems?: boolean
+  openProblem?: string
+  onToggleProblem: (problemId: string) => void
+}) {
+  return (
+    <div id={id} className="mt-3">
+      {(olympic || onlyProblems !== undefined) && (
+        <div className="space-y-2 px-5 pb-3">
+          {olympic && (
+            <p className="text-body-sm text-faint">
+              Tempo olímpico: {minutesLabel(olympic.problemMinutes)} de problemas
+              {olympic.unMinutes > 0 ? ` · ${minutesLabel(olympic.unMinutes)} de curso, com motivo` : ' · sessão só de problemas'}
+            </p>
+          )}
+          {onlyProblems !== undefined && <OnlyProblemsToggle pressed={onlyProblems} />}
+        </div>
+      )}
+      <div className="border-t border-line/70">
+        {groupBySkill(pending).map((group) => (
+          <section key={group.key} aria-label={group.skillName ?? 'Revisões'} className="px-3 pt-3">
+            <div className="px-2">
+              {group.skillId ? (
+                <>
+                  <Link to={`/habilidade/${group.skillId}`} className="inline-flex flex-wrap items-center gap-2">
+                    <span className="text-body font-medium text-ink">{group.skillName}</span>
+                    {group.band && <span className="rounded-full border border-violet bg-violet/20 px-2 py-0.5 text-caption-lg text-ink">{BAND_LABEL[group.band]}</span>}
+                    {group.step && <span className="rounded-full border border-violet/40 px-2 py-0.5 text-caption-lg text-violet-soft">{STAGE_LABEL[group.step]}</span>}
+                  </Link>
+                  {group.reason && <p className="mt-1 text-label leading-relaxed text-mute">Por quê: {group.reason}</p>}
+                  {group.unReason && <p className="text-label leading-relaxed text-mute">No curso: {UN_REASON_LABEL[group.unReason]}</p>}
+                  {group.olympic && <p className="text-label leading-relaxed text-faint">Rumo ao olímpico: {group.olympic}</p>}
+                </>
+              ) : (
+                <p className="text-label font-medium uppercase tracking-[0.08em] text-faint">Revisões</p>
+              )}
+            </div>
+            {etapasOf(group.tasks).map((etapa) => (
+              <EtapaBlock key={etapa.key} id={`${id}-${group.key}-${etapa.key}`} etapa={etapa}>
+                {etapa.tasks.map((task) =>
+                  task.kind === 'desafio' && task.source !== 'review' ? (
+                    <ProblemTaskRow
+                      key={task.itemId}
+                      task={task}
+                      adjustable={isToday}
+                      open={openProblem === problemIdOf(task)}
+                      onToggle={() => onToggleProblem(problemIdOf(task))}
+                    />
+                  ) : (
+                    <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
+                  ),
+                )}
+              </EtapaBlock>
+            ))}
+          </section>
+        ))}
+      </div>
+      {session.tasks.some((t) => t.estimated) && <p className="px-5 pb-1 pt-3 text-center text-label text-faint">Tempos são estimativas nominais do material.</p>}
+    </div>
+  )
+}
+
+/** Uma etapa: com várias atividades do curso, um cabeçalho recolhível (tipo, quantas, tempo somado); senão, as linhas. */
+function EtapaBlock({ id, etapa, children }: { id: string; etapa: Etapa; children: ReactNode }) {
+  const [open, setOpen] = useState(false)
+  const collapsible = etapa.tasks.length > 1 && etapa.key !== 'desafio' && etapa.key !== 'review'
+  if (!collapsible) return <ul>{children}</ul>
+  const meta = KIND_META[etapa.key as keyof typeof KIND_META]
+  const Icon = meta.icon
+  // a soma do que cada linha mostra (minutos já arredondados), para o total bater com as linhas
+  const minutes = etapa.tasks.reduce((total, t) => total + Math.max(1, Math.round(t.minutes)), 0)
+  return (
+    <div>
+      <button
+        type="button"
+        onClick={() => setOpen((v) => !v)}
+        aria-expanded={open}
+        aria-controls={id}
+        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/[0.025]"
+      >
+        <span className="flex size-8 shrink-0 items-center justify-center text-violet-soft" aria-hidden>
+          <Icon size={18} strokeWidth={1.8} />
+        </span>
+        <span className="min-w-0 flex-1">
+          <span className="text-body font-medium text-ink">{meta.plural}</span>{' '}
+          <span className="ml-1 text-label text-faint tabular">
+            {etapa.tasks.length} atividades · {minutesLabel(minutes)}
+          </span>
+        </span>
+        <ChevronDown size={18} className={cn('shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
+      </button>
+      {/* recolhida, a etapa continua no documento (hidden): as linhas só não aparecem */}
+      <ul id={id} hidden={!open}>
+        {children}
+      </ul>
+    </div>
   )
 }
 
@@ -547,6 +689,8 @@ function PlanNotices({ plans }: { plans: Plans }) {
     ...plans.current.notes.filter((n) => shown.includes(n.code)).sort((a, b) => shown.indexOf(a.code) - shown.indexOf(b.code)),
   ]
   if (!notices.length) return null
+  // para dizer de que sessão um aviso fala ("Sessão de hoje" ou "Próxima sessão, quarta-feira (21/10)")
+  const context = { today: plans.today, sessionDates: [...plans.current.sessions, ...plans.next.sessions].map((x) => x.date) }
   return (
     <section aria-labelledby="notices-heading">
       <button
@@ -565,7 +709,7 @@ function PlanNotices({ plans }: { plans: Plans }) {
       {open && (
         <Notice id="avisos-do-plano" className="mt-2 space-y-1">
           {notices.map((n) => (
-            <p key={`${n.code}:${n.message}`}>{presentPlannerMessage(n)}</p>
+            <p key={`${n.code}:${n.message}`}>{presentPlannerMessage(n, context)}</p>
           ))}
           <div className="flex flex-wrap gap-x-4">
             {notices.some((n) => n.code === 'no-challenges' || n.code === 'no-material') && (
@@ -666,11 +810,11 @@ export default function TodayPage() {
                 Abrir materiais do curso
               </ButtonLink>
             )}
+            {bank.status === 'ready' && <StartingPoint />}
             {bank.status === 'ready' && <PlanNotices plans={plans} />}
           </div>
 
           <aside className="mt-8 space-y-7 empty:hidden lg:mt-6">
-            {bank.status === 'ready' && <StartingPoint />}
             <UpcomingExams />
             <Reviews />
             {bank.status === 'ready' && <SkillFocus />}

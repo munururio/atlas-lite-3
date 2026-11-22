@@ -214,7 +214,9 @@ const MESSAGES = [
     before: [NO_MATERIAL, 'Seu módulo UNX não está ligado a uma habilidade do Atlas: o plano não o agenda. Estude pela Trilha, em Materiais do curso.'],
   },
 ]
-const presented = (message: string) => message.replace('Estude pela Trilha, em Materiais do curso.', 'Estude pela Biblioteca.')
+// PR3b, ponto 2: em Hoje, o aviso de curso que não coube diz de que sessão fala; estes cenários são no dia da sessão (21/10)
+const presented = (message: string) =>
+  message.replace('Estude pela Trilha, em Materiais do curso.', 'Estude pela Biblioteca.').replace(/^Sessão de 21\/10: /, 'Sessão de hoje: ')
 
 for (const { name, state, before } of MESSAGES) {
   test(`toda mensagem do planejador que Hoje mostrava continua a 1 toque: ${name}`, async ({ page }) => {
@@ -268,12 +270,14 @@ test('bloco "Agora": título descritivo (habilidade, faixa, tipo), o porquê cur
   const roteiro = page.getByRole('region', { name: 'Roteiro de hoje' })
   await expect(roteiro.getByText('Sessão de hoje · obrigatória', { exact: true })).toBeVisible()
   await expect(roteiro.getByText(/^\d+ atividades pela frente$/)).toBeVisible()
-  await expect(roteiro.getByText(/^Tempo olímpico: /)).toBeVisible()
+  // PR3b, ponto 5: o tempo olímpico (explicação do planejador) saiu do resumo e fica dentro do roteiro, a 1 toque
+  await expect(roteiro.getByText(/^Tempo olímpico: /), 'recolhido: o resumo sem a explicação do tempo').toHaveCount(0)
   const toggle = roteiro.getByRole('button', { name: /^Ver o roteiro \(\d+\)$/ })
   await expect(toggle).toHaveAttribute('aria-expanded', 'false')
   await expect(page.getByRole('button', { name: new RegExp(`^${FIRST_PFC}`) }), 'recolhido: a lista não aparece').toHaveCount(0)
   await toggle.click()
   await expect(roteiro.getByRole('button', { name: 'Recolher o roteiro' })).toHaveAttribute('aria-expanded', 'true')
+  await expect(roteiro.getByText(/^Tempo olímpico: /), 'aberto: o tempo olímpico à vista').toBeVisible()
   await expect(page.getByRole('button', { name: new RegExp(`^${FIRST_PFC}`) })).toBeVisible()
   await expect(roteiro.getByRole('region', { name: PFC })).toBeVisible()
 })
@@ -366,6 +370,9 @@ test('"Só problemas hoje" ligado e sessão concluída: o controle continua à v
   await expect(list).toBeVisible()
   if ((await list.getAttribute('aria-expanded')) === 'false') await list.click()
   await expect(roteiro.getByRole('button', { name: 'Só problemas hoje' })).toHaveAttribute('aria-pressed', 'false')
+  // PR3b: atividades do mesmo tipo ficam numa etapa recolhida; abertas, as linhas do curso aparecem
+  const closed = roteiro.getByRole('button', { name: / \d+ atividades · \d+ min$/, expanded: false })
+  while (await closed.count()) await closed.first().click()
   expect(await roteiro.getByRole('button', { name: /: marcar como concluída$/ }).count(), 'atividades do curso de volta na sessão').toBeGreaterThan(0)
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.today.v1'))) ?? '{}').onlyProblems ?? false, 'a escolha foi desfeita').toBe(false)
 })
