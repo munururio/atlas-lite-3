@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import type { PlannedTask } from '../planner/types'
-import { etapasOf } from './roteiro'
+import { etapaContext, etapasOf } from './roteiro'
 
-const task = (itemId: string, kind: PlannedTask['kind'], source: PlannedTask['source'] = 'skill'): PlannedTask =>
-  ({ itemId, title: itemId, kind, minutes: 5, estimated: false, source }) as PlannedTask
+const task = (itemId: string, kind: PlannedTask['kind'], source: PlannedTask['source'] = 'skill', title = itemId): PlannedTask =>
+  ({ itemId, title, kind, minutes: 5, estimated: false, source }) as PlannedTask
 
 describe('etapasOf', () => {
   it('mantém a ordem do plano: aula 1, os exemplos dela, aula 2, o exemplo dela (o caso de "Divisão euclidiana")', () => {
@@ -37,5 +37,26 @@ describe('etapasOf', () => {
     const after = etapasOf(tasks.slice(1)).map((e) => e.key)
     expect(before).toEqual(['aula#0', 'exemplo#0', 'fixacao#0'])
     expect(after).toEqual(['exemplo#0', 'fixacao#0'])
+  })
+
+  it('o contexto distingue duas etapas do mesmo tipo: o começo comum dos títulos ou a aula de antes', () => {
+    const tasks = [
+      task('aula-s', 'aula', 'skill', 'Aula A'),
+      task('s-1', 'exemplo', 'skill', 'Aula A - Exemplo 01'),
+      task('s-2', 'exemplo', 'skill', 'Aula A - Exemplo 02'),
+      task('aula-c', 'aula', 'skill', 'Aula B'),
+      task('c-1', 'exemplo', 'skill', 'Aula B - Exemplo 01'),
+      task('c-2', 'exemplo', 'skill', 'Aula B - Exemplo 02'),
+      task('f-1', 'fixacao', 'skill', 'Exercício 1'),
+      task('f-2', 'fixacao', 'skill', 'Exercício 2'),
+    ]
+    const etapas = etapasOf(tasks)
+    // aula S (nada antes) · exemplos S · aula C (a aula de antes é S) · exemplos C · fixação (a aula de antes é C).
+    // Só as etapas de várias atividades viram botão e usam o contexto: exemplos S, exemplos C e fixação.
+    expect(etapas.map((e) => etapaContext(e, tasks))).toEqual([undefined, 'Aula A', 'Aula A', 'Aula B', 'Aula B'])
+    // sem começo comum nos títulos (Fixação), vale a aula que vem antes no plano, mesmo se ela já saiu da lista
+    expect(etapaContext(etapasOf(tasks.slice(6))[0], tasks)).toBe('Aula B')
+    // nada antes e títulos sem começo comum: sem contexto
+    expect(etapaContext(etapasOf([task('x', 'fixacao', 'skill', 'Lista A'), task('y', 'fixacao', 'skill', 'Lista B')])[0], [])).toBeUndefined()
   })
 })

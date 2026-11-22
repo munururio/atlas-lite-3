@@ -31,3 +31,17 @@ export function etapasOf(tasks: PlannedTask[]): Etapa[] {
   }
   return etapas
 }
+
+/**
+ * De qual aula é uma etapa, para o nome acessível distinguir duas etapas do mesmo tipo na mesma habilidade
+ * ("Exemplos da Aula A" × "Exemplos da Aula B"). Primeiro, o começo comum dos títulos
+ * ("Aula B - Exemplo 01" → "Aula B"); senão, a aula que vem antes no plano da habilidade
+ * (`all`: as atividades da habilidade na sessão, inclusive as já feitas); senão, nada.
+ */
+export function etapaContext(etapa: Etapa, all: PlannedTask[]): string | undefined {
+  const heads = etapa.tasks.map((t) => (t.title.includes(' - ') ? t.title.split(' - ')[0].trim() : undefined))
+  if (heads[0] && heads.every((h) => h === heads[0])) return heads[0]
+  const start = all.findIndex((t) => t.itemId === etapa.tasks[0].itemId)
+  for (let i = start - 1; i >= 0; i--) if (all[i].kind === 'aula') return all[i].title
+  return undefined
+}

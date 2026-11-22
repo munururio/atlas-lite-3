@@ -21,7 +21,7 @@ import { cn } from '../lib/cn'
 import { formatToday } from '../lib/date'
 import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
 import { emptyStateAction, nextAction } from '../lib/nextAction'
-import { etapasOf, type Etapa } from '../lib/roteiro'
+import { etapaContext, etapasOf, type Etapa } from '../lib/roteiro'
 import { presentPlannerMessage } from '../lib/plannerText'
 import { listPt } from '../lib/text'
 import { greetingFor, situationFrom } from '../planner/greeting'
@@ -544,6 +544,9 @@ function RoteiroList({
   openProblem?: string
   onToggleProblem: (problemId: string) => void
 }) {
+  // etapas abertas, guardadas pelas atividades (e não pela posição ou pelo tipo): concluir ou adiar atividades de outra
+  // etapa, do mesmo tipo ou não, não fecha a que está aberta; uma etapa está aberta se alguma atividade dela foi aberta
+  const [openTasks, setOpenTasks] = useState<ReadonlySet<string>>(() => new Set())
   return (
     <div id={id} className="mt-3">
       {(olympic || onlyProblems !== undefined) && (
@@ -572,7 +575,20 @@ function RoteiroList({
               )}
             </div>
             {etapasOf(group.tasks).map((etapa) => (
-              <EtapaBlock key={etapa.key} id={`${id}-${group.key}-${etapa.key}`} etapa={etapa}>
+              <EtapaBlock
+                key={etapa.key}
+                id={`${id}-${group.key}-${etapa.key}`}
+                etapa={etapa}
+                context={etapaContext(etapa, session.tasks.filter((t) => t.source !== 'review' && (t.skillId ?? 'outras') === group.key))}
+                open={etapa.tasks.some((t) => openTasks.has(t.itemId))}
+                onToggle={(open) =>
+                  setOpenTasks((current) => {
+                    const next = new Set(current)
+                    for (const t of etapa.tasks) open ? next.add(t.itemId) : next.delete(t.itemId)
+                    return next
+                  })
+                }
+              >
                 {etapa.tasks.map((task) =>
                   task.kind === 'desafio' && task.source !== 'review' ? (
                     <ProblemTaskRow
@@ -597,8 +613,22 @@ function RoteiroList({
 }
 
 /** Uma etapa: com várias atividades do curso, um cabeçalho recolhível (tipo, quantas, tempo somado); senão, as linhas. */
-function EtapaBlock({ id, etapa, children }: { id: string; etapa: Etapa; children: ReactNode }) {
-  const [open, setOpen] = useState(false)
+function EtapaBlock({
+  id,
+  etapa,
+  context,
+  open,
+  onToggle,
+  children,
+}: {
+  id: string
+  etapa: Etapa
+  /** de qual aula é a etapa, só no nome acessível (o texto visível não muda) */
+  context?: string
+  open: boolean
+  onToggle: (open: boolean) => void
+  children: ReactNode
+}) {
   const collapsible = etapa.tasks.length > 1 && etapa.kind !== 'desafio' && etapa.kind !== 'review'
   if (!collapsible) return <ul>{children}</ul>
   const meta = KIND_META[etapa.kind as keyof typeof KIND_META]
@@ -609,9 +639,10 @@ function EtapaBlock({ id, etapa, children }: { id: string; etapa: Etapa; childre
     <div>
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => onToggle(!open)}
         aria-expanded={open}
         aria-controls={id}
+        aria-label={`${meta.plural}${context ? ` de ${context},` : ''} ${etapa.tasks.length} atividades · ${minutesLabel(minutes)}`}
         className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/[0.025]"
       >
         <span className="flex size-8 shrink-0 items-center justify-center text-violet-soft" aria-hidden>
