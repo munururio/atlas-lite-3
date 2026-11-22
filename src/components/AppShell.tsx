@@ -116,7 +116,8 @@ export function AppShell() {
         )}
       >
         <Suspense fallback={<PageSkeleton />}>
-          <div key={pathname} className="animate-rise">
+          {/* Hoje e Semana são a mesma área: trocar entre elas não reanima a tela inteira */}
+          <div key={pathname.toLowerCase() === '/semana' ? '/' : pathname} className="animate-rise">
             <Outlet />
           </div>
         </Suspense>

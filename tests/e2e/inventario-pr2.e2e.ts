@@ -64,6 +64,8 @@ test('inventário de Hoje: plano, escola, avisos, frase, provas, foco e ponto de
     await expect(link(main(page), /^Começar: PFC/)).toBeVisible()
   })
   await test.step('Concluir e adiar tarefa do curso', async () => {
+    // PR3: o roteiro começa recolhido; abrir é 1 toque
+    await touch(button(main(page), /^Ver o roteiro/))
     const plan = region(page, PFC)
     await expect(button(plan, /: marcar como concluída$/).first()).toBeVisible()
     await expect(button(plan, /^Adiar .* para a próxima sessão$/).first()).toBeVisible()
@@ -83,6 +85,8 @@ test('inventário de Hoje: plano, escola, avisos, frase, provas, foco e ponto de
     const onlyProblems = button(main(page), 'Só problemas hoje')
     await expect(onlyProblems).toHaveAttribute('aria-pressed', 'false')
     await touch(onlyProblems)
+    // PR3: os avisos do planejador ficam sob demanda, a 1 toque
+    await touch(button(main(page), /^Avisos do plano/))
     await expect(main(page).getByText(/^Só problemas hoje: \d+ atividades do curso ficam para a próxima sessão\.$/)).toBeVisible()
   })
 })

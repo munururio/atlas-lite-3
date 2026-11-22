@@ -22,10 +22,13 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
   const { sync, ...mathContent } = JSON.parse(mathOpened)
   expect(mathContent, 'migração das versões preserva o progresso').toEqual(JSON.parse(math))
   expect(Object.keys(sync.items), 'migração das versões: um item por atividade').toEqual(['record:mod-1.aula-3'])
-  await expect(page.getByText('Nenhuma prova marcada.').first(), 'Hoje: sem provas, mostra estado discreto').toBeVisible()
   await expect(page.getByText('Habilidade em foco').first(), 'Hoje: habilidade em foco do caminho (progresso guardado; conferido no fim)').toBeVisible()
+  // PR3 (02-arquitetura-proposta.md, seção 7): sem provas, Hoje não mostra seção nenhuma, nem o "Nenhuma prova marcada."
+  await expect(page.getByRole('region', { name: 'Provas', exact: true }), 'Hoje: sem provas, nenhuma seção de provas').toHaveCount(0)
+  await expect(page.getByText('Nenhuma prova marcada.'), 'Hoje: sem o estado vazio repetido').toHaveCount(0)
 
-  await page.getByLabel('Provas').getByRole('link', { name: 'Agenda' }).click()
+  // a Agenda fica a 1 toque, no acesso secundário (antes, pelo atalho da seção de provas de Hoje)
+  await page.getByRole('navigation', { name: 'Acesso secundário' }).getByRole('link', { name: 'Agenda', exact: true }).click()
   await expect(page.getByText('Nenhuma prova cadastrada').first(), 'Agenda vazia: estado vazio').toBeVisible()
   const nav = page.getByRole('navigation', { name: 'Principal' }).last()
   const secondaryNav = page.getByRole('navigation', { name: 'Acesso secundário' })

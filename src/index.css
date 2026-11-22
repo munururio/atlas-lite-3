@@ -283,6 +283,10 @@
     --color-violet-soft: var(--color-accent-soft);
     --color-blue: var(--color-info);
     --color-blue-soft: var(--color-info-soft);
+    /* botão principal no cartão claro: pílula de tinta com texto pêssego (14,19:1), como no laboratório validado */
+    --gradient-cta: linear-gradient(var(--color-on-hero), var(--color-on-hero));
+    --color-on-cta: var(--color-hero);
+    --shadow-cta: 0 10px 24px -14px rgb(27 23 48 / 0.6);
     background: var(--color-hero);
     color: var(--color-fg);
   }

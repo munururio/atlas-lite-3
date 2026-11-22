@@ -34,6 +34,8 @@ test('erro de rota lazy: Voltar a Hoje funciona enquanto a falha persiste', asyn
   const before = await openBrokenWeek(page)
   await page.getByRole('link', { name: 'Voltar a Hoje', exact: true }).click()
   await expect(page).toHaveURL(/#\/$/)
-  await expect(page.getByRole('region', { name: 'Provas', exact: true }), 'conteúdo de Hoje carregado').toBeVisible()
+  // PR3: sem prova na janela, Hoje não mostra a região "Provas"; o marcador de Hoje carregado passa a ser o cartão do
+  // topo (o nome dele depende do dia: este teste usa a data real)
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Próxima sessão|Sessão concluída|Plano da semana|Matemática)$/ }), 'conteúdo de Hoje carregado').toBeVisible()
   expect(await savedData(page), 'voltar a Hoje preserva o localStorage').toEqual(before)
 })
