@@ -79,7 +79,8 @@ test('inventário de Hoje: plano, escola, avisos, frase, provas, foco e ponto de
     const focus = link(region(page, 'Habilidade em foco'), /atividades do curso concluídas/)
     await expect(focus).toBeVisible()
     await expect(focus.locator('svg[role="img"]')).toBeVisible()
-    await expect(link(region(page, 'Ponto de partida'), 'Definir')).toBeVisible()
+    // PR3b, ponto 4: o acesso diz o que faz ("Definir o ponto de partida"), logo abaixo do roteiro
+    await expect(link(region(page, 'Ponto de partida'), 'Definir o ponto de partida')).toBeVisible()
   })
   await test.step('Só problemas hoje e aviso do planejador', async () => {
     const onlyProblems = button(main(page), 'Só problemas hoje')
@@ -100,8 +101,9 @@ test('inventário de Hoje: adiantar a sessão quando o dia está indisponível',
 test('inventário de Hoje: troca, conferência, registro, pausa, ajuda e segundo toque', async ({ page }) => {
   await seed(page, { knowledge })
   const touch = await fromToday(page)
-  await expect(main(page).getByText(/^Tempo olímpico:/)).toBeVisible()
   await touch(button(main(page), `Começar: ${FIRST_PROBLEM}`))
+  // PR3b: o tempo olímpico fica dentro do roteiro, que o botão principal abre junto com o problema
+  await expect(main(page).getByText(/^Tempo olímpico:/)).toBeVisible()
 
   const problem = region(page, FIRST_PROBLEM)
   const swap = problem.getByRole('group', { name: `Trocar o problema: ${FIRST_PROBLEM}` })
