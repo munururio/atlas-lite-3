@@ -149,8 +149,7 @@ test('Semana: o dia indisponível não é atenuado; o interruptor e o rótulo co
 test('Hoje: com nenhuma atividade feita, a barra de progresso fica vazia', async ({ page }) => {
   await openToday(page)
   await expect(page.getByText(/^\d+ atividades pela frente$/).first()).toBeVisible()
-  // PR3: a barra foi do cartão claro para o resumo do roteiro
-  const bar = page.getByRole('region', { name: 'Roteiro de hoje' }).locator('div[aria-hidden="true"]')
+  const bar = page.getByRole('region', { name: 'Roteiro de hoje' }).getByRole('progressbar', { name: 'Progresso da sessão de hoje' })
   await expect(bar).toHaveCount(1)
-  await expect(bar.locator('div')).toHaveCount(0)
+  await expect(bar.locator(':scope > div')).toHaveCSS('width', '0px')
 })

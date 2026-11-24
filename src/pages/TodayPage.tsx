@@ -372,7 +372,7 @@ function PlanCard({ plans }: { plans: Plans }) {
   const ongoing = first?.problem?.role === 'andamento'
 
   const summary = isToday
-    ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente${done.length ? ` · ${done.length} feitas` : ''}`
+    ? `${pending.length} ${pending.length === 1 ? 'atividade' : 'atividades'} pela frente`
     : `Sessão ${kind} · ${s.tasks.length} ${s.tasks.length === 1 ? 'atividade' : 'atividades'} · ~${minutesLabel(s.plannedMinutes)}`
   const list = (
     <RoteiroList
@@ -471,11 +471,21 @@ function PlanCard({ plans }: { plans: Plans }) {
               </h2>
               <p className="mt-1 text-body-sm text-faint">{summary}</p>
               {s.tasks.length > 0 && (
-                // o mesmo número já está no texto acima ("N pela frente · M feitas"); a barra é só o desenho dele
-                <div className="mt-3 h-2 overflow-hidden rounded-full bg-line" aria-hidden>
-                  {done.length > 0 && (
-                    <div className="h-full min-w-2 rounded-full bg-(image:--gradient-progress)" style={{ width: `${(done.length / s.tasks.length) * 100}%` }} />
-                  )}
+                <div className="mt-2">
+                  <p id="roteiro-progress-count" className="text-body-sm text-mute tabular">
+                    {done.length} de {s.tasks.length} {s.tasks.length === 1 ? 'feita' : 'feitas'} hoje
+                  </p>
+                  <div
+                    role="progressbar"
+                    aria-label="Progresso da sessão de hoje"
+                    aria-describedby="roteiro-progress-count"
+                    aria-valuemin={0}
+                    aria-valuemax={s.tasks.length}
+                    aria-valuenow={done.length}
+                    className="mt-1 h-1 overflow-hidden rounded-full bg-line"
+                  >
+                    <div className="h-full rounded-full bg-border-control" style={{ width: `${(done.length / s.tasks.length) * 100}%` }} />
+                  </div>
                 </div>
               )}
               {pending.length === 0 && problemMinutes > 0 && (
