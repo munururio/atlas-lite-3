@@ -1,16 +1,14 @@
-import { ChevronDown, Pause, Trophy } from 'lucide-react'
+import { ChevronRight, Pause, Trophy } from 'lucide-react'
 import { BAND_LABEL } from '../curriculum/evidence'
-import { attemptLabel, HELP_LABEL } from '../curriculum/olympic'
+import { attemptLabel } from '../curriculum/olympic'
 import type { NudgeKind } from '../curriculum/select'
 import { cn } from '../lib/cn'
 import { toDateKey } from '../lib/dateKey'
+import { problemHref } from '../lib/problemRoute'
 import type { PlannedTask } from '../planner/types'
 import { useOlympic } from '../state/olympic'
 import { getTodayChoices, setNudge } from '../state/today'
-import { AnswerCheck } from './AnswerCheck'
-import { AttemptButtons, ProblemLink, ProblemSolution, ProblemWarning } from './OlympicItems'
 import { minutesLabel } from './PlanItems'
-import { ProblemStatement } from './ProblemText'
 import { KIND_META, StatusIcon } from './StudyMeta'
 import { toast } from './Toast'
 
@@ -28,53 +26,31 @@ const NUDGES: Array<{ kind: NudgeKind; label: string; asked: string }> = [
 
 const ROLE_LABEL = { andamento: 'Em andamento', manutencao: 'Manutenção' } as const
 
+/** O que o problema da sessão mostra sobre si: concluído hoje, pausado, em andamento ou manutenção. */
+export function taskStatus(task: PlannedTask, lastToday: Parameters<typeof attemptLabel>[0] | undefined) {
+  return task.done
+    ? lastToday
+      ? attemptLabel(lastToday)
+      : 'Pausado hoje · continua na próxima sessão'
+    : task.problem?.role === 'andamento' || task.problem?.role === 'manutencao'
+      ? ROLE_LABEL[task.problem.role]
+      : undefined
+}
+
 /**
- * Um problema da sessão (plano D7 e D8), na tela Hoje: abre no lugar, sem sair da sessão.
- * Dentro: o enunciado disponível, a conferência da resposta, o registro em 1 toque e, só na
- * sessão de hoje, os botões "mais fácil", "mais difícil" e "outro", que valem só para a
- * próxima escolha.
+ * Um problema da sessão (plano D7 e D8) no roteiro de Hoje. Desde o PR4a (decisão D2) ele abre numa tela própria, o
+ * espaço de resolução, com "Voltar à sessão" e "Próximo da sessão"; a linha só mostra o que ele é e como está.
  */
-export function ProblemTaskRow({
-  task,
-  open,
-  onToggle,
-  adjustable,
-}: {
-  task: PlannedTask
-  open: boolean
-  onToggle: () => void
-  /** a sessão é a de hoje: os botões de troca aparecem */
-  adjustable: boolean
-}) {
+export function ProblemTaskRow({ task, onOpen }: { task: PlannedTask; onOpen: () => void }) {
   const { problems, attempts, inProgress } = useOlympic()
   const problemId = problemIdOf(task)
   const problem = problems.find((p) => p.id === problemId)
   const planned = task.problem
   const ongoing = inProgress[problemId]
-  const mine = attempts.filter((a) => a.problemId === problemId).sort((a, b) => a.at.localeCompare(b.at))
   const today = toDateKey()
-  const last = mine.at(-1)
+  const last = attempts.filter((a) => a.problemId === problemId).sort((a, b) => a.at.localeCompare(b.at)).at(-1)
   const lastToday = last && toDateKey(new Date(last.at)) === today ? last : undefined
-  const panelId = `problema-${problemId}`
-
-  const nudge = (kind: NudgeKind, asked: string) => {
-    if (!task.skillId) return
-    const previous = getTodayChoices().nudge
-    setNudge({ skillId: task.skillId, kind, problemId, at: new Date().toISOString() })
-    // o pedido troca a escolha: o problema fecha, mesmo se continuar na sessão
-    if (open) onToggle()
-    toast(`${asked} · vale só para esta escolha`, { label: 'Desfazer', onAction: () => setNudge(previous) })
-  }
-
-  const status = task.done
-    ? lastToday
-      ? attemptLabel(lastToday)
-      : 'Pausado hoje · continua na próxima sessão'
-    : planned?.role === 'andamento' || planned?.role === 'manutencao'
-      ? ROLE_LABEL[planned.role]
-      : undefined
-  // trocar só o que ainda não começou: um problema em andamento continua, não é trocado
-  const canNudge = adjustable && !task.done && !!task.skillId && !ongoing && (planned?.role === 'frente' || planned?.role === 'extra')
+  const status = taskStatus(task, lastToday)
 
   return (
     <li>
@@ -82,13 +58,7 @@ export function ProblemTaskRow({
         <span className="flex size-12 shrink-0 items-center justify-center text-violet-soft" aria-hidden>
           {task.done ? <StatusIcon status="done" size={20} /> : ongoing?.pauses.length ? <Pause size={18} /> : <Trophy size={18} />}
         </span>
-        <button
-          type="button"
-          onClick={onToggle}
-          aria-expanded={open}
-          aria-controls={panelId}
-          className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-2 pr-1 text-left"
-        >
+        <button type="button" onClick={onOpen} className="flex min-h-12 min-w-0 flex-1 items-center gap-2 py-2 pr-1 text-left">
           <span className="min-w-0 flex-1">
             <span className={cn('block truncate text-body leading-snug', task.done ? 'text-faint line-through decoration-line' : 'text-ink')}>{task.title}</span>
             <span className="mt-0.5 flex flex-wrap items-center gap-x-2 text-label text-faint">
@@ -99,48 +69,57 @@ export function ProblemTaskRow({
               {problem?.warning && <span className="text-warn">Com aviso</span>}
             </span>
           </span>
-          <ChevronDown size={16} className={cn('shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
+          <ChevronRight size={16} className="shrink-0 text-faint" aria-hidden />
         </button>
       </div>
-      {open && (
-        <div id={panelId} role="region" aria-label={task.title} className="mb-3 ml-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
-          {planned?.why && <p className="text-label leading-relaxed text-mute">{planned.why}</p>}
-          {planned?.offerHelp && !task.done && (
-            <p className="text-label leading-relaxed text-violet-soft">
-              Em andamento há 3 sessões ou mais: se quiser, peça a próxima ajuda ({HELP_LABEL[planned.offerHelp]}). Bater o tempo não é falha.
-            </p>
-          )}
-          {problem ? (
-            <>
-              <ProblemWarning problem={problem} />
-              <ProblemStatement content={problem.content} />
-              <div className="flex flex-wrap items-center gap-2">
-                <ProblemLink problem={problem} />
-                {mine.length > 0 && (problem.origin === 'pessoal' || (problem.answer !== undefined && problem.format === 'multipla-escolha')) && inProgress[problem.id]?.help !== 'solucao' && <ProblemSolution key={problem.id} problem={problem} />}
-              </div>
-              {problem.origin === 'atlas' && <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={inProgress[problem.id]?.help === 'solucao'} />}
-              <AttemptButtons problem={problem} />
-            </>
-          ) : (
-            <p className="text-body-sm text-faint">Este problema não está mais no banco.</p>
-          )}
-          {canNudge && (
-            <div role="group" aria-label={`Trocar o problema: ${task.title}`} className="flex flex-wrap items-center gap-2 border-t border-line/70 pt-3">
-              <span className="text-label text-faint">Trocar por:</span>
-              {NUDGES.map(({ kind, label, asked }) => (
-                <button
-                  key={kind}
-                  type="button"
-                  onClick={() => nudge(kind, asked)}
-                  className="h-9 rounded-full border border-line px-3 text-label text-mute transition-colors hover:border-violet/50 hover:text-ink"
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
-      )}
     </li>
   )
 }
+
+/** Pode trocar: só o que ainda não começou, na sessão de hoje. Um problema em andamento continua, não é trocado. */
+export function canNudge(task: PlannedTask, isToday: boolean, ongoing: boolean) {
+  return isToday && !task.done && !!task.skillId && !ongoing && (task.problem?.role === 'frente' || task.problem?.role === 'extra')
+}
+
+/**
+ * "Mais fácil", "mais difícil" e "outro", só na sessão de hoje: valem só para a próxima escolha. O pedido troca a
+ * escolha, então a tela volta à sessão (`onAsked`); o "Desfazer" do aviso devolve o pedido anterior, como sempre.
+ */
+export function NudgeGroup({ task, onAsked }: { task: PlannedTask; onAsked: () => void }) {
+  const problemId = problemIdOf(task)
+  const nudge = (kind: NudgeKind, asked: string) => {
+    if (!task.skillId) return
+    const previous = getTodayChoices().nudge
+    setNudge({ skillId: task.skillId, kind, problemId, at: new Date().toISOString() })
+    onAsked()
+    toast(`${asked} · vale só para esta escolha`, { label: 'Desfazer', onAction: () => setNudge(previous) })
+  }
+  return (
+    <div role="group" aria-label={`Trocar o problema: ${task.title}`} className="flex flex-wrap items-center gap-2 rounded-2xl border border-dashed border-line px-4 py-3">
+      <span className="text-label text-faint">Prefere outro? Trocar por:</span>
+      {NUDGES.map(({ kind, label, asked }) => (
+        <button
+          key={kind}
+          type="button"
+          onClick={() => nudge(kind, asked)}
+          className="h-9 rounded-full border border-line px-3 text-label text-mute transition-colors hover:border-violet/50 hover:text-ink"
+        >
+          {label}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/** É um problema escolhido para a sessão (abre no espaço de resolução), e não uma revisão ou atividade do curso. */
+export const isSessionProblem = (task: PlannedTask) => task.kind === 'desafio' && task.source !== 'review'
+
+/** Para onde leva uma tarefa da sessão: o problema na tela própria, a revisão, a habilidade ou a atividade do curso. */
+export const sessionTaskHref = (task: PlannedTask) =>
+  task.source === 'review'
+    ? `/revisao?item=${encodeURIComponent(task.itemId)}`
+    : task.kind === 'desafio'
+      ? task.problem || !task.skillId
+        ? problemHref(problemIdOf(task), { from: 'hoje' })
+        : `/habilidade/${task.skillId}`
+      : `/estudar/${task.itemId}`

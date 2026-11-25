@@ -1,4 +1,4 @@
-import { ExternalLink, Lightbulb, Pause, TriangleAlert } from 'lucide-react'
+import { CircleCheck, ExternalLink, Lightbulb, Pause, TriangleAlert } from 'lucide-react'
 import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import {
   ATTEMPT_LABEL,
@@ -27,6 +27,7 @@ import {
 } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
+import { theoryConsequence } from '../lib/missingText'
 import { uid } from '../lib/text'
 import { useOlympic } from '../state/olympic'
 import { dispatch, getState, type Action } from '../state/store'
@@ -166,7 +167,9 @@ const subscribeFollowUp = (l: () => void) => {
 const useLastRecorded = () => useSyncExternalStore(subscribeFollowUp, () => lastRecorded)
 
 const optionClass =
-  'min-h-11 rounded-2xl border border-line px-3 py-2 text-left text-body-sm leading-tight text-mute transition-colors hover:border-violet/50 hover:text-ink'
+  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-colors hover:border-violet/60 hover:bg-raised'
+/** D3: com toda a conferência batendo, "Resolvi sozinho" fica em destaque, sem ser escolhido por você. */
+const highlightedClass = 'border-violet bg-violet/15 font-semibold ring-1 ring-violet/40'
 
 const pausesLabel = (n: number) => (n === 1 ? 'pausado 1 vez' : `pausado ${n} vezes`)
 
@@ -223,7 +226,11 @@ function HelpBox({ problem, seen }: { problem: OlympicProblem; seen: HelpLevel |
  * Registrar uma tentativa em 1 toque: as cinco opções de D2 e "Pausar". A ajuda pedida
  * vai junto sozinha; as perguntas depois do toque são opcionais (`AttemptFollowUp`).
  */
-export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
+export function AttemptButtons({ problem, highlightSolo = false }: {
+  problem: OlympicProblem
+  /** a conferência bateu em tudo (D3): só destaca "Resolvi sozinho"; nada é marcado nem gravado por isso */
+  highlightSolo?: boolean
+}) {
   const { inProgress } = useOlympic()
   const open = inProgress[problem.id]
   const help = open?.help
@@ -275,7 +282,13 @@ export function AttemptButtons({ problem }: { problem: OlympicProblem }) {
       )}
       <div role="group" aria-label={`Registrar tentativa: ${problemLabel(problem)}`} className="grid grid-cols-2 gap-1.5">
         {options.map((result) => (
-          <button key={result} type="button" onClick={() => record(result)} className={optionClass}>
+          <button
+            key={result}
+            type="button"
+            onClick={() => record(result)}
+            data-highlight={result === 'sozinho' && highlightSolo ? 'true' : undefined}
+            className={cn(optionClass, result === 'sozinho' && highlightSolo && highlightedClass)}
+          >
             {result === 'com-dica' && help ? attemptLabel({ result, help }) : ATTEMPT_LABEL[result]}
           </button>
         ))}
@@ -302,9 +315,8 @@ export function AttemptFollowUp({ problemId }: { problemId?: string }) {
   return <FollowUpCard key={attempt.id} attempt={attempt} problem={problem} />
 }
 
-/** O que muda com cada resposta de "o que faltou?" (plano D9), dito na hora. */
-const AFTER_MISSING: Record<Exclude<MissingPiece, 'ideia'>, string> = {
-  teoria: 'A aula do curso e uma Fixação entram na próxima sessão, antes do próximo problema desta habilidade.',
+/** O que muda com cada resposta de "o que faltou?" (plano D9), dito na hora. A de "Teoria" segue D11 (`missingText.ts`). */
+const AFTER_MISSING: Record<Exclude<MissingPiece, 'ideia' | 'teoria'>, string> = {
   conta: 'Nada muda na faixa. Se você achou o caminho, isso já contou como estratégia.',
   tempo: 'Nada muda. Na próxima, vale usar "Pausar": o problema continua na sessão seguinte.',
 }
@@ -363,10 +375,15 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   )
 }
 
+/** O retorno do registro, curto e sem animação: o que ficou gravado, e de qual problema. */
 const FollowUpHeader = ({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) => (
-  <p className="text-label leading-relaxed text-faint">
-    {problemLabel(problem)} · {attemptLabel(attempt)}
-  </p>
+  <div className="flex items-start gap-2">
+    <CircleCheck size={18} className="mt-px shrink-0 text-success" aria-hidden />
+    <p className="min-w-0 text-body-sm leading-snug">
+      <span className="font-semibold text-ink">Registrado: {attemptLabel(attempt)}</span>
+      <span className="block text-label text-faint">{problemLabel(problem)}</span>
+    </p>
+  </div>
 )
 
 function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) {
@@ -374,7 +391,10 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
   const [other, setOther] = useState('')
   // "que ajuda?" só quando o app não registrou a ajuda pelo "Pedir dica"; fica aberta para corrigir
   const [askHelp] = useState(attempt.result === 'com-dica' && !attempt.help)
+  const { attempts } = useOlympic()
   const close = () => setLastRecorded(undefined)
+  // D11: só problema inédito dá o sinal de "faltou teoria"
+  const firstTry = !attempts.some((a) => a.problemId === attempt.problemId && a.id !== attempt.id && a.at < attempt.at)
   const amend = (patch: Omit<Extract<Action, { type: 'amendAttempt' }>, 'type' | 'attemptId'>) =>
     dispatch({ type: 'amendAttempt', attemptId: attempt.id, ...patch })
 
@@ -418,10 +438,11 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
   }
 
   return (
-    <div role="group" aria-label="O que faltou" className="mt-3 space-y-3 rounded-2xl border border-line/80 bg-raised p-4">
+    // D1: o 2º toque continua opcional, mas em destaque logo depois do registro ("Teoria" é a primeira opção)
+    <div role="group" aria-label="O que faltou" className="mt-3 space-y-3 rounded-2xl border border-violet/50 bg-violet/10 p-4">
       <FollowUpHeader attempt={attempt} problem={problem} />
-      <p className="text-body-sm text-mute">
-        O que faltou? <span className="text-faint">· opcional</span>
+      <p className="border-t border-violet/25 pt-3">
+        <span className="font-display text-heading-xs font-bold text-ink">O que faltou?</span> <span className="text-body-sm text-faint">· opcional</span>
       </p>
       <div className="flex flex-wrap gap-2">
         {MISSING_PIECES.map((piece) => (
@@ -430,7 +451,11 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
           </TogglePill>
         ))}
       </div>
-      {attempt.missing && attempt.missing !== 'ideia' && <p className="text-label leading-relaxed text-faint">{AFTER_MISSING[attempt.missing]}</p>}
+      {attempt.missing && attempt.missing !== 'ideia' && (
+        <p className="text-label leading-relaxed text-mute">
+          {attempt.missing === 'teoria' ? theoryConsequence({ result: attempt.result, firstTry }) : AFTER_MISSING[attempt.missing]}
+        </p>
+      )}
       <IdeaHelp attempt={attempt} problem={problem} />
       {askHelp && (
         <>

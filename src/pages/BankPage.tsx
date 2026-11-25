@@ -2,47 +2,57 @@ import { matchesBankFilters, sourceKey } from '../state/bankFilters'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum/olympic'
-import { ArrowLeft, ChevronDown, Plus, Trophy } from 'lucide-react'
-import { useState } from 'react'
+import { ArrowLeft, ArrowRight, ChevronDown, Plus, Trophy } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import { useSearchParams } from 'react-router'
-import { AnswerCheck } from '../components/AnswerCheck'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, NewProblemSheet, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
+import { DifficultyDots, NewProblemSheet, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { toast } from '../components/Toast'
-import { Button, Card, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
+import { Button, ButtonLink, Card, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
 import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
+import { problemHref } from '../lib/problemRoute'
+import { remember, useRecalled } from '../lib/viewMemory'
 import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch } from '../state/store'
 
+/** pré-requisitos reais que ainda não chegaram aos desafios */
 const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', month: 'short' }).format(new Date(iso))
 
-/** pré-requisitos reais que ainda não chegaram aos desafios */
 const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =>
   [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
 
+/**
+ * Um problema na lista do Treinar: o que ele é, o enunciado para espiar e "Resolver", que abre o espaço de resolução
+ * (PR4a, D2). Conferir, registrar, o histórico e os registros antigos ficam lá, iguais para Hoje, Treinar e Habilidade.
+ */
 function ProblemCard({ problem }: { problem: OlympicProblem }) {
-  const { attempts, excluded, inProgress } = useOlympic()
+  const { attempts, inProgress } = useOlympic()
   const bank = useBank()
   const { status } = useSkills()
   const [statementOpen, setStatementOpen] = useState(false)
-  const mine = attempts.filter((a) => a.problemId === problem.id)
+  const mine = attempts.filter((a) => a.problemId === problem.id).sort((a, b) => a.at.localeCompare(b.at))
+  const last = mine.at(-1)
   const missing = bank.status === 'ready' ? missingFor(problem, status) : []
+  const label = problemLabel(problem)
   return (
     <li>
       <Card className="p-4">
         <div className="flex items-start justify-between gap-3">
-          <p className="text-body-lg font-medium leading-snug text-ink">{problemLabel(problem)}</p>
+          <p className="text-body-lg font-medium leading-snug text-ink">{label}</p>
           <span className="shrink-0 text-caption-lg text-faint">{problem.origin === 'atlas' ? 'Atlas' : 'seu'}</span>
         </div>
         <p className="mt-1 text-body-sm text-mute">{skillNames(problem.skills)}</p>
         {problem.requires.length > 0 && <p className="mt-0.5 text-label text-faint">Exige: {skillNames(problem.requires)}</p>}
-        <div className="mt-2">
+        <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1">
           <DifficultyDots value={problem.difficulty} />
+          {/* a última tentativa, no formato do histórico; o histórico inteiro fica no espaço de resolução */}
+          {last && <span className="text-label text-faint"><span className="sr-only">Última tentativa: </span>{day(last.at)} · {attemptLabel(last)}</span>}
+          {!last && inProgress[problem.id] && <span className="text-label text-violet-soft">Em andamento</span>}
         </div>
         {missing.length > 0 && (
           <p className="mt-2 text-label leading-relaxed text-faint">Ainda não recomendado: falta chegar aos desafios em {skillNames(missing)}.</p>
@@ -55,8 +65,10 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
           </details>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <ProblemLink problem={problem} />
-          {mine.length > 0 && (problem.origin === 'pessoal' || (problem.answer !== undefined && problem.format === 'multipla-escolha')) && inProgress[problem.id]?.help !== 'solucao' && <ProblemSolution problem={problem} />}
+          <ButtonLink to={problemHref(problem.id, { from: 'treinar' })} variant="secondary" aria-label={`Resolver: ${label}`}>
+            Resolver
+            <ArrowRight size={16} aria-hidden />
+          </ButtonLink>
           {problem.origin === 'pessoal' && (
             <button
               type="button"
@@ -71,40 +83,18 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
             </button>
           )}
         </div>
-        {problem.origin === 'atlas' && <div className="mt-3"><AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={inProgress[problem.id]?.help === 'solucao'} /></div>}
-        {/* tentativas antigas salvas em questão anulada: guardadas, mas fora das contas (nada some em silêncio) */}
-        {excluded.some((a) => a.problemId === problem.id) && (
-          <p className="mt-3 text-label leading-relaxed text-faint">
-            {excluded.filter((a) => a.problemId === problem.id).length === 1
-              ? '1 registro antigo desta questão continua guardado, mas não conta para nível, faixa, histórico nem plano.'
-              : `${excluded.filter((a) => a.problemId === problem.id).length} registros antigos desta questão continuam guardados, mas não contam para nível, faixa, histórico nem plano.`}
-          </p>
-        )}
-        <div className="mt-3">
-          <AttemptButtons problem={problem} />
-          <AttemptFollowUp problemId={problem.id} />
-        </div>
-        {mine.length > 0 && (
-          <ul className="mt-3 space-y-0.5 border-t border-line/70 pt-2 text-label text-faint">
-            {mine.map((a) => (
-              <li key={a.id}>
-                {day(a.at)} · {attemptLabel(a)}
-              </li>
-            ))}
-          </ul>
-        )}
       </Card>
     </li>
   )
 }
 
 /** Seleção do Atlas por habilidade: as que têm desafio acessível agora vêm abertas. */
-function SkillGroup({ skillId, problems, open }: { skillId: string; problems: OlympicProblem[]; open: boolean }) {
+function SkillGroup({ skillId, problems, open, onToggle }: { skillId: string; problems: OlympicProblem[]; open: boolean; onToggle: (open: boolean) => void }) {
   const { status } = useSkills()
   const ready = problems.filter((p) => !missingFor(p, status).length).length
   return (
     <li>
-      <details open={open} className="group rounded-card border border-line/80 bg-surface shadow-card">
+      <details open={open} onToggle={(event) => onToggle(event.currentTarget.open)} className="group rounded-card border border-line/80 bg-surface shadow-card">
         <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
           <span className="min-w-0 flex-1">
             <span className="block text-body-lg text-ink">{skillById.get(skillId)?.name ?? skillId}</span>
@@ -130,10 +120,19 @@ export default function BankPage() {
   const goBack = useGoBack('/')
   const { problems } = useOlympic()
   const bank = useBank()
-  const [source, setSource] = useState('')
-  const [band, setBand] = useState('')
-  const [technique, setTechnique] = useState('')
-  const [type, setType] = useState('')
+  // voltando de um problema (PR4a), filtros e grupos abertos ficam como estavam; aberto pela barra, começa limpo
+  const recalled = useRecalled('treinar.filtros', { source: '', band: '', technique: '', type: '' })
+  const [source, setSource] = useState(recalled.source)
+  const [band, setBand] = useState(recalled.band)
+  const [technique, setTechnique] = useState(recalled.technique)
+  const [type, setType] = useState(recalled.type)
+  useEffect(() => remember('treinar.filtros', { source, band, technique, type }), [source, band, technique, type])
+  const recalledGroups = useRecalled<Record<string, boolean>>('treinar.grupos', {})
+  const [groupsOpen] = useState(() => ({ ...recalledGroups }))
+  const toggleGroup = (id: string, open: boolean) => {
+    groupsOpen[id] = open
+    remember('treinar.grupos', { ...groupsOpen })
+  }
   const classifications = new Map(bank.classifications.map(p => [p.id, p]))
   const filters = { source, band, technique, type }
   const hasFilters = Object.values(filters).some(Boolean)
@@ -203,7 +202,8 @@ export default function BankPage() {
                 key={g.skillId}
                 skillId={g.skillId}
                 problems={g.problems}
-                open={g.skillId === skillId || g.problems.some((p) => !missingFor(p, status).length)}
+                open={groupsOpen[g.skillId] ?? (g.skillId === skillId || g.problems.some((p) => !missingFor(p, status).length))}
+                onToggle={(open) => toggleGroup(g.skillId, open)}
               />
             ))}
           </ul>

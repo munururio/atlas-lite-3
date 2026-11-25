@@ -31,7 +31,8 @@ const subscribe = (l: () => void) => {
   return () => listeners.delete(l)
 }
 
-export function ToastViewport({ raised }: { raised: boolean }) {
+/** `aboveBar`: a tela tem uma barra de ação fixa embaixo (o espaço de resolução); o aviso fica acima dela. */
+export function ToastViewport({ raised, aboveBar = false }: { raised: boolean; aboveBar?: boolean }) {
   const items = useSyncExternalStore(subscribe, () => toasts)
   return (
     <div
@@ -39,7 +40,9 @@ export function ToastViewport({ raised }: { raised: boolean }) {
       aria-live="polite"
       className={cn(
         'pointer-events-none fixed inset-x-0 z-40 flex justify-center px-4',
-        raised ? 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-nav-clearance))] md:bottom-8' : 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset))]',
+        aboveBar
+          ? 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-nav-clearance))]'
+          : raised ? 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-nav-clearance))] md:bottom-8' : 'bottom-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset))]',
       )}
     >
       {items.map((t) => (

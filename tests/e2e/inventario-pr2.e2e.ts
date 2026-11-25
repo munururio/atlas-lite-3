@@ -101,9 +101,11 @@ test('inventário de Hoje: adiantar a sessão quando o dia está indisponível',
 test('inventário de Hoje: troca, conferência, registro, pausa, ajuda e segundo toque', async ({ page }) => {
   await seed(page, { knowledge })
   const touch = await fromToday(page)
-  await touch(button(main(page), `Começar: ${FIRST_PROBLEM}`))
-  // PR3b: o tempo olímpico fica dentro do roteiro, que o botão principal abre junto com o problema
+  // PR3b: o tempo olímpico fica dentro do roteiro. PR4a (D2): o botão principal abre o problema em tela própria e não
+  // abre mais o roteiro; o roteiro é aberto antes, com 1 toque
+  await touch(button(main(page), /^Ver o roteiro/))
   await expect(main(page).getByText(/^Tempo olímpico:/)).toBeVisible()
+  await touch(button(main(page), `Começar: ${FIRST_PROBLEM}`))
 
   const problem = region(page, FIRST_PROBLEM)
   const swap = problem.getByRole('group', { name: `Trocar o problema: ${FIRST_PROBLEM}` })
@@ -158,7 +160,10 @@ test('inventário de Aprender: etapas do Caminho, áreas e detalhe da Habilidade
   await expect(main(page).getByText('Agora', { exact: true })).toBeVisible()
   await expect(region(page, /^(Praticar no curso|Prática opcional no curso)$/).getByRole('link').first()).toHaveAccessibleName(/\S/)
   const challenges = region(page, /^Desafios olímpicos/)
-  await expect(challenges.getByRole('group', { name: /^Registrar tentativa:/ })).toBeVisible()
+  // PR4a (D2): o desafio da Habilidade abre o espaço de resolução (com o registro), em tela própria e com volta à habilidade
+  const resolve = challenges.getByRole('link', { name: /^Resolver: / })
+  await expect(resolve).toBeVisible()
+  await expect(resolve).toHaveAttribute('href', /^#\/treinar\/[^?]+\?de=habilidade&habilidade=cnt\.pfc$/)
   await expect(region(page, 'Evidência por faixa').getByRole('list', { name: 'Faixas, da mais fácil à mais difícil' })).toBeVisible()
   await expect(region(page, 'Como o Atlas sabe').getByRole('radiogroup', { name: 'Como você se avalia hoje' })).toBeVisible()
   await expect(region(page, 'Objetivos')).toBeVisible()
@@ -248,12 +253,17 @@ test('inventário de Treinar: filtros, grupos, cartões, cadastro, remoção e r
   const atlas = region(page, /^Seleção do Atlas/)
   const pfc = atlas.getByText(/^Vestibular Exemplo 2010 .* Questão 17$/).locator('xpath=ancestor::li[1]')
   await expect(pfc.getByText(/· Resolvi sozinho$/)).toBeVisible()
-  await expect(pfc.getByRole('group', { name: 'Conferir resposta' }).getByRole('button', { name: 'B', exact: true })).toBeVisible()
+  // PR4a (D2): a conferência e os registros antigos ficam no espaço de resolução, aberto pelo cartão ("Resolver")
+  await touch(link(pfc, /^Resolver: /))
+  await expect(region(page, /Questão 155$/).getByRole('group', { name: 'Conferir resposta' }).getByRole('button', { name: 'B', exact: true })).toBeVisible()
 
-  await touch(atlas.locator('summary').filter({ hasText: /^Equação do 2º grau/ }))
-  const annulled = atlas.getByText(/^Vestibular Exemplo 2010 .* Questão 14$/).locator('xpath=ancestor::li[1]')
+  const again = await fromToday(page)
+  await again(mainTab(page, 'Treinar'))
+  await again(region(page, /^Seleção do Atlas/).locator('summary').filter({ hasText: /^Equação do 2º grau/ }))
+  const annulled = region(page, /^Seleção do Atlas/).getByText(/^Vestibular Exemplo 2010 .* Questão 14$/).locator('xpath=ancestor::li[1]')
   await expect(annulled.getByRole('note', { name: 'Aviso sobre a questão' })).toBeVisible()
-  await expect(annulled.getByText(/^1 registro antigo desta questão continua guardado/)).toBeVisible()
+  await again(link(annulled, /^Resolver: /))
+  await expect(region(page, /Questão 174$/).getByText(/^1 registro antigo desta questão continua guardado/)).toBeVisible()
 })
 
 test('inventário de Evolução: painel do progresso', async ({ page }) => {
