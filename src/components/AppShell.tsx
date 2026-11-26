@@ -104,7 +104,9 @@ function Sidebar() {
 
 export function AppShell() {
   const { pathname } = useLocation()
-  const immersive = within(pathname.toLowerCase(), '/estudar')
+  // telas imersivas, sem a barra de baixo: a sessão de estudo do curso e o espaço de resolução de um problema (PR4a)
+  const problemScreen = /^\/treinar\/[^/]/.test(pathname.toLowerCase())
+  const immersive = within(pathname.toLowerCase(), '/estudar') || problemScreen
 
   return (
     <div className="min-h-dvh md:pl-sidebar">
@@ -123,7 +125,7 @@ export function AppShell() {
         </Suspense>
       </main>
       {!immersive && <BottomNav />}
-      <ToastViewport raised={!immersive} />
+      <ToastViewport raised={!immersive} aboveBar={problemScreen} />
       <ScrollRestoration />
     </div>
   )

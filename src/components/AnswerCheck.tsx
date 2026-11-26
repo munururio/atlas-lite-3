@@ -1,5 +1,5 @@
 import { ExternalLink } from 'lucide-react'
-import { useId, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ANSWER_CHOICES } from '../curriculum/answer'
 import { checkItem, formatItemAnswer, isFilled, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
 import type { OlympicProblem } from '../curriculum/olympic'
@@ -25,7 +25,16 @@ const itemName = (item: AnswerItem) => (item.label ? `${item.label})` : '')
  * para quem já respondeu antes, como era quando o controle ficava ao lado do enunciado. `helpOpen`: a solução já está aberta
  * como ajuda neste problema (andamento com ajuda `solucao`).
  */
-export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: { problem: OlympicProblem; hadAttempt?: boolean; helpOpen?: boolean }) {
+export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onAllMatched }: {
+  problem: OlympicProblem
+  hadAttempt?: boolean
+  helpOpen?: boolean
+  /**
+   * Só uma saída (PR4a, decisão D3): avisa quando TODA a conferência deu "Bateu!" (ou "Acertou!"), para a tela destacar
+   * "Resolvi sozinho". Não grava, não seleciona nada e não muda nenhuma regra desta conferência.
+   */
+  onAllMatched?: (matched: boolean) => void
+}) {
   const headingId = useId()
   const answerId = useId()
   const items = itemsOf(problem)
@@ -52,6 +61,11 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false }: {
   // aberto como ajuda.
   const eligible = checkable.length > 0 && items.every((item, i) => item.proof || at(claimed, i) || isFilled(at(checks, i)))
   const solutionOpen = hadAttempt || opened || eligible
+  // "Bateu!" de verdade em todos os itens com campo (marcar como equivalente não conta: é a sua palavra, não a conferência)
+  const allMatched = problem.answer !== undefined && (multipleChoice
+    ? choiceFeedback === 'Acertou!'
+    : checkable.length > 0 && items.every((item, i) => item.proof || at(checks, i)?.status === 'bateu'))
+  useEffect(() => { onAllMatched?.(allMatched) }, [allMatched, onAllMatched])
   const hasSolution = !!(problem.content?.solution || problem.solutionUrl)
   // `helpOpen`: a solução já foi aberta como ajuda ("Pedir dica"). O painel da ajuda É a solução, e a ajuda fica registrada; a
   // conferência não renderiza um segundo painel igual (um só painel e um só controle, no Banco e em Hoje).

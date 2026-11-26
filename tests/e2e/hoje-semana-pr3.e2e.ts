@@ -282,13 +282,15 @@ test('bloco "Agora": título descritivo (habilidade, faixa, tipo), o porquê cur
   await expect(roteiro.getByRole('region', { name: PFC })).toBeVisible()
 })
 
-test('o botão principal abre o problema no roteiro, que se abre sozinho, e leva a tela até ele', async ({ page }) => {
+test('o botão principal abre o problema em tela própria (D2), já à vista; voltar devolve a sessão como estava', async ({ page }) => {
   await open(page, SCENARIOS.sessao)
   await page.getByRole('button', { name: `Começar: ${FIRST_PFC}` }).click()
   const panel = page.getByRole('region', { name: FIRST_PFC })
   await expect(panel.getByRole('group', { name: 'Enunciado' })).toBeVisible()
-  await expect(page.getByRole('button', { name: 'Recolher o roteiro' })).toHaveAttribute('aria-expanded', 'true')
   await expect(panel).toBeInViewport()
+  // PR4a: o roteiro não precisa mais se abrir para mostrar o problema; voltando, ele está como foi deixado (recolhido)
+  await page.getByRole('button', { name: 'Voltar à sessão' }).click()
+  await expect(page.getByRole('button', { name: /^Ver o roteiro/ })).toHaveAttribute('aria-expanded', 'false')
 })
 
 test('pelo teclado: Enter em "Começar" leva o foco ao problema aberto, e o próximo Tab entra no painel', async ({ page }) => {
@@ -299,14 +301,15 @@ test('pelo teclado: Enter em "Começar" leva o foco ao problema aberto, e o pró
     const start = page.getByRole('button', { name: `Começar: ${FIRST_PFC}` })
     await start.focus()
     await page.keyboard.press('Enter')
-    const row = page.getByRole('button', { name: new RegExp(`^${FIRST_PFC}`) })
-    await expect(row, `${w}px: o foco vai para o título do problema aberto`).toBeFocused()
-    await expect(row).toHaveAttribute('aria-expanded', 'true')
-    await expect(row, `${w}px: e ele está na tela`).toBeInViewport()
+    // PR4a (D2): o problema abre em tela própria; o título dele (h1) recebe o foco, no lugar da linha expandida do roteiro
+    const title = page.getByRole('main').getByRole('heading', { level: 1, name: FIRST_PFC })
+    await expect(title, `${w}px: o foco vai para o título do problema aberto`).toBeFocused()
+    await expect(title, `${w}px: e ele está na tela`).toBeInViewport()
     await page.keyboard.press('Tab')
-    const insidePanel = await page.evaluate((id) => !!document.getElementById(`problema-${id}`)?.contains(document.activeElement), 'p-3')
-    expect(insidePanel, `${w}px: o Tab seguinte entra no painel do problema (não volta para "Recolher o roteiro")`).toBe(true)
-    await expect(page.getByRole('region', { name: FIRST_PFC })).toBeInViewport()
+    const panel = page.getByRole('region', { name: FIRST_PFC })
+    const insidePanel = await panel.evaluate((el) => el.contains(document.activeElement))
+    expect(insidePanel, `${w}px: o Tab seguinte entra no painel do problema`).toBe(true)
+    await expect(panel).toBeInViewport()
   }
 })
 
@@ -330,13 +333,15 @@ test('pelo teclado, com um problema seu cujo id tem aspas: Enter em "Continuar" 
   await start.focus()
   await page.keyboard.press('Enter')
   await expect(page.getByRole('heading', { name: 'Falha ao carregar a tela' }), 'Hoje não cai').toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Em andamento' })).toBeVisible()
-  // o foco está no título do problema aberto (achado pelo atributo, sem seletor com o id)
-  await expect.poll(() => page.evaluate(() => document.activeElement?.getAttribute('aria-controls'))).toBe(`problema-${ID}`)
-  expect(await page.evaluate(() => document.activeElement?.getAttribute('aria-expanded'))).toBe('true')
-  expect(await page.evaluate((id) => !!document.getElementById(`problema-${id}`), ID), 'o painel abriu').toBe(true)
+  // PR4a (D2): o problema abre em tela própria (o id com aspas vai codificado no endereço); o foco está no título dele
+  const title = page.getByRole('main').getByRole('heading', { level: 1 })
+  await expect(title).toBeFocused()
+  const label = (await title.textContent())!
+  expect(label, 'é o problema seu').toContain('Caderno')
+  const panel = page.getByRole('region', { name: label, exact: true })
+  await expect(panel.getByRole('group', { name: /^Registrar tentativa/ }), 'o painel abriu').toBeVisible()
   await page.keyboard.press('Tab')
-  expect(await page.evaluate((id) => !!document.getElementById(`problema-${id}`)?.contains(document.activeElement), ID), 'o Tab seguinte entra no painel').toBe(true)
+  expect(await panel.evaluate((el) => el.contains(document.activeElement)), 'o Tab seguinte entra no painel').toBe(true)
   expect(errors, 'sem erro no console').toEqual([])
 })
 
@@ -352,7 +357,10 @@ test('"Só problemas hoje" ligado e sessão concluída: o controle continua à v
     const name = (await next.getAttribute('aria-label'))!.replace(/^(Começar|Continuar): /, '')
     await next.click()
     await page.getByRole('region', { name }).getByRole('group', { name: /Registrar tentativa/ }).getByRole('button', { name: 'Pausar', exact: true }).click()
+    // PR4a (D2): o problema está em tela própria; de volta à sessão, ele não está mais na lista de hoje
+    await page.getByRole('button', { name: 'Voltar à sessão' }).click()
     await expect(page.getByRole('region', { name }), `${name}: pausado sai da lista de hoje`).toHaveCount(0)
+    await expect(page.getByRole('main').getByRole('button', { name: new RegExp(`^${name}`) }), `${name}: pausado sai da lista de hoje`).toHaveCount(0)
   }
   await expect(page.getByRole('region', { name: 'Sessão concluída' })).toBeVisible()
   expect(JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.today.v1')))!).onlyProblems, 'a escolha continua gravada').toBe(true)

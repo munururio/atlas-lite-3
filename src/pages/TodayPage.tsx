@@ -2,7 +2,7 @@ import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowRight, ChevronDown, ChevronRight, Compass, Info } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
-import { Link } from 'react-router'
+import { Link, useNavigate } from 'react-router'
 import { Mascot } from '../components/Mascot'
 import { AttemptFollowUp } from '../components/OlympicItems'
 import { OrbitRing } from '../components/OrbitRing'
@@ -24,6 +24,8 @@ import { emptyStateAction, nextAction } from '../lib/nextAction'
 import { etapaContext, etapasOf, type Etapa } from '../lib/roteiro'
 import { presentPlannerMessage } from '../lib/plannerText'
 import { listPt } from '../lib/text'
+import { problemHref } from '../lib/problemRoute'
+import { remember, useRecalled } from '../lib/viewMemory'
 import { greetingFor, situationFrom } from '../planner/greeting'
 import { usePlans, type Plans } from '../planner/plans'
 import { DEFAULT_PREFERENCES, type MathSession, type PlannedTask } from '../planner/types'
@@ -277,31 +279,13 @@ function PlanCard({ plans }: { plans: Plans }) {
   const roadmap = useRoadmap()
   const { knowledge } = useSkills()
   const choices = useTodayChoices()
-  const [expanded, setExpanded] = useState(false)
-  /** o problema aberto na sessão (um por vez) */
-  const [openProblem, setOpenProblem] = useState<string>()
-  /** pedido de rolar até o problema aberto pelo botão principal */
-  const [reveal, setReveal] = useState<string>()
+  const navigate = useNavigate()
+  // PR4a: voltando de um problema (Voltar, gesto do celular), o roteiro fica como estava; aberto pela barra, recolhido
+  const [expanded, setExpanded] = useState(useRecalled('hoje.roteiro', false))
+  useEffect(() => remember('hoje.roteiro', expanded), [expanded])
   const action = nextAction(plans)
-  const session = action.kind === 'session' ? action.session : undefined
-  // o problema aberto saiu da lista (registrado, pausado ou trocado): fecha
-  const stillOpen = session?.tasks.some((t) => !t.done && t.kind === 'desafio' && problemIdOf(t) === openProblem)
-  useEffect(() => {
-    if (openProblem && !stillOpen) setOpenProblem(undefined)
-  }, [openProblem, stillOpen])
-  useEffect(() => {
-    if (!reveal) return
-    // a linha do problema (título e painel), não só o painel: o título fica à vista. O foco vai junto, para o título
-    // do problema aberto: quem usa teclado continua dali (o próximo Tab entra no painel), e não no botão lá em cima
-    const panel = document.getElementById(`problema-${reveal}`)
-    const row = panel?.closest('li')
-    ;(row ?? panel)?.scrollIntoView({ block: 'start' })
-    // sem montar seletor com o id: ids de problemas seus vêm do usuário (e do backup) e podem ter aspas, colchetes etc.
-    const target = `problema-${reveal}`
-    const title = [...(row?.querySelectorAll<HTMLElement>('[aria-controls]') ?? [])].find((el) => el.getAttribute('aria-controls') === target)
-    title?.focus({ preventScroll: true })
-    setReveal(undefined)
-  }, [reveal])
+  /** o problema abre na tela própria (decisão D2), com "Voltar à sessão" e "Próximo da sessão" */
+  const openProblem = (problemId: string) => navigate(problemHref(problemId, { from: 'hoje' }))
   // em dia de prova a escola vem antes deste cartão; o mascote só aparece quando o cartão abre a tela
   const mascot = !plans.current.blockedDays.some((d) => d.date === plans.today)
 
@@ -363,11 +347,7 @@ function PlanCard({ plans }: { plans: Plans }) {
   const now = first && describeTask(first)
   const opensHere = first?.kind === 'desafio' && first.source !== 'review'
   const openFirst = () => {
-    if (!first) return
-    const id = problemIdOf(first)
-    setExpanded(true)
-    setOpenProblem(id)
-    setReveal(id)
+    if (first) openProblem(problemIdOf(first))
   }
   const ongoing = first?.problem?.role === 'andamento'
 
@@ -379,11 +359,9 @@ function PlanCard({ plans }: { plans: Plans }) {
       id="roteiro-lista"
       session={s}
       pending={pending}
-      isToday={isToday}
       olympic={problemMinutes > 0 ? { problemMinutes, unMinutes } : undefined}
       onlyProblems={isToday && (unPending || !!choices.onlyProblems) ? !!choices.onlyProblems : undefined}
-      openProblem={openProblem}
-      onToggleProblem={(id) => setOpenProblem((current) => (current === id ? undefined : id))}
+      onOpenProblem={openProblem}
     />
   )
 
@@ -396,7 +374,7 @@ function PlanCard({ plans }: { plans: Plans }) {
             <p className="mt-1.5 text-body-sm font-semibold text-mute">{[...(isToday ? [] : [formatDay(s.date)]), ...now.meta].join(' · ')}</p>
             {now.reference && <p className="mt-0.5 text-body-sm text-faint">{now.reference}</p>}
             {opensHere ? (
-              // o problema abre aqui mesmo, no roteiro: registrar, pausar e pedir dica sem sair da sessão
+              // o problema abre na tela própria (D2): registrar, pausar, pedir dica e seguir para o próximo da sessão
               <Button onClick={openFirst} variant="primary" size="lg" className="mt-4 w-full" aria-label={`${label}: ${first.title}`}>
                 {label}
                 <ArrowRight size={18} aria-hidden />
@@ -538,25 +516,24 @@ function RoteiroList({
   id,
   session,
   pending,
-  isToday,
   olympic,
   onlyProblems,
-  openProblem,
-  onToggleProblem,
+  onOpenProblem,
 }: {
   id: string
   session: MathSession
   pending: PlannedTask[]
-  isToday: boolean
   olympic?: { problemMinutes: number; unMinutes: number }
   /** o estado de "Só problemas hoje", quando o controle cabe aqui */
   onlyProblems?: boolean
-  openProblem?: string
-  onToggleProblem: (problemId: string) => void
+  onOpenProblem: (problemId: string) => void
 }) {
   // etapas abertas, guardadas pelas atividades (e não pela posição ou pelo tipo): concluir ou adiar atividades de outra
-  // etapa, do mesmo tipo ou não, não fecha a que está aberta; uma etapa está aberta se alguma atividade dela foi aberta
-  const [openTasks, setOpenTasks] = useState<ReadonlySet<string>>(() => new Set())
+  // etapa, do mesmo tipo ou não, não fecha a que está aberta; uma etapa está aberta se alguma atividade dela foi aberta.
+  // Voltando de um problema, ficam como estavam (PR4a)
+  const recalled = useRecalled<ReadonlySet<string>>(`hoje.etapas.${id}`, new Set())
+  const [openTasks, setOpenTasks] = useState<ReadonlySet<string>>(recalled)
+  useEffect(() => remember(`hoje.etapas.${id}`, openTasks), [id, openTasks])
   return (
     <div id={id} className="mt-3">
       {(olympic || onlyProblems !== undefined) && (
@@ -601,13 +578,7 @@ function RoteiroList({
               >
                 {etapa.tasks.map((task) =>
                   task.kind === 'desafio' && task.source !== 'review' ? (
-                    <ProblemTaskRow
-                      key={task.itemId}
-                      task={task}
-                      adjustable={isToday}
-                      open={openProblem === problemIdOf(task)}
-                      onToggle={() => onToggleProblem(problemIdOf(task))}
-                    />
+                    <ProblemTaskRow key={task.itemId} task={task} onOpen={() => onOpenProblem(problemIdOf(task))} />
                   ) : (
                     <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
                   ),

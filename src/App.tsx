@@ -16,6 +16,7 @@ const WeekPage = lazy(() => import('./pages/WeekPage'))
 const SkillPage = lazy(() => import('./pages/SkillPage'))
 const OnboardingPage = lazy(() => import('./pages/OnboardingPage'))
 const BankPage = lazy(() => import('./pages/BankPage'))
+const ProblemPage = lazy(() => import('./pages/ProblemPage'))
 const ProgressPage = lazy(() => import('./pages/ProgressPage'))
 const SettingsPage = lazy(() => import('./pages/SettingsPage'))
 
@@ -48,6 +49,7 @@ const router = createHashRouter([
       { path: 'habilidade/:skillId', element: <SkillPage /> },
       { path: 'ponto-de-partida', element: <OnboardingPage /> },
       { path: 'treinar', element: <BankPage /> },
+      { path: 'treinar/:problemId', element: <ProblemPage /> },
       { path: 'desafios', element: <LegacyRedirect to="/treinar" /> },
       { path: 'evolucao', element: <ProgressPage /> },
       { path: 'progresso', element: <LegacyRedirect to="/evolucao" /> },

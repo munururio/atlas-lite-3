@@ -1,21 +1,21 @@
 import { BankBoundary } from '../components/BankBoundary'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
-import { ArrowLeft, ChevronRight } from 'lucide-react'
+import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Link, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
-import { AttemptButtons, AttemptFollowUp, DifficultyDots, ProblemLink, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
-import { ProblemStatement } from '../components/ProblemText'
+import { AttemptFollowUp, DifficultyDots, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
-import { Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
+import { ButtonLink, Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import { BAND_LABEL } from '../curriculum/evidence'
 import { DECLARED_SHORT, isAvailable, missingPrerequisites, STAGE_STEP, stageIndex } from '../curriculum/knowledge'
 import { attemptLabel, attemptMeaning, challengeGap, challengesFor, nextChallenge, problemLabel, readyForChallenges, type AttemptMeaning } from '../curriculum/olympic'
 import { areaById, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
 import { useGoBack } from '../lib/nav'
+import { problemHref } from '../lib/problemRoute'
 import { useCatalog } from '../state/catalog'
 import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
@@ -214,14 +214,16 @@ function SkillPageContent() {
             </div>
             {next.attempts.length > 0 && <p className="mt-1 text-label text-faint">{next.attempts.length} tentativa(s) antes</p>}
             {next.problem.warning && <div className="mt-3"><ProblemWarning problem={next.problem} /></div>}
-            {next.problem.content && <div className="mt-3"><ProblemStatement content={next.problem.content} /></div>}
-            <div className="mt-3 flex flex-wrap items-center gap-2">
-              <ProblemLink problem={next.problem} />
-              {next.attempts.length > 0 && <ProblemSolution key={next.problem.id} problem={next.problem} />}
-            </div>
-            <div className="mt-3">
-              <AttemptButtons problem={next.problem} />
-            </div>
+            {/* PR4a (D2): o desafio abre no espaço de resolução, com conferência, um só controle de solução e "Voltar à habilidade" */}
+            <ButtonLink
+              to={problemHref(next.problem.id, { from: 'habilidade', skillId: skill.id })}
+              variant="secondary"
+              className="mt-4 w-full"
+              aria-label={`Resolver: ${problemLabel(next.problem)}`}
+            >
+              Resolver
+              <ArrowRight size={16} aria-hidden />
+            </ButtonLink>
           </Card>
         ) : (
           <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body leading-relaxed text-faint">
