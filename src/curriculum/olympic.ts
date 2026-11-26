@@ -63,7 +63,7 @@ export interface OlympicProblem {
   answerItems?: AnswerItem[]
   /** Aviso de curadoria da fonte (ex.: questão anulada). Aparece junto da questão, onde quer que ela seja estudada. */
   warning?: string
-  /** Tipo da solução oficial: com `gabarito`, a fonte publica só as respostas, não a resolução. */
+  /** Tipo da solução: `oficial` (da banca), `atlas` (produzida pelo Atlas), `gabarito` (só respostas) ou `nenhuma`. */
   solutionKind?: OlympicProblemV2['links']['solutionKind']
   /** habilidades que o problema treina */
   skills: string[]
@@ -95,12 +95,12 @@ export type OlympicTechnique = keyof typeof SOLUTION_TECHNIQUES
 
 export const SOURCE_KINDS = ['olimpiada', 'vestibular', 'banco', 'revista', 'livro', 'outro'] as const
 export const PROBLEM_FORMATS = ['multipla-escolha', 'resposta', 'discursiva', 'demonstracao'] as const
-export const SOLUTION_KINDS = ['oficial', 'gabarito', 'nenhuma'] as const
+export const SOLUTION_KINDS = ['oficial', 'atlas', 'gabarito', 'nenhuma'] as const
 export const REQUIREMENT_LEVELS = ['teoria', 'aplicacao', 'fluencia'] as const
 export const OLYMPIC_BANDS = ['aquecimento', 'solido', 'forte', 'profundo', 'extremo'] as const
 export const CLASSIFICATION_LEVELS = ['baixa', 'media', 'alta'] as const
 export const REVIEW_STATUSES = ['ia', 'ia-dupla', 'conferida'] as const
-export const REVIEW_SOURCES = ['solucao-oficial', 'gabarito'] as const
+export const REVIEW_SOURCES = ['solucao-oficial', 'solucao-atlas', 'gabarito'] as const
 
 export interface OlympicSourceV2 {
   contest: string
@@ -436,8 +436,9 @@ export const DIFFICULTY_LABEL: Record<OlympicProblem['difficulty'], string> = {
  */
 export const isRecommendable = (problem: { solutionKind?: OlympicProblemV2['links']['solutionKind'] }) => problem.solutionKind !== 'gabarito'
 
-/** Como chamar a ajuda final do problema: a solução em texto, a solução oficial ou, quando a fonte só publica respostas, o gabarito oficial. */
+/** Como chamar a ajuda final do problema: a solução produzida pelo Atlas, a solução em texto, a solução oficial ou, quando a fonte só publica respostas, o gabarito oficial. */
 export function solutionNoun(problem: Pick<OlympicProblem, 'content' | 'solutionKind'>): string {
+  if (problem.solutionKind === 'atlas') return 'a solução produzida pelo Atlas'
   if (problem.content?.solution) return 'a solução'
   return problem.solutionKind === 'gabarito' ? 'o gabarito oficial' : 'a solução oficial'
 }
@@ -589,6 +590,9 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (typeof content === 'string') return fail(content)
   if (links.solutionKind === 'nenhuma') {
     if (links.solution !== undefined || content?.solution !== undefined) return fail('links.solution e content.solution devem estar ausentes quando solutionKind é nenhuma')
+  } else if (links.solutionKind === 'atlas') {
+    if (links.solution !== undefined) return fail('links.solution deve estar ausente quando solutionKind é atlas')
+    if (content?.solution === undefined) return fail('content.solution é obrigatório quando solutionKind é atlas')
   } else if ((links.solution !== undefined || content?.solution === undefined) && (!isText(links.solution) || !isHttpsUrl(links.solution))) {
     return fail('links.solution precisa ser https para solução oficial ou gabarito, sem espaços nas extremidades')
   }
@@ -632,7 +636,8 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
   if (!oneOf(review.status, REVIEW_STATUSES)) return fail('review.status inválido')
   if (!oneOf(review.from, REVIEW_SOURCES)) return fail('review.from inválido')
   if (review.from === 'solucao-oficial' && links.solutionKind !== 'oficial') return fail('review.from solucao-oficial exige links.solutionKind oficial')
-  if (review.from === 'gabarito' && links.solutionKind === 'nenhuma') return fail('review.from gabarito exige links.solutionKind diferente de nenhuma')
+  if (review.from === 'solucao-atlas' && links.solutionKind !== 'atlas') return fail('review.from solucao-atlas exige links.solutionKind atlas')
+  if (review.from === 'gabarito' && (links.solutionKind === 'nenhuma' || links.solutionKind === 'atlas')) return fail('review.from gabarito exige links.solutionKind oficial ou gabarito')
   if (!isBankDate(review.at)) return fail('review.at: data inválida')
   if (!isBankDate(raw.verifiedAt)) return fail('verifiedAt: data inválida')
   if (raw.warning !== undefined && !isText(raw.warning)) return fail('warning deve ser um texto não vazio, sem espaços nas extremidades')

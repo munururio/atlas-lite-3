@@ -113,9 +113,11 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
         </div>
       ) : problem.answer === undefined ? (
         <>
-          <p className="text-body-sm text-mute">{problem.content?.solution
-            ? 'Compare sua resolução com a solução da questão.'
-            : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
+          <p className="text-body-sm text-mute">{problem.solutionKind === 'atlas'
+            ? 'Compare sua resolução com a solução produzida pelo Atlas.'
+            : problem.content?.solution
+              ? 'Compare sua resolução com a solução da questão.'
+              : 'Essa questão é de demonstração - compara com a solução oficial'}</p>
           {helpOpen ? helpNote : <ProblemSolution problem={problem} />}
         </>
       ) : multipleChoice ? (

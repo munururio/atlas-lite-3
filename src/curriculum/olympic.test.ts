@@ -277,6 +277,12 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     ['revisão oficial sem solução', p => { delete p.hints; p.links.solutionKind = 'nenhuma'; delete p.links.solution }, /review.from.*oficial/],
     ['revisão oficial com gabarito', p => { delete p.hints; p.links.solutionKind = 'gabarito' }, /review.from.*oficial/],
     ['revisão por gabarito sem solução', p => { delete p.hints; p.links.solutionKind = 'nenhuma'; delete p.links.solution; p.review.from = 'gabarito' }, /review.from.*gabarito/],
+    ['solução atlas sem content.solution', p => { delete p.hints; p.links.solutionKind = 'atlas'; delete p.links.solution; p.review.from = 'solucao-atlas' }, /content\.solution/],
+    ['solução atlas com links.solution', p => { delete p.hints; p.links.solutionKind = 'atlas'; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'solucao-atlas' }, /links\.solution/],
+    ['solução atlas com review.from oficial', p => { delete p.hints; p.links.solutionKind = 'atlas'; delete p.links.solution; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'solucao-oficial' }, /review\.from.*oficial/],
+    ['solução atlas com review.from gabarito', p => { delete p.hints; p.links.solutionKind = 'atlas'; delete p.links.solution; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'gabarito' }, /review\.from.*gabarito/],
+    ['review.from solucao-atlas com solutionKind oficial', p => { delete p.hints; p.review.from = 'solucao-atlas' }, /review\.from.*atlas/],
+    ['solução atlas com dicas (mesmo ia-dupla e confiança média)', p => { p.links.solutionKind = 'atlas'; delete p.links.solution; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'solucao-atlas'; p.hints = ['Dica proibida.'] }, /hints/],
     ['revisão sem data', p => { p.review.at = '' }, /review.at/],
     ['uma passada com confiança alta', p => { delete p.hints; p.review.status = 'ia'; p.confidence = 'alta' }, /confidence/],
     ['dupla passada sem concordância', p => { delete p.hints; p.confidence = 'baixa' }, /confidence/],
@@ -292,6 +298,17 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     const before = structuredClone(raw)
     expect(validateProblemV2(raw, 'atlas', known)).toMatch(reason)
     expect(raw).toEqual(before)
+  })
+
+  it('aceita solutionKind atlas com content.solution, sem links.solution, review.from solucao-atlas e sem dicas', () => {
+    const raw = problemV2()
+    delete raw.hints
+    delete raw.links.solution
+    raw.links.solutionKind = 'atlas'
+    raw.content = { statement: 'Enunciado de teste.', solution: 'Resolução produzida pelo Atlas.', credit: 'Fonte: teste.' }
+    raw.review = { status: 'ia', from: 'solucao-atlas', at: '2026-11-26' }
+    raw.confidence = 'baixa'
+    expect(validateProblemV2(raw, 'atlas', known)).toEqual(raw)
   })
 
   it.each(['contest', 'number', 'level', 'phase'] as const)('recusa espaços nas pontas de source.%s sem aparar a entrada', (field) => {
