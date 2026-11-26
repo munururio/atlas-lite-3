@@ -20,9 +20,11 @@ import { useBank } from '../state/bank'
 import { useOlympic } from '../state/olympic'
 
 export default function ProblemPage() {
+  // um problema, um estado: trocar de problema ("Próximo da sessão") recomeça a tela, sem depender de quem a monta
+  const { problemId = '' } = useParams()
   return (
     <BankBoundary fullPage>
-      <ProblemPageContent />
+      <ProblemPageContent key={problemId} />
     </BankBoundary>
   )
 }
@@ -66,11 +68,12 @@ function ProblemPageContent() {
     goBack()
   }
   // o problema saiu da sessão sem ser feito (trocado, ou o pedido foi desfeito): a tela volta à sessão, como o painel
-  // de antes fechava sozinho
+  // de antes fechava sozinho. Depois de registrar ou pausar aqui, a tela fica (o 2º toque é nela), mesmo se o plano
+  // tirar o problema da sessão (numa sessão adiantada, por exemplo)
   const wasInSession = useRef(false)
   useEffect(() => {
     if (task) wasInSession.current = true
-    else if (wasInSession.current) leave()
+    else if (wasInSession.current && !acted) leave()
   })
 
   // quem chega pelo teclado continua do título do problema (o próximo Tab entra na tela)

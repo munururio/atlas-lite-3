@@ -4,7 +4,7 @@ import type { DeclaredLevel } from '../curriculum/knowledge'
 import type { Attempt, AttemptResult, OlympicProblemV2 } from '../curriculum/olympic'
 import { planSession, skillSignal, type SelectorState, type UnNeed } from '../curriculum/select'
 import { SKILLS } from '../curriculum/skills'
-import { theoryConsequence } from './missingText'
+import { isFirstTry, theoryConsequence } from './missingText'
 
 /*
  * D11 (opção a): só o texto da consequência de "Teoria" mudou. Este teste compara o texto com a regra de verdade
@@ -14,7 +14,7 @@ import { theoryConsequence } from './missingText'
 const PFC = 'cnt.pfc'
 const DIV = 'num.divisibilidade'
 const ALL = SKILLS.map((s) => s.id)
-const problem = (id: string, band: Band, mainSkill = PFC): OlympicProblemV2 => ({
+const problem = (id: string, band: Band, mainSkill = PFC, sameAs: string[] = []): OlympicProblemV2 => ({
   id,
   source: { contest: 'Teste', kind: 'olimpiada', year: 2020, number: id },
   links: { statement: 'https://example.org/prova.pdf', solution: 'https://example.org/solucao.pdf', solutionKind: 'oficial' },
@@ -30,18 +30,20 @@ const problem = (id: string, band: Band, mainSkill = PFC): OlympicProblemV2 => (
   confidence: 'media',
   minutes: 20,
   review: { status: 'ia-dupla', from: 'solucao-oficial', at: '2026-10-25' },
-  sameAs: [],
+  sameAs,
   verifiedAt: '2026-10-25',
   origin: 'atlas',
 })
 const at = (day: number) => new Date(Date.UTC(2026, 8, day, 12)).toISOString()
 let seq = 0
-const attempt = (problemId: string, result: AttemptResult, day: number, missing?: 'teoria'): Attempt => ({
-  id: `m${++seq}`, problemId, at: at(day), result, ...(missing && { missing }),
+const attempt = (problemId: string, result: AttemptResult, day: number, missing?: 'teoria', patch: Partial<Attempt> = {}): Attempt => ({
+  id: `m${++seq}`, problemId, at: at(day), result, ...(missing && { missing }), ...patch,
 })
 const problems = [
   problem('s1', 'solido'), problem('s2', 'solido'), problem('s3', 'solido'), problem('f1', 'forte'),
   ...['d1', 'd2', 'd3', 'd4'].map((id) => problem(id, 'solido', DIV)),
+  // o mesmo problema em outra fonte (sameAs), nos dois sentidos
+  problem('s4', 'solido'), problem('s4-outra-fonte', 'solido', PFC, ['s4']),
 ]
 // "Sei usar": a faixa de trabalho de PFC é Sólido
 const declared: Record<string, DeclaredLevel> = { [PFC]: 'uso', [DIV]: 'uso' }
@@ -60,10 +62,9 @@ const stateOf = (attempts: Attempt[]): SelectorState => ({
   theoryKnown: new Set(ALL),
 })
 const signal = (attempts: Attempt[]) => skillSignal(stateOf(attempts), PFC)
-const text = (attempts: Attempt[]) => {
-  const last = attempts.at(-1)!
-  return theoryConsequence({ result: last.result, firstTry: !attempts.some((a) => a !== last && a.problemId === last.problemId) })
-}
+// o texto como a tela o monta: o resultado, a ajuda vista e se a tentativa é a primeira no problema (a mesma leitura do seletor)
+const text = (attempts: Attempt[], last = attempts.at(-1)!) =>
+  theoryConsequence({ result: last.result, help: last.help, firstTry: isFirstTry(last, attempts, problems) })
 
 describe('D11: o texto de "Teoria" diz o que a regra faz', () => {
   it('inédito, na faixa de trabalho, sem sucesso, e a última tentativa: o texto diz que entra, e o sinal nasce', () => {
@@ -90,6 +91,34 @@ describe('D11: o texto de "Teoria" diz o que a regra faz', () => {
     const attempts = [attempt('s1', 'caminho', 1, 'teoria')]
     expect(signal(attempts)).toBeUndefined()
     expect(text(attempts)).toBe('Com "Achei o caminho", a aula não entra: o caminho já conta como estratégia.')
+  })
+
+  it('"Achei o caminho" COM ajuda vista conta como apoio: o sinal nasce, e o texto é o de sempre (a aula entra nas condições)', () => {
+    for (const help of ['dica-1', 'dica-2', 'solucao'] as const) {
+      const attempts = [attempt('s1', 'caminho', 1, 'teoria', { help })]
+      expect(signal(attempts), help).toBe('faltou-teoria')
+      expect(text(attempts)).toMatch(/^Se o problema era da sua faixa de trabalho, a aula do curso e uma Fixação entram/)
+      expect(text(attempts)).not.toContain('Achei o caminho')
+    }
+  })
+
+  it('o mesmo problema em outra fonte (sameAs) já tentado: não é inédito para o seletor nem para o texto, nos dois sentidos', () => {
+    for (const [before, after] of [['s4', 's4-outra-fonte'], ['s4-outra-fonte', 's4']]) {
+      const attempts = [attempt(before, 'nao-comecei', 1), attempt(after, 'nao-comecei', 2, 'teoria')]
+      expect(signal(attempts), `${before} → ${after}`).toBeUndefined()
+      expect(text(attempts)).toBe('Você já tinha tentado este problema: esta marcação não põe a aula na sessão.')
+    }
+  })
+
+  it('empate de horário: vale a ordem da lista, como no seletor', () => {
+    const first = attempt('s2', 'nao-comecei', 1)
+    const second = attempt('s2', 'nao-comecei', 1, 'teoria')
+    // a marcada vem depois na lista: não é a primeira
+    expect(signal([first, second])).toBeUndefined()
+    expect(isFirstTry(second, [first, second], problems)).toBe(false)
+    // a marcada vem antes na lista, no mesmo milissegundo: é a primeira (e o sinal olha a última tentativa, que não é ela)
+    expect(isFirstTry(second, [second, first], problems)).toBe(true)
+    expect(isFirstTry(first, [second, first], problems)).toBe(false)
   })
 
   it('problema já tentado antes (não inédito): o texto diz que não entra, e o sinal não nasce', () => {

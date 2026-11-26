@@ -27,8 +27,9 @@ import {
 } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
-import { theoryConsequence } from '../lib/missingText'
+import { isFirstTry, theoryConsequence } from '../lib/missingText'
 import { uid } from '../lib/text'
+import { useBank } from '../state/bank'
 import { useOlympic } from '../state/olympic'
 import { dispatch, getState, type Action } from '../state/store'
 import { ProblemText } from './ProblemText'
@@ -394,7 +395,8 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
   const { attempts } = useOlympic()
   const close = () => setLastRecorded(undefined)
   // D11: só problema inédito dá o sinal de "faltou teoria"
-  const firstTry = !attempts.some((a) => a.problemId === attempt.problemId && a.id !== attempt.id && a.at < attempt.at)
+  const bank = useBank()
+  const firstTry = isFirstTry(attempt, attempts, bank.classifications)
   const amend = (patch: Omit<Extract<Action, { type: 'amendAttempt' }>, 'type' | 'attemptId'>) =>
     dispatch({ type: 'amendAttempt', attemptId: attempt.id, ...patch })
 
@@ -453,7 +455,7 @@ function FollowUpCard({ attempt, problem }: { attempt: Attempt; problem: Olympic
       </div>
       {attempt.missing && attempt.missing !== 'ideia' && (
         <p className="text-label leading-relaxed text-mute">
-          {attempt.missing === 'teoria' ? theoryConsequence({ result: attempt.result, firstTry }) : AFTER_MISSING[attempt.missing]}
+          {attempt.missing === 'teoria' ? theoryConsequence({ result: attempt.result, help: attempt.help, firstTry }) : AFTER_MISSING[attempt.missing]}
         </p>
       )}
       <IdeaHelp attempt={attempt} problem={problem} />

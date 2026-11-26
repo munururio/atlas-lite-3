@@ -129,6 +129,8 @@ export default function BankPage() {
   useEffect(() => remember('treinar.filtros', { source, band, technique, type }), [source, band, technique, type])
   const recalledGroups = useRecalled<Record<string, boolean>>('treinar.grupos', {})
   const [groupsOpen] = useState(() => ({ ...recalledGroups }))
+  // a memória passa a ser a desta visita já ao abrir (sem isso, voltar sem tocar em grupo nenhum traria a de antes)
+  useEffect(() => remember('treinar.grupos', { ...groupsOpen }), [groupsOpen])
   const toggleGroup = (id: string, open: boolean) => {
     groupsOpen[id] = open
     remember('treinar.grupos', { ...groupsOpen })
