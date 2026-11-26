@@ -602,6 +602,7 @@ export function validateProblemV2(raw: unknown, origin: OlympicOrigin, knownSkil
     if (answer === undefined || raw.format === 'multipla-escolha' || raw.format === 'demonstracao') return fail('answerItems exige answer e formato resposta ou discursiva')
     const checked = validateAnswerItems(raw.answerItems)
     if (typeof checked === 'string') return fail(checked)
+    if (links.solutionKind === 'atlas' && checked.some(item => item.disputed)) return fail('answerItems.disputed não se aplica quando solutionKind é atlas')
     answerItems = checked
   }
   if (!vocabularyKey(raw.type, PROBLEM_TYPES)) return fail('type fora do vocabulário')

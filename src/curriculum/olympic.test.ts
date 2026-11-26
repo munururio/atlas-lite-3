@@ -283,6 +283,7 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
     ['solução atlas com review.from gabarito', p => { delete p.hints; p.links.solutionKind = 'atlas'; delete p.links.solution; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'gabarito' }, /review\.from.*gabarito/],
     ['review.from solucao-atlas com solutionKind oficial', p => { delete p.hints; p.review.from = 'solucao-atlas' }, /review\.from.*atlas/],
     ['solução atlas com dicas (mesmo ia-dupla e confiança média)', p => { p.links.solutionKind = 'atlas'; delete p.links.solution; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'solucao-atlas'; p.hints = ['Dica proibida.'] }, /hints/],
+    ['solução atlas com answerItems.disputed', p => { delete p.hints; p.links.solutionKind = 'atlas'; delete p.links.solution; p.content = { statement: 'Enunciado.', solution: 'Resolução.', credit: 'Crédito' }; p.review.from = 'solucao-atlas'; p.format = 'discursiva'; p.answer = '42'; p.answerItems = [{ label: 'a', accept: [{ type: 'number', value: '42' }], disputed: true }] }, /answerItems\.disputed/],
     ['revisão sem data', p => { p.review.at = '' }, /review.at/],
     ['uma passada com confiança alta', p => { delete p.hints; p.review.status = 'ia'; p.confidence = 'alta' }, /confidence/],
     ['dupla passada sem concordância', p => { delete p.hints; p.confidence = 'baixa' }, /confidence/],

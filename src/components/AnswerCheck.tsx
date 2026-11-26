@@ -7,9 +7,20 @@ import { cn } from '../lib/cn'
 import { ProblemSolution } from './OlympicItems'
 import { Button, inputClass } from './ui'
 
+/** Rótulo do botão de marcação manual de equivalência conforme a origem da solução. */
+export function claimButtonLabel(solutionKind?: OlympicProblem['solutionKind']): string {
+  return solutionKind === 'atlas'
+    ? 'Minha resposta equivale à solução produzida pelo Atlas'
+    : 'Minha resposta equivale à oficial'
+}
+
 /** O que cada item mostra depois de conferido. "Bateu" e "Não bateu" só saem de uma leitura segura; o resto é manual. */
-function feedbackOf(check: ItemCheck | undefined, claimed: boolean): string {
-  if (claimed) return 'Você marcou: sua resposta equivale à oficial.'
+export function feedbackOf(check: ItemCheck | undefined, claimed: boolean, solutionKind?: OlympicProblem['solutionKind']): string {
+  if (claimed) {
+    return solutionKind === 'atlas'
+      ? 'Você marcou: sua resposta equivale à solução produzida pelo Atlas.'
+      : 'Você marcou: sua resposta equivale à oficial.'
+  }
   switch (check?.status) {
     case 'bateu': return 'Bateu!'
     case 'nao-bateu': return 'Não bateu.'
@@ -158,12 +169,12 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
             {items.map((item, i) => {
               const check = at(checks, i)
               const isClaimed = !!at(claimed, i)
-              const feedback = feedbackOf(check, isClaimed)
+              const feedback = feedbackOf(check, isClaimed, problem.solutionKind)
               const canClaim = !isClaimed && (check?.status === 'nao-bateu' || check?.status === 'manual')
               const label = item.label ? `${item.label})` : ''
               const claimButton = canClaim && (
                 <Button variant="ghost" className="h-auto min-h-10 py-1.5" onClick={() => claim(i)}>
-                  Minha resposta equivale à oficial
+                  {claimButtonLabel(problem.solutionKind)}
                 </Button>
               )
               if (item.proof) {
