@@ -1093,6 +1093,7 @@ describe('com o banco atual', () => {
     const declared = { [COMB]: 'domino' as const, [EQ]: 'uso' as const }
     const forte = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte').map((p) => p.id).sort()
     expect(forte).toEqual([
+      'p-41',
       'p-31',
       'p-30',
       'p-29',

@@ -106,6 +106,7 @@ export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
     ? 'border border-line text-ink hover:border-violet/50'
     : 'text-mute underline-offset-2 hover:text-ink hover:underline')
   const localSolution = problem.content?.solution
+  const isAtlasSolution = problem.solutionKind === 'atlas'
   if (localSolution) return (
     <div className="w-full min-w-0">
       <button
@@ -120,9 +121,12 @@ export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
       >
         {open ? 'Ocultar a solução' : label}
       </button>
-      <div id={solutionId} role="region" aria-label="Solução" hidden={!open} className="mt-2 rounded-xl bg-raised p-3">
+      <div id={solutionId} role="region" aria-label={isAtlasSolution ? 'Solução produzida pelo Atlas' : 'Solução'} hidden={!open} className="mt-2 rounded-xl bg-raised p-3">
         {open && (
           <>
+            {isAtlasSolution && (
+              <p className="mb-2 text-label font-medium text-faint">Solução produzida pelo Atlas</p>
+            )}
             <ProblemText text={localSolution} figures={problem.content?.figures} />
             <ProblemLink problem={problem} />
           </>
