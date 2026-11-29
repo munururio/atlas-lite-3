@@ -11,7 +11,7 @@ import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { toast } from '../components/Toast'
 import { Button, ButtonLink, Card, chipClass, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
 import { cn } from '../lib/cn'
-import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
+import { attemptLabel, problemLabel, readyForChallenges, type Attempt, type InProgress, type OlympicProblem } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import { BAND_LABEL } from '../curriculum/evidence'
 import type { SkillStatus } from '../curriculum/knowledge'
@@ -45,18 +45,32 @@ const PreviewMemory = createContext<{ open: Set<string>; toggle: (problemId: str
 })
 
 /**
+ * O que a lista do Treinar deriva do estado uma vez só e entrega a cada cartão e grupo (PR5a): antes, cada um dos
+ * cartões montados (também os de grupos fechados) recalculava as habilidades e o banco e filtrava e ordenava todas as
+ * tentativas por conta própria.
+ */
+interface ListData {
+  /** tentativas de cada problema, da mais antiga para a mais recente (indexadas uma vez) */
+  attemptsOf: (problemId: string) => Attempt[]
+  inProgress: Record<string, InProgress>
+  /** pré-requisitos que ainda não chegaram aos desafios, por problema */
+  missingOf: (problem: OlympicProblem) => string[]
+  bankReady: boolean
+}
+
+const NO_ATTEMPTS: Attempt[] = []
+
+/**
  * Um problema na lista do Treinar: o que ele é, o enunciado para espiar e "Resolver", que abre o espaço de resolução
  * (PR4a, D2). Conferir, registrar, o histórico e os registros antigos ficam lá, iguais para Hoje, Treinar e Habilidade.
  */
-function ProblemCard({ problem }: { problem: OlympicProblem }) {
-  const { attempts, inProgress } = useOlympic()
-  const bank = useBank()
-  const { status } = useSkills()
+function ProblemCard({ problem, data }: { problem: OlympicProblem; data: ListData }) {
+  const { inProgress } = data
   const previews = useContext(PreviewMemory)
   const [statementOpen, setStatementOpen] = useState(() => previews.open.has(problem.id))
-  const mine = attempts.filter((a) => a.problemId === problem.id).sort((a, b) => a.at.localeCompare(b.at))
+  const mine = data.attemptsOf(problem.id)
   const last = mine.at(-1)
-  const missing = bank.status === 'ready' ? missingFor(problem, status) : []
+  const missing = data.bankReady ? data.missingOf(problem) : []
   const label = problemLabel(problem)
   return (
     <li data-problem-id={problem.id}>
@@ -102,7 +116,7 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
               onClick={() => {
                 dispatch({ type: 'removeProblem', problemId: problem.id })
                 // desfazer devolve o problema e as tentativas (a evidência delas)
-                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem, attempts: mine, inProgress: inProgress[problem.id] }) })
+                toast('Desafio removido', { label: 'Desfazer', onAction: () => dispatch({ type: 'addProblem', problem, attempts: [...mine], inProgress: inProgress[problem.id] }) })
               }}
               className="h-10 rounded-full px-3 text-body-sm text-faint hover:text-mute"
             >
@@ -116,9 +130,14 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
 }
 
 /** Seleção do Atlas por habilidade: as que têm desafio acessível agora vêm abertas. */
-function SkillGroup({ skillId, problems, open, onToggle }: { skillId: string; problems: OlympicProblem[]; open: boolean; onToggle: (open: boolean) => void }) {
-  const { status } = useSkills()
-  const ready = problems.filter((p) => !missingFor(p, status).length).length
+function SkillGroup({ skillId, problems, data, open, onToggle }: {
+  skillId: string
+  problems: OlympicProblem[]
+  data: ListData
+  open: boolean
+  onToggle: (open: boolean) => void
+}) {
+  const ready = problems.filter((p) => !data.missingOf(p).length).length
   return (
     <li>
       <details open={open} onToggle={(event) => onToggle(event.currentTarget.open)} className="group rounded-card border border-line/80 bg-surface shadow-card">
@@ -134,7 +153,7 @@ function SkillGroup({ skillId, problems, open, onToggle }: { skillId: string; pr
         </summary>
         <ul className="space-y-3 border-t border-line/70 p-3">
           {problems.map((p) => (
-            <ProblemCard key={p.id} problem={p} />
+            <ProblemCard key={p.id} problem={p} data={data} />
           ))}
         </ul>
       </details>
@@ -214,9 +233,27 @@ export default function BankPage() {
 
 function BankContent() {
   const goBack = useGoBack('/')
-  const { problems } = useOlympic()
+  const { problems, attempts, inProgress } = useOlympic()
   const bank = useBank()
   const { status } = useSkills()
+  // derivado uma vez por lista e passado para baixo (ver ListData)
+  const attemptsById = useMemo(() => {
+    const index = new Map<string, Attempt[]>()
+    for (const attempt of attempts) {
+      const list = index.get(attempt.problemId)
+      if (list) list.push(attempt)
+      else index.set(attempt.problemId, [attempt])
+    }
+    for (const list of index.values()) list.sort((a, b) => a.at.localeCompare(b.at))
+    return index
+  }, [attempts])
+  const missingById = useMemo(() => new Map(problems.map((p) => [p.id, missingFor(p, status)])), [problems, status])
+  const data: ListData = {
+    attemptsOf: (problemId) => attemptsById.get(problemId) ?? NO_ATTEMPTS,
+    inProgress,
+    missingOf: (problem) => missingById.get(problem.id) ?? missingFor(problem, status),
+    bankReady: bank.status === 'ready',
+  }
   const location = useLocation()
   const navigationType = useNavigationType()
   const [params, setParams] = useSearchParams()
@@ -277,21 +314,39 @@ function BankContent() {
     let settled = 0
     let height = -1
     let handle = 0
+    let stopped = false
+    /** onde a página parou depois da última rolagem da lista (já limitada pela altura da página) */
+    let landed: number | undefined
+    // enquanto a lista devolve a rolagem, ela é a única a mexer nela: a ancoragem automática do navegador fica desligada
+    // (a lista já mantém o cartão no lugar a cada quadro) e qualquer outra rolagem encerra a devolução
+    const root = document.documentElement
+    const anchoring = root.style.overflowAnchor
+    root.style.overflowAnchor = 'none'
     const stop = () => {
+      if (stopped) return
+      stopped = true
       cancelAnimationFrame(handle)
+      root.style.overflowAnchor = anchoring
       for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.removeEventListener(type, stop)
     }
     for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.addEventListener(type, stop, { passive: true })
     const step = () => {
+      if (stopped) return
+      // alguém rolou a página desde o último passo (um script, o foco, o navegador): a rolagem é dele, a lista para
+      if (landed !== undefined && Math.abs(window.scrollY - landed) > 1) return stop()
       const y = target()
       window.scrollTo(0, y)
+      landed = window.scrollY
       const grown = document.documentElement.scrollHeight !== height
       height = document.documentElement.scrollHeight
       settled = Math.abs(window.scrollY - y) <= 1 && !grown ? settled + 1 : 0
       if (settled >= 6 || ++frame > 180) return stop()
       handle = requestAnimationFrame(step)
     }
-    step()
+    // sem disputar com o roteador: o ScrollRestoration (no AppShell) devolve a rolagem salva no efeito dele, que roda
+    // depois deste no mesmo commit. O primeiro passo da lista vem logo depois (microtarefa, ainda antes de pintar), e
+    // daí em diante só a lista mexe na rolagem, até assentar ou até outra rolagem tomar a frente
+    queueMicrotask(step)
     return stop
   }, [bank.status])
 
@@ -405,7 +460,7 @@ function BankContent() {
             // com busca, a resposta é uma lista direta, na ordem dos grupos
             <ul className="mt-3 space-y-3">
               {groups.flatMap((g) => g.problems).map((p) => (
-                <ProblemCard key={p.id} problem={p} />
+                <ProblemCard key={p.id} problem={p} data={data} />
               ))}
             </ul>
           ) : (
@@ -415,8 +470,9 @@ function BankContent() {
                   key={g.skillId}
                   skillId={g.skillId}
                   problems={g.problems}
+                  data={data}
                   // aberto de saída: com desafio acessível agora, a habilidade do link de cadastro, ou tudo com o filtro de habilidade
-                  open={groupsOpen[g.skillId] ?? (g.skillId === linkSkill || !!filters.habilidade || g.problems.some((p) => !missingFor(p, status).length))}
+                  open={groupsOpen[g.skillId] ?? (g.skillId === linkSkill || !!filters.habilidade || g.problems.some((p) => !data.missingOf(p).length))}
                   onToggle={(open) => toggleGroup(g.skillId, open)}
                 />
               ))}
@@ -445,7 +501,7 @@ function BankContent() {
           {personal.length ? (
             <ul className="mt-3 space-y-3">
               {personal.map((p) => (
-                <ProblemCard key={p.id} problem={p} />
+                <ProblemCard key={p.id} problem={p} data={data} />
               ))}
             </ul>
           ) : active ? (
