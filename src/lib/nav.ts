@@ -37,11 +37,30 @@ function historyIndex(): number {
   return typeof idx === 'number' ? idx : 0
 }
 
+/**
+ * Um "Voltar" pedido pelo próprio app (um botão Voltar, sair da questão), e não pelo botão ou gesto do sistema: um painel
+ * aberto não o intercepta (ver `useCloseOnBack` no Sheet). Vale para o próximo retorno, por pouco tempo.
+ */
+let appBackUntil = 0
+
+export function markAppBack() {
+  appBackUntil = Date.now() + 1000
+}
+
+/** O retorno em curso foi pedido pelo app (e consome a marca). */
+export function takeAppBack(): boolean {
+  const marked = Date.now() <= appBackUntil
+  appBackUntil = 0
+  return marked
+}
+
 /** Volta no histórico quando há uma tela do app antes desta; senão vai para o destino lógico. */
 export function useGoBack(fallback: string) {
   const navigate = useNavigate()
   return useCallback(() => {
-    if (historyIndex() > 0) navigate(-1)
-    else navigate(fallback, { replace: true })
+    if (historyIndex() > 0) {
+      markAppBack()
+      navigate(-1)
+    } else navigate(fallback, { replace: true })
   }, [navigate, fallback])
 }
