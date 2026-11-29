@@ -21,27 +21,55 @@ interface SheetProps {
 /**
  * O botão ou gesto Voltar do sistema com o painel aberto fecha o painel e fica na tela (PR5b). O retorno é bloqueado pelo
  * roteador, que desfaz o passo no histórico: nenhuma entrada a mais é criada, e o próximo Voltar sai da tela como
- * sempre. Um "Voltar" pedido pelo próprio app (lib/nav) passa direto. Limites: a primeira tela aberta (sem tela do app
- * antes) não tem para onde voltar dentro do app, e o Voltar do sistema sai dele; numa entrada colada ou editada à mão,
- * o Voltar também segue normal.
+ * sempre. Só o Voltar: o Avançar segue normal. Um "Voltar" pedido pelo próprio app (lib/nav) passa direto. Limites: a
+ * primeira tela aberta (sem tela do app antes) não tem para onde voltar dentro do app, e o Voltar do sistema sai dele;
+ * numa entrada colada ou editada à mão, o Voltar também segue normal.
  */
 function CloseOnBack({ onClose }: { onClose: () => void }) {
   const close = useRef(onClose)
   close.current = onClose
-  // o roteador só consegue desfazer o passo quando as duas entradas do histórico são dele (têm índice); numa entrada
-  // colada ou editada à mão, desfazer viraria recarregar a página: aí o Voltar segue normal
-  const indexed = useRef(hasIndex())
-  const blocker = useBlocker(({ historyAction }) => historyAction === 'POP' && indexed.current && hasIndex() && !takeAppBack())
+  // a posição da entrada em que o painel abriu. O roteador só consegue desfazer o passo quando as duas entradas do
+  // histórico são dele (têm índice); numa entrada colada ou editada à mão, desfazer viraria recarregar a página: aí o
+  // Voltar segue normal. E só um destino antes desta entrada é um Voltar (depois dela, é o Avançar)
+  const opened = useRef(historyIndex())
+  const blocker = useBlocker(({ historyAction }) => {
+    if (historyAction !== 'POP' || opened.current === undefined) return false
+    const next = historyIndex()
+    return next !== undefined && next < opened.current && !takeAppBack()
+  })
+  // o fechamento à espera do retorno do roteador; desmontado antes (a tela saiu), não fecha mais nada
+  const pending = useRef<(() => void) | null>(null)
+  useEffect(() => () => pending.current?.(), [])
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     blocker.reset()
-    close.current()
+    // o roteador desfaz o passo com um `history.go` que só termina depois: fechar antes disso faria a limpeza do painel
+    // (um `replace` na URL, como tirar `nova=1`) cair na entrada anterior, apagando-a. Fecha quando a entrada do painel
+    // voltar a ser a atual (o `popstate` desse retorno); um teto cobre um retorno que não chegue
+    let done = false
+    const stop = () => {
+      done = true
+      pending.current = null
+      window.removeEventListener('popstate', finish)
+      window.clearTimeout(timer)
+    }
+    const finish = () => {
+      if (done) return
+      stop()
+      close.current()
+    }
+    window.addEventListener('popstate', finish)
+    const timer = window.setTimeout(finish, 1000)
+    pending.current = stop
   }, [blocker])
   return null
 }
 
-/** A entrada atual do histórico foi criada pelo roteador (tem índice). */
-const hasIndex = () => typeof (window.history.state as { idx?: unknown } | null)?.idx === 'number'
+/** A posição da entrada atual no histórico, quando ela foi criada pelo roteador (tem índice). */
+const historyIndex = (): number | undefined => {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  return typeof idx === 'number' ? idx : undefined
+}
 
 /**
  * Folha inferior no celular, diálogo centralizado no desktop. Entra com o fundo esmaecendo e o painel subindo; sai do

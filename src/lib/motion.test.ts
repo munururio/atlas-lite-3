@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { PAGE_MOTION, pageMotion } from './motion'
-import { markAppBack, takeAppBack } from './nav'
+import { markAppBack, settleAppBack, takeAppBack } from './nav'
 
 // PR5b: qual transição cada navegação ganha, e que todas são curtas e só de opacidade/transform
 const TABS = ['/', '/treinar', '/aprender', '/evolucao']
@@ -49,11 +49,22 @@ describe('Voltar pedido pelo app', () => {
   it('a marca vale para o próximo retorno, uma vez, por pouco tempo', () => {
     vi.useFakeTimers()
     expect(takeAppBack()).toBe(false)
-    markAppBack()
+    markAppBack('k1')
     expect(takeAppBack()).toBe(true)
     expect(takeAppBack(), 'consumida').toBe(false)
-    markAppBack()
+    markAppBack('k1')
     vi.advanceTimersByTime(1500)
     expect(takeAppBack(), 'expirada').toBe(false)
+  })
+
+  it('achado 2: a marca não sobrevive a uma navegação que nenhum painel consumiu', () => {
+    markAppBack('questao')
+    // o roteador avisa outras mudanças ainda na mesma entrada: a marca continua
+    settleAppBack('questao')
+    expect(takeAppBack()).toBe(true)
+    markAppBack('questao')
+    // o retorno chegou à lista sem painel aberto: ninguém consumiu, e a marca sai
+    settleAppBack('lista')
+    expect(takeAppBack(), 'um Voltar do sistema logo depois, com um painel aberto, não é confundido').toBe(false)
   })
 })
