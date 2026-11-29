@@ -1,5 +1,5 @@
 import type { OlympicProblem } from '../curriculum/olympic'
-import { problemLabel } from '../curriculum/olympic'
+import { PROBLEM_FIGURE_MARKER, problemLabel } from '../curriculum/olympic'
 import { skillById } from '../curriculum/skills'
 import { normalize } from './text'
 
@@ -58,24 +58,61 @@ export const matchesSkill = (problem: OlympicProblem, skillId: string) => !skill
 /** sem acento nem maiúscula, e "1ª" vira "1a" (quem digita no celular raramente acha o ª) */
 const fold = (value: string) => normalize(value.normalize('NFKD'))
 
-/** O texto em que a busca procura: a referência (fonte, ano, nível, fase, número), as habilidades e o enunciado. */
-export function searchText(problem: OlympicProblem): string {
-  const skills = [...problem.skills, ...problem.requires].map((id) => skillById.get(id)?.name ?? id)
-  const content = problem.content ? [problem.content.statement, ...(problem.content.choices ?? [])] : []
-  return fold([problemLabel(problem), ...skills, ...content].join(' \n '))
+/**
+ * O que é só apresentação sai do texto procurado: o marcador de figura (`[[fig:2]]`), os comandos do LaTeX
+ * (`\displaystyle`, `\frac`…), o nome e as colunas dos ambientes (`\begin{array}{c|c}`). O conteúdo fica: `\text{área}`
+ * vira "área" e `\frac{1}{2}`, "1 2".
+ */
+function plainText(value: string): string {
+  return value
+    .replace(new RegExp(PROBLEM_FIGURE_MARKER, 'g'), ' ')
+    .replace(/\\(?:begin|end)\{[^}]*\}(?:\{[^}]*\})?/g, ' ')
+    .replace(/\\[a-zA-Z]+/g, ' ')
 }
 
 /**
- * Cada palavra da busca precisa aparecer (sem diferença de acento e de maiúscula). Um número casa só com o número
- * inteiro: "16" acha a "Questão 16", não a 160 nem um "2016".
+ * Palavras e números. Um número com vírgula ou ponto entre dígitos é um número só ("33,40", "1.000"); a pontuação em
+ * volta não conta ("Olimpíada," e "16." viram "olimpíada" e "16").
  */
-export function searchMatcher(query: string): (text: string) => boolean {
-  const words = fold(query).split(/\s+/).filter(Boolean)
-  if (!words.length) return () => true
-  const tests = words.map((word) => {
-    if (!/^\d+$/.test(word)) return (text: string) => text.includes(word)
-    const whole = new RegExp(`(^|\\D)${word}(\\D|$)`)
-    return (text: string) => whole.test(text)
+const TOKEN = /[\p{L}\p{N}]+(?:[.,]\p{N}+)*/gu
+const NUMBER = /^\p{N}+(?:[.,]\p{N}+)*$/u
+
+/** Um número na forma de comparar: sem separador de milhar ("1.000" → "1000") e com ponto decimal ("33,40" → "33.40"). */
+function numberKey(token: string): string {
+  const withoutThousands = /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(token) ? token.replace(/\./g, '') : token
+  return withoutThousands.replace(/,/g, '.')
+}
+
+const tokens = (value: string) => fold(value).match(TOKEN) ?? []
+
+/** O que a busca consulta em um problema: as palavras (para casar por trecho) e os números (para casar inteiros). */
+export interface SearchIndex {
+  words: string[]
+  numbers: Set<string>
+}
+
+/** O texto em que a busca procura: a referência (fonte, ano, nível, fase, número), as habilidades e o enunciado. */
+export function searchIndex(problem: OlympicProblem): SearchIndex {
+  const skills = [...problem.skills, ...problem.requires].map((id) => skillById.get(id)?.name ?? id)
+  const content = problem.content ? [problem.content.statement, ...(problem.content.choices ?? [])].map(plainText) : []
+  const words = tokens([problemLabel(problem), ...skills, ...content].join(' \n '))
+  return { words, numbers: new Set(words.filter((t) => NUMBER.test(t)).map(numberKey)) }
+}
+
+/**
+ * Cada termo da busca precisa aparecer (sem diferença de acento, de maiúscula e da pontuação em volta). Uma palavra
+ * casa por trecho ("princ" acha "princípio"); um número casa só inteiro: "16" acha a "Questão 16", não a 160, nem
+ * "2016", nem "16,5"; "33,40" e "33.40" acham a alternativa 33,40.
+ */
+export function searchMatcher(query: string): (index: SearchIndex) => boolean {
+  const terms = tokens(query)
+  if (!terms.length) return () => true
+  const tests = terms.map((term) => {
+    if (NUMBER.test(term)) {
+      const key = numberKey(term)
+      return (index: SearchIndex) => index.numbers.has(key)
+    }
+    return (index: SearchIndex) => index.words.some((word) => word.includes(term))
   })
-  return (text) => tests.every((test) => test(text))
+  return (index) => tests.every((test) => test(index))
 }

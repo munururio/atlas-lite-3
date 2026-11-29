@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { OlympicProblem } from '../curriculum/olympic'
-import { EMPTY_FILTERS, hasFilters, matchesSkill, readFilters, searchMatcher, searchText, writeFilters } from './treinarFilters'
+import { EMPTY_FILTERS, hasFilters, matchesSkill, readFilters, searchMatcher, searchIndex, writeFilters } from './treinarFilters'
 
 const problem = (over: Partial<OlympicProblem> = {}): OlympicProblem => ({
   id: 'p-43',
@@ -60,7 +60,7 @@ describe('habilidade', () => {
 })
 
 describe('busca por texto', () => {
-  const text = searchText(problem())
+  const text = searchIndex(problem())
   const finds = (query: string) => searchMatcher(query)(text)
 
   it('acha pela fonte, pelo ano, pelo número, pela habilidade e pelo enunciado, sem acento nem maiúscula', () => {
@@ -77,7 +77,7 @@ describe('busca por texto', () => {
   })
 
   it('um número casa só inteiro', () => {
-    const q19 = searchText(problem({ source: { competition: 'Olimpíada Exemplo', year: 2007, level: 'Nível 1', phase: '1ª fase', number: '23' }, content: undefined }))
+    const q19 = searchIndex(problem({ source: { competition: 'Olimpíada Exemplo', year: 2007, level: 'Nível 1', phase: '1ª fase', number: '23' }, content: undefined }))
     expect(searchMatcher('23')(q19)).toBe(true)
     expect(searchMatcher('3')(q19)).toBe(false)
     expect(searchMatcher('200')(q19)).toBe(false)
@@ -85,8 +85,44 @@ describe('busca por texto', () => {
   })
 
   it('"1a fase" acha "1ª fase"; busca vazia acha tudo', () => {
-    const q19 = searchText(problem({ source: { competition: 'Olimpíada Exemplo', year: 2007, phase: '1ª fase', number: '23' } }))
+    const q19 = searchIndex(problem({ source: { competition: 'Olimpíada Exemplo', year: 2007, phase: '1ª fase', number: '23' } }))
     expect(searchMatcher('1a fase')(q19)).toBe(true)
     expect(searchMatcher('   ')(q19)).toBe(true)
+  })
+
+  it('decimais e milhar: "33" não acha a alternativa 33,40; "33,40" e "33.40" acham; "1000" acha "1.000"', () => {
+    const q = searchIndex(problem({ content: { statement: 'Qual o valor, em reais?', choices: ['33,40', '1.000', '2,5'], credit: 'Vestibular Exemplo' } }))
+    expect(searchMatcher('33')(q)).toBe(false)
+    expect(searchMatcher('40')(q)).toBe(false)
+    expect(searchMatcher('33,40')(q)).toBe(true)
+    expect(searchMatcher('33.40')(q)).toBe(true)
+    expect(searchMatcher('1000')(q)).toBe(true)
+    expect(searchMatcher('1.000')(q)).toBe(true)
+    expect(searchMatcher('2.5')(q)).toBe(true)
+    expect(searchMatcher('5')(q)).toBe(false)
+  })
+
+  it('marcador de figura e comandos do LaTeX não entram na busca; o conteúdo deles entra', () => {
+    const q = searchIndex(problem({
+      requires: [],
+      content: {
+        statement: String.raw`Observe o desenho [[fig:2]]. Calcule $\displaystyle \frac{7}{9}$ da \text{área} \begin{array}{c|c} x & y \end{array}`,
+        credit: 'Olimpíada Modelo',
+      },
+    }))
+    expect(searchMatcher('2')(q)).toBe(false)
+    expect(searchMatcher('fig')(q)).toBe(false)
+    expect(searchMatcher('displaystyle')(q)).toBe(false)
+    expect(searchMatcher('frac')(q)).toBe(false)
+    expect(searchMatcher('array')(q)).toBe(false)
+    expect(searchMatcher('area 7 9')(q)).toBe(true)
+    expect(searchMatcher('desenho')(q)).toBe(true)
+  })
+
+  it('a pontuação da consulta não atrapalha: "Olimpíada Exemplo, 2007 NÍVEL 1 1a fase 23." acha a questão', () => {
+    const q19 = searchIndex(problem({ source: { competition: 'Olimpíada Exemplo', year: 2007, level: 'Nível 1', phase: '1ª fase', number: '23' }, content: undefined }))
+    expect(searchMatcher('Olimpíada Exemplo, 2007 NÍVEL 1 1a fase 23.')(q19)).toBe(true)
+    expect(searchMatcher('olimpíada exemplo; 2007 — questão 23!')(q19)).toBe(true)
+    expect(searchMatcher('Olimpíada Exemplo, 2007 nível 2')(q19)).toBe(false)
   })
 })
