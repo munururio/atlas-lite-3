@@ -35,20 +35,30 @@ export default function ProblemPage() {
  * "Próximo da sessão". Uma ação principal por vez: antes do registro, o atalho até ele; depois, seguir em frente.
  */
 function ProblemPageContent() {
+  // o plano só serve ao problema aberto pela sessão de hoje ("Próximo da sessão", o andamento, trocar o problema):
+  // aberto pelo Treinar ou pela Habilidade, a tela não calcula o plano
+  const [params] = useSearchParams()
+  return contextOf(params).from === 'hoje' ? <FromTodaySession /> : <ProblemScreen />
+}
+
+function FromTodaySession() {
+  const plans = usePlans()
+  return <ProblemScreen action={nextAction(plans)} />
+}
+
+function ProblemScreen({ action }: { action?: ReturnType<typeof nextAction> }) {
   const { problemId = '' } = useParams()
   const [params] = useSearchParams()
   const context = contextOf(params)
   const navigate = useNavigate()
   const goBack = useGoBack(contextPath(context))
   const bank = useBank()
-  const plans = usePlans()
   const { problems, attempts, inProgress } = useOlympic()
   const registerId = `registro-${useId().replace(/:/g, '')}`
   const titleRef = useRef<HTMLHeadingElement>(null)
 
   const problem = problems.find((p) => p.id === problemId)
   const classification = bank.classifications.find((c) => c.id === problemId)
-  const action = context.from === 'hoje' ? nextAction(plans) : undefined
   const session = action?.kind === 'session' ? action : undefined
   const isThis = (t: Parameters<typeof isSessionProblem>[0]) => isSessionProblem(t) && problemIdOf(t) === problemId
   const task = session?.session.tasks.find(isThis)

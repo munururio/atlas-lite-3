@@ -47,7 +47,9 @@ function Row({ label, children }: { label: string; children: ReactNode }) {
 }
 
 export default function SkillPage() {
-  return <BankBoundary fullPage><SkillPageContent /></BankBoundary>
+  // uma habilidade, um estado: abrir outra habilidade a partir desta recomeça a tela
+  const { skillId = '' } = useParams()
+  return <BankBoundary fullPage><SkillPageContent key={skillId} /></BankBoundary>
 }
 
 function SkillPageContent() {

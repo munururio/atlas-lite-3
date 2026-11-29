@@ -5,12 +5,12 @@ import { isAvailable, missingPrerequisites, STAGE_STEP } from '../curriculum/kno
 import { AREAS, skillById } from '../curriculum/skills'
 import type { Skill } from '../curriculum/types'
 import { cn } from '../lib/cn'
-import { useSkills } from '../state/skills'
+import { useSkills, type SkillsView } from '../state/skills'
 import { StageBadge } from './SkillMeta'
 import { ButtonLink, Card, Eyebrow } from './ui'
 
-function SkillRow({ skill }: { skill: Skill }) {
-  const view = useSkills()
+// a visão das habilidades é calculada uma vez pela lista (SkillsOverview) e chega a cada linha por props (PR5a)
+function SkillRow({ skill, view }: { skill: Skill; view: SkillsView }) {
   const status = view.status.get(skill.id)!
   const missing = missingPrerequisites(skill, (id) => view.status.get(id))
   const hint = !status.assessed
@@ -35,7 +35,7 @@ function SkillRow({ skill }: { skill: Skill }) {
   )
 }
 
-function Group({ id, title, skills, priority }: { id: string; title: string; skills: Skill[]; priority?: boolean }) {
+function Group({ id, title, skills, view, priority }: { id: string; title: string; skills: Skill[]; view: SkillsView; priority?: boolean }) {
   return (
     <section aria-labelledby={`skills-${id}`}>
       <div className="mb-3 flex items-baseline justify-between px-1">
@@ -47,7 +47,7 @@ function Group({ id, title, skills, priority }: { id: string; title: string; ski
       </div>
       <ul className="overflow-hidden rounded-card border border-line/80 bg-surface shadow-card [&>li+li]:border-t [&>li+li]:border-line/70">
         {skills.map((skill) => (
-          <SkillRow key={skill.id} skill={skill} />
+          <SkillRow key={skill.id} skill={skill} view={view} />
         ))}
       </ul>
     </section>
@@ -86,7 +86,8 @@ export function StartingPoint({ onboarded }: { onboarded: boolean }) {
 
 /** Habilidades por área, com o estágio de cada uma. As complementares (escolares) ficam no fim. */
 export function SkillsOverview() {
-  const { skills, knowledge } = useSkills()
+  const view = useSkills()
+  const { skills, knowledge } = view
   const complementary = skills.filter((s) => s.weight === 1)
   return (
     <div>
@@ -100,9 +101,10 @@ export function SkillsOverview() {
             title={area.name}
             priority={area.priority}
             skills={skills.filter((s) => s.area === area.id && s.weight >= 2)}
+            view={view}
           />
         ))}
-        <Group id="complementares" title="Complementares (escola)" skills={complementary} />
+        <Group id="complementares" title="Complementares (escola)" skills={complementary} view={view} />
       </div>
 
       <Eyebrow className="mt-10 px-1 text-center normal-case tracking-normal">

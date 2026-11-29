@@ -1,6 +1,7 @@
 import { History } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { attemptLabel, type OlympicProblem } from '../curriculum/olympic'
+import { roundOf, useDraftEpoch } from '../lib/answerDraft'
 import { useOlympic } from '../state/olympic'
 import { AnswerCheck } from './AnswerCheck'
 import { AttemptButtons, AttemptFollowUp, ProblemLink, ProblemSolution, ProblemWarning } from './OlympicItems'
@@ -29,7 +30,7 @@ function BlockTitle({ id, step, children }: { id: string; step?: number; childre
 
 /**
  * O espaço de resolução (PR4a): a mesma composição para o problema vindo de Hoje, de Treinar ou da Habilidade. Ler
- * (aviso oficial sempre à vista, enunciado e referência), conferir (`AnswerCheck`, intocado por dentro), pedir ajuda e
+ * (aviso oficial sempre à vista, enunciado e referência), conferir (`AnswerCheck`, com o rascunho da sessão), pedir ajuda e
  * registrar (`AttemptButtons`), o 2º toque (`AttemptFollowUp`), o histórico e os registros antigos excluídos.
  *
  * Nenhuma gravação nasce aqui: as únicas ações são as que os componentes de sempre já despacham.
@@ -46,6 +47,8 @@ export function ProblemWorkspace({
   extra?: ReactNode
 }) {
   const { attempts, excluded, inProgress } = useOlympic()
+  // a época do progresso entra na rodada do rascunho: apagar ou restaurar o progresso (em qualquer aba) encerra a rodada
+  const epoch = useDraftEpoch()
   const mine = attempts.filter((a) => a.problemId === problem.id).sort((a, b) => a.at.localeCompare(b.at))
   const old = excluded.filter((a) => a.problemId === problem.id).length
   const helpOpen = inProgress[problem.id]?.help === 'solucao'
@@ -89,7 +92,8 @@ export function ProblemWorkspace({
           {/* a borda e o respiro da conferência viram o cartão, e o título dela fica só para leitores de tela (o bloco já tem
               o seu); nada muda dentro dela */}
           <div className="rounded-card border border-line/60 bg-surface p-5 shadow-card [&>div]:border-y-0 [&>div]:py-0 [&>div>h3]:sr-only">
-            <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={helpOpen} onAllMatched={onAllMatched} />
+            {/* `round` liga o rascunho da sessão (PR5a): a resposta volta ao reabrir a questão, até a rodada mudar (registro) */}
+            <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={helpOpen} onAllMatched={onAllMatched} round={roundOf(mine.map((a) => a.id), epoch)} />
           </div>
         </section>
       )}

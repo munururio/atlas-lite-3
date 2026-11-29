@@ -8,6 +8,7 @@ import { COURSE_SOURCE } from '../data/courseCatalog'
 import type { Module, StudyItem } from '../data/types'
 import { useGoBack } from '../lib/nav'
 import { normalize } from '../lib/text'
+import { useRemembered } from '../lib/viewMemory'
 import { progressOf, useCatalog } from '../state/catalog'
 import { useAtlasState } from '../state/store'
 
@@ -21,7 +22,8 @@ export default function LibraryPage() {
   const state = useAtlasState()
   const catalog = useCatalog()
   const goBack = useGoBack('/aprender')
-  const [query, setQuery] = useState('')
+  // a busca volta como estava quando você volta de um módulo; aberta de novo (pelo Aprender ou por um link), vazia
+  const [query, setQuery] = useRemembered('aprender.biblioteca.busca', '')
   const [creating, setCreating] = useState(false)
 
   const groups = useMemo(() => {

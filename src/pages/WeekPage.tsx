@@ -1,6 +1,5 @@
 import { BankBoundary } from '../components/BankBoundary'
 import { CircleAlert, GraduationCap } from 'lucide-react'
-import { useState } from 'react'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { TODAY_COLUMNS, TODAY_FRAME, TodayHeader } from '../components/TodayHeader'
 import { toast } from '../components/Toast'
@@ -9,6 +8,7 @@ import { DIFFICULTY_LABEL } from '../data/exams'
 import { cn } from '../lib/cn'
 import { addDaysToKey, dateFromKey, weekdayOfKey } from '../lib/dateKey'
 import { presentPlannerMessage } from '../lib/plannerText'
+import { useRemembered } from '../lib/viewMemory'
 import { usePlans, type Plans } from '../planner/plans'
 import type { MathSession, WeeklyPlan } from '../planner/types'
 import { useExams } from '../state/examStore'
@@ -72,7 +72,8 @@ function AvailabilitySwitch({ date, unavailable }: { date: string; unavailable: 
 function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today: string }) {
   const state = useAtlasState()
   const exams = useExams()
-  const [expanded, setExpanded] = useState(false)
+  // as atividades a mais de um dia ficam à mostra nas idas e vindas desta visita (um detalhe, Hoje ⇄ Semana)
+  const [expanded, setExpanded] = useRemembered(`hoje.semana.dia.${date}`, false, 'visit')
   const session = plan.sessions.find((s) => s.date === date)
   const blocks = plan.schoolBlocks.filter((b) => b.date === date)
   const dayExams = exams.filter((e) => e.date === date && !e.done)
@@ -163,7 +164,9 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
 
 export default function WeekPage() {
   const plans = usePlans()
-  const [which, setWhich] = useState<'current' | 'next'>('current')
+  // "Esta" ou "Próxima" continua escolhida enquanto durar a visita a Hoje: voltando de um detalhe e nas idas e vindas
+  // Hoje ⇄ Semana. Entrar em Hoje vindo de outra aba começa em "Esta"
+  const [which, setWhich] = useRemembered<'current' | 'next'>('hoje.semana', 'current', 'visit')
   return (
     <Page width="wide">
       <div className={TODAY_FRAME}>
