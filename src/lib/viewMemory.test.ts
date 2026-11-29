@@ -1,14 +1,28 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 import { tabOf } from './nav'
-import { noteNavigation, recall, remember, resetViewMemory } from './viewMemory'
+import { noteNavigation, recall, remember, resetViewMemory, type Scope } from './viewMemory'
 
-// PR5a: a memória de interface de cada aba dura a visita; voltar nunca esquece, entrar vindo de outra aba começa de novo
+// PR5a: a memória de interface é por entrada do histórico e por visita de aba. Entrar numa aba vindo de outra começa uma
+// visita nova (no padrão); voltar devolve cada entrada à visita dela, mesmo uma entrada antiga; nada é apagado.
+type Loc = { key: string; pathname: string }
 let n = 0
-const go = (pathname: string, action: 'POP' | 'PUSH' | 'REPLACE') => noteNavigation({ pathname, key: `k${++n}` }, action)
+/** navega e devolve a entrada (a localização) em que se chegou */
+const go = (pathname: string, action: 'POP' | 'PUSH' | 'REPLACE', key = `k${++n}`): Loc => {
+  const location = { key, pathname }
+  noteNavigation(location, action)
+  return location
+}
+/** volta a uma entrada já visitada */
+const back = (location: Loc) => {
+  noteNavigation(location, 'POP')
+  return location
+}
+const get = <T,>(key: string, fallback: T, scope: Scope, at: Loc, type = 'POP') => recall(key, fallback, scope, at, type)
 
+let home: Loc
 beforeEach(() => {
   resetViewMemory()
-  go('/', 'POP')
+  home = go('/', 'POP', 'default')
 })
 
 describe('tabOf: a aba de cada tela', () => {
@@ -31,47 +45,95 @@ describe('tabOf: a aba de cada tela', () => {
   })
 })
 
-describe('memória por visita de aba', () => {
-  it('"return" só volta num retorno; "visit" também nas idas e vindas dentro da aba', () => {
-    remember('hoje.semana', 'next')
-    go('/semana', 'PUSH')
-    expect(recall('hoje.semana', 'current', 'return', 'PUSH')).toBe('current')
-    expect(recall('hoje.semana', 'current', 'visit', 'PUSH')).toBe('next')
-    expect(recall('hoje.semana', 'current', 'return', 'POP')).toBe('next')
+describe('memória por entrada e por visita', () => {
+  it('"return" só volta num retorno àquela entrada; "visit" também nas idas e vindas dentro da aba', () => {
+    const week = go('/semana', 'PUSH')
+    remember('hoje.semana', 'next', 'visit', week)
+    remember('aprender.x', 'y', 'return', week)
+    const today = go('/', 'PUSH')
+    expect(get('hoje.semana', 'current', 'visit', today, 'PUSH'), 'Hoje, na mesma visita').toBe('next')
+    expect(get('aprender.x', '', 'return', today, 'POP'), '"return" é da entrada, não da visita').toBe('')
+    const week2 = go('/semana', 'PUSH')
+    expect(get('aprender.x', '', 'return', week2, 'PUSH'), 'outra entrada da mesma tela, sem ser retorno').toBe('')
+    back(week)
+    expect(get('aprender.x', '', 'return', week, 'POP')).toBe('y')
+    expect(get('aprender.x', '', 'return', week, 'PUSH'), '"return" só num retorno').toBe('')
   })
 
-  it('Hoje ⇄ Semana e um detalhe aberto de lá não esquecem nada', () => {
-    remember('hoje.roteiro', true)
+  it('Hoje ⇄ Semana e um detalhe aberto de lá continuam na mesma visita', () => {
+    remember('hoje.roteiro', true, 'visit', home)
     go('/semana', 'PUSH')
-    go('/', 'PUSH')
+    const today = go('/', 'PUSH')
     go('/treinar/p1', 'PUSH')
     go('/estudar/i1', 'REPLACE')
-    go('/', 'POP')
-    expect(recall('hoje.roteiro', false, 'visit', 'POP')).toBe(true)
+    back(today)
+    expect(get('hoje.roteiro', false, 'visit', today)).toBe(true)
   })
 
-  it('entrar numa aba vindo de outra (barra ou link) começa uma visita nova só daquela aba', () => {
-    remember('hoje.roteiro', true)
-    remember('aprender.biblioteca.busca', 'pfc')
-    go('/aprender', 'PUSH')
-    expect(recall('aprender.biblioteca.busca', '', 'return', 'POP'), 'a aba de destino esquece').toBe('')
-    remember('aprender.biblioteca.busca', 'raiz')
-    go('/', 'PUSH')
-    expect(recall('hoje.roteiro', false, 'visit', 'PUSH')).toBe(false)
-    expect(recall('aprender.biblioteca.busca', '', 'return', 'POP'), 'a aba de origem guarda até a próxima visita').toBe('raiz')
+  it('entrar numa aba vindo de outra (barra ou link) começa uma visita nova, no padrão', () => {
+    remember('hoje.roteiro', true, 'visit', home)
+    const learn = go('/aprender', 'PUSH')
+    remember('aprender.algo', 1, 'visit', learn)
+    const today = go('/', 'PUSH')
+    expect(get('hoje.roteiro', false, 'visit', today, 'PUSH'), 'Hoje de novo, visita nova').toBe(false)
+    const learn2 = go('/aprender', 'PUSH')
+    expect(get('aprender.algo', 0, 'visit', learn2, 'PUSH'), 'Aprender de novo, visita nova').toBe(0)
   })
 
-  it('voltar para outra aba (Voltar do app ou do celular) não esquece', () => {
-    remember('hoje.semana', 'next')
+  it('voltar para outra aba (Voltar do app ou do celular) devolve a visita dela', () => {
+    const week = go('/semana', 'PUSH')
+    remember('hoje.semana', 'next', 'visit', week)
     go('/treinar', 'PUSH')
-    go('/', 'POP')
-    expect(recall('hoje.semana', 'current', 'visit', 'POP')).toBe('next')
+    expect(get('hoje.semana', 'current', 'visit', back(week))).toBe('next')
+  })
+
+  it('achado 3 (visit): uma visita nova não apaga a entrada antiga — Semana/Próxima → Treinar → Hoje pela barra → Voltar 2×', () => {
+    const week = go('/semana', 'PUSH')
+    remember('hoje.semana', 'next', 'visit', week)
+    const train = go('/treinar', 'PUSH')
+    const today = go('/', 'PUSH')
+    expect(get('hoje.semana', 'current', 'visit', today, 'PUSH'), 'a visita nova abre no padrão').toBe('current')
+    remember('hoje.semana', 'current', 'visit', today)
+    back(train)
+    expect(get('hoje.semana', 'current', 'visit', back(week)), 'a entrada antiga continua com "Próxima"').toBe('next')
+  })
+
+  it('achado 3 (return): busca da Biblioteca e filtro do módulo sobrevivem a visitas novas do Aprender', () => {
+    const learn = go('/aprender', 'PUSH')
+    const library = go('/aprender/biblioteca', 'PUSH')
+    remember('aprender.biblioteca.busca', 'frações', 'return', library)
+    const module = go('/trilha/mod-1', 'PUSH')
+    remember('aprender.modulo.mod-1.filtro', 'exercise', 'return', module)
+    go('/treinar', 'PUSH')
+    go('/aprender', 'PUSH')
+    expect(get('aprender.modulo.mod-1.filtro', 'all', 'return', back(module))).toBe('exercise')
+    expect(get('aprender.biblioteca.busca', '', 'return', back(library))).toBe('frações')
+    back(learn)
+  })
+
+  it('achado 4: rotas coladas chegam com a chave padrão; o destino distingue as entradas', () => {
+    resetViewMemory()
+    // /#/semana aberto direto, "Próxima"; o hash editado para #/treinar; Hoje pela barra; Semana
+    const week = go('/semana', 'POP', 'default')
+    remember('hoje.semana', 'next', 'visit', week)
+    go('/treinar', 'POP', 'default')
+    go('/', 'PUSH')
+    const week2 = go('/semana', 'PUSH')
+    expect(get('hoje.semana', 'current', 'visit', week2, 'PUSH'), 'visita nova: "Esta"').toBe('current')
+  })
+
+  it('um endereço colado (retorno a uma entrada desconhecida) começa visita nova, mesmo na mesma aba', () => {
+    const week = go('/semana', 'PUSH')
+    remember('hoje.semana', 'next', 'visit', week)
+    const pasted = go('/semana', 'POP', 'default')
+    expect(get('hoje.semana', 'current', 'visit', pasted)).toBe('current')
   })
 
   it('a mesma navegação anotada duas vezes conta uma só', () => {
-    noteNavigation({ pathname: '/treinar', key: 'mesma' }, 'PUSH')
-    remember('treinar.algo', 1)
-    noteNavigation({ pathname: '/treinar', key: 'mesma' }, 'PUSH')
-    expect(recall('treinar.algo', 0, 'visit', 'PUSH')).toBe(1)
+    const train = { key: 'mesma', pathname: '/treinar' }
+    noteNavigation(train, 'PUSH')
+    remember('treinar.algo', 1, 'visit', train)
+    noteNavigation(train, 'PUSH')
+    expect(get('treinar.algo', 0, 'visit', train, 'PUSH')).toBe(1)
   })
 })

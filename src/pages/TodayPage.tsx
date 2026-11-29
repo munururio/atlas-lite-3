@@ -1,7 +1,7 @@
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowRight, ChevronDown, ChevronRight, Compass, Info } from 'lucide-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Mascot } from '../components/Mascot'
 import { AttemptFollowUp } from '../components/OlympicItems'
@@ -25,7 +25,7 @@ import { etapaContext, etapasOf, type Etapa } from '../lib/roteiro'
 import { presentPlannerMessage } from '../lib/plannerText'
 import { listPt } from '../lib/text'
 import { problemHref } from '../lib/problemRoute'
-import { remember, useRecalled } from '../lib/viewMemory'
+import { useRemembered } from '../lib/viewMemory'
 import { greetingFor, situationFrom } from '../planner/greeting'
 import { usePlans, type Plans } from '../planner/plans'
 import { DEFAULT_PREFERENCES, type MathSession, type PlannedTask } from '../planner/types'
@@ -282,8 +282,7 @@ function PlanCard({ plans }: { plans: Plans }) {
   const navigate = useNavigate()
   // PR4a: voltando de um problema (Voltar, gesto do celular), o roteiro fica como estava, e também nas idas e vindas
   // Hoje ⇄ Semana (PR5a); entrando em Hoje vindo de outra aba, recolhido
-  const [expanded, setExpanded] = useState(useRecalled('hoje.roteiro', false, 'visit'))
-  useEffect(() => remember('hoje.roteiro', expanded), [expanded])
+  const [expanded, setExpanded] = useRemembered('hoje.roteiro', false, 'visit')
   const action = nextAction(plans)
   /** o problema abre na tela própria (decisão D2), com "Voltar à sessão" e "Próximo da sessão" */
   const openProblem = (problemId: string) => navigate(problemHref(problemId, { from: 'hoje' }))
@@ -532,9 +531,7 @@ function RoteiroList({
   // etapas abertas, guardadas pelas atividades (e não pela posição ou pelo tipo): concluir ou adiar atividades de outra
   // etapa, do mesmo tipo ou não, não fecha a que está aberta; uma etapa está aberta se alguma atividade dela foi aberta.
   // Voltando de um problema, ficam como estavam (PR4a)
-  const recalled = useRecalled<ReadonlySet<string>>(`hoje.etapas.${id}`, new Set(), 'visit')
-  const [openTasks, setOpenTasks] = useState<ReadonlySet<string>>(recalled)
-  useEffect(() => remember(`hoje.etapas.${id}`, openTasks), [id, openTasks])
+  const [openTasks, setOpenTasks] = useRemembered<ReadonlySet<string>>(`hoje.etapas.${id}`, new Set(), 'visit')
   return (
     <div id={id} className="mt-3">
       {(olympic || onlyProblems !== undefined) && (

@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, ChevronRight, ExternalLink, Inbox, Plus } from 'lucide-react'
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AddItemSheet } from '../components/ModuleForms'
 import { Sheet } from '../components/Sheet'
@@ -11,7 +11,7 @@ import { cn } from '../lib/cn'
 import { courseLinkFor } from '../lib/courseLink'
 import { useGoBack } from '../lib/nav'
 import { plural } from '../lib/text'
-import { remember, useRecalled } from '../lib/viewMemory'
+import { useRemembered } from '../lib/viewMemory'
 import { nextPendingIn, progressOf, statusOf, useCatalog } from '../state/catalog'
 import { dispatch, getState, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
@@ -53,9 +53,7 @@ function ModuleContent({ moduleId }: { moduleId: string }) {
   const catalog = useCatalog()
   const goBack = useGoBack('/aprender/biblioteca')
   // o filtro volta como estava quando você volta de uma atividade deste módulo; aberto de novo, começa em "Tudo"
-  const memoryKey = `aprender.modulo.${moduleId}.filtro`
-  const [filter, setFilter] = useState<Filter>(useRecalled<Filter>(memoryKey, 'all'))
-  useEffect(() => remember(memoryKey, filter), [memoryKey, filter])
+  const [filter, setFilter] = useRemembered<Filter>(`aprender.modulo.${moduleId}.filtro`, 'all')
   const [originOpen, setOriginOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
