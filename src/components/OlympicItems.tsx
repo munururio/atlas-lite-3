@@ -172,7 +172,7 @@ const subscribeFollowUp = (l: () => void) => {
 const useLastRecorded = () => useSyncExternalStore(subscribeFollowUp, () => lastRecorded)
 
 const optionClass =
-  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-[transform,background-color,border-color] duration-150 hover:border-violet/60 hover:bg-raised active:scale-[0.98]'
+  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-[transform,translate,scale,background-color,border-color] duration-150 hover:border-violet/60 hover:bg-raised active:scale-[0.98]'
 /** D3: com toda a conferência batendo, "Resolvi sozinho" fica em destaque, sem ser escolhido por você. */
 const highlightedClass = 'border-violet bg-violet/15 font-semibold ring-1 ring-violet/40'
 

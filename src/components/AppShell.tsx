@@ -46,7 +46,7 @@ function BottomNav() {
       inert={editing}
       data-editing={editing || undefined}
       className={cn(
-        'fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] transition-[transform,opacity] duration-200 ease-out md:hidden',
+        'fixed inset-x-0 bottom-0 z-30 px-3 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] transition-[transform,translate,scale,opacity] duration-200 ease-out md:hidden',
         editing && 'pointer-events-none translate-y-full opacity-0',
       )}
     >
@@ -65,7 +65,7 @@ function BottomNav() {
                 lit ? 'text-ink' : 'text-mute hover:text-ink',
               )}
             >
-              <span className={cn('grid h-8 w-14 place-items-center rounded-full transition-[background-color,color,transform] duration-150 group-active:scale-95', lit && 'bg-accent text-on-accent')}>
+              <span className={cn('grid h-8 w-14 place-items-center rounded-full transition-[background-color,color,transform,translate,scale] duration-150 group-active:scale-[0.97]', lit && 'bg-accent text-on-accent')}>
                 <Icon size={20} strokeWidth={lit ? 2.2 : 1.8} aria-hidden />
               </span>
               {label}
@@ -99,7 +99,7 @@ function Sidebar() {
                 lit ? 'text-ink' : 'text-mute hover:bg-white/[0.04] hover:text-ink',
               )}
             >
-              <span className={cn('grid h-8 w-12 place-items-center rounded-full transition-[background-color,color,transform] duration-150 group-active:scale-95', lit && 'bg-accent text-on-accent')}>
+              <span className={cn('grid h-8 w-12 place-items-center rounded-full transition-[background-color,color,transform,translate,scale] duration-150 group-active:scale-[0.97]', lit && 'bg-accent text-on-accent')}>
                 <Icon size={20} strokeWidth={lit ? 2.2 : 1.8} aria-hidden />
               </span>
               {label}
@@ -140,10 +140,11 @@ function PageStage({ children }: { children: ReactNode }) {
     const motion = pageMotion(previous.current, pathname, navigationType, TAB_ROOTS)
     previous.current = pathname
     const element = stage.current
-    if (motion === 'none' || !element || typeof element.animate !== 'function') return
+    // a transição anterior nunca passa para a tela seguinte: cancela também quando esta não tem transição (Hoje ⇄
+    // Semana logo depois de trocar de aba)
     running.current?.cancel()
     running.current = null
-    if (reducedMotion()) return
+    if (motion === 'none' || !element || typeof element.animate !== 'function' || reducedMotion()) return
     const { keyframes, duration } = PAGE_MOTION[motion]
     // sem `fill`: terminada, nada fica aplicado (nem transform, que mudaria medidas e o posicionamento de filhos)
     running.current = element.animate(keyframes, { duration, easing: EASE_OUT_SOFT })

@@ -188,7 +188,7 @@ function ProblemScreen({ action }: { action?: ReturnType<typeof nextAction> }) {
           inert={editing}
           data-editing={editing || undefined}
           className={cn(
-            'sticky bottom-0 z-20 -mx-5 mt-8 -mb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))] px-5 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 transition-[transform,opacity] duration-200 ease-out md:-mx-10 md:px-10',
+            'sticky bottom-0 z-20 -mx-5 mt-8 -mb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))] px-5 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 transition-[transform,translate,scale,opacity] duration-200 ease-out md:-mx-10 md:px-10',
             editing && 'pointer-events-none translate-y-full opacity-0',
           )}
         >

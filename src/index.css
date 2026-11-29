@@ -413,3 +413,12 @@ details[open]::details-content {
     scroll-behavior: auto !important;
   }
 }
+
+/* o conteúdo do <details> é um pseudo-elemento à parte, que a regra acima não alcança. Fica numa regra própria: um
+   navegador sem `::details-content` descarta só esta, e não a de cima */
+@media (prefers-reduced-motion: reduce) {
+  ::details-content {
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+  }
+}

@@ -6,7 +6,7 @@ type Variant = 'primary' | 'secondary' | 'ghost'
 type Size = 'md' | 'lg'
 
 const base =
-  'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,background-color,color,border-color,opacity] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,translate,scale,background-color,color,border-color,opacity] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40'
 
 const variants: Record<Variant, string> = {
   primary: 'bg-(image:--gradient-cta) font-bold text-on-cta shadow-cta hover:brightness-105',
@@ -54,7 +54,7 @@ export function IconButton({
       aria-label={label}
       title={label}
       className={cn(
-        'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-mute transition-[transform,background-color,color] duration-150 hover:bg-white/[0.05] hover:text-ink active:scale-95 disabled:pointer-events-none disabled:opacity-40',
+        'inline-flex size-11 shrink-0 items-center justify-center rounded-full text-mute transition-[transform,translate,scale,background-color,color] duration-150 hover:bg-white/[0.05] hover:text-ink active:scale-[0.97] disabled:pointer-events-none disabled:opacity-40',
         className,
       )}
       {...props}
@@ -65,7 +65,7 @@ export function IconButton({
 }
 
 export const chipClass =
-  'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-border-control bg-surface/70 px-3.5 text-body-sm font-medium text-mute transition-[transform,background-color,color,border-color] duration-150 hover:text-ink active:scale-[0.97]'
+  'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-border-control bg-surface/70 px-3.5 text-body-sm font-medium text-mute transition-[transform,translate,scale,background-color,color,border-color] duration-150 hover:text-ink active:scale-[0.97]'
 
 export function Card({ className, children }: { className?: string; children: ReactNode }) {
   return (
@@ -183,7 +183,7 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
   const compact = 'compact' in props && props.compact
   const frame = cn('inline-flex rounded-full border border-line p-1', !compact && 'w-full bg-surface')
   const item = (active: boolean, className: string) => cn(
-    'rounded-full font-semibold transition-[transform,background-color,color] duration-150 active:scale-[0.97]',
+    'rounded-full font-semibold transition-[transform,translate,scale,background-color,color] duration-150 active:scale-[0.97]',
     className,
     active ? cn('bg-accent text-on-accent', !compact && 'shadow-card') : 'text-mute hover:text-ink',
   )
@@ -253,7 +253,7 @@ export function ChoiceGroup<T extends string>({
             aria-pressed={value === option.value}
             onClick={() => onChange(option.value)}
             className={cn(
-              'h-10 rounded-full border px-4 text-body transition-[transform,background-color,color,border-color] duration-150 active:scale-[0.97]',
+              'h-10 rounded-full border px-4 text-body transition-[transform,translate,scale,background-color,color,border-color] duration-150 active:scale-[0.97]',
               value === option.value
                 ? 'border-violet bg-violet/15 text-ink'
                 : 'border-border-control text-mute hover:text-ink',

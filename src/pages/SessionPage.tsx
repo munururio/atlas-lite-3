@@ -157,9 +157,10 @@ function StudySession({ itemId }: { itemId: string }) {
 
   return (
     <Page>
-      {/* a tela inteira, sem sobra para rolar: o topo do AppShell (inset + respiro) fica de fora, e o rodapé ocupa a
-          reserva do fim da página (PR5b) */}
-      <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top)-var(--spacing-safe-inset))] flex-col md:min-h-0">
+      {/* a tela inteira, sem sobra para rolar: o topo do AppShell (inset + respiro) fica de fora da altura mínima, e a
+          coluna ocupa a reserva do fim da página (margem negativa na própria coluna: uma margem no rodapé, dentro dela,
+          não reduziria a altura mínima). O rodapé fixo encosta no fim da tela (PR5b) */}
+      <div className="-mb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))] flex min-h-[calc(100dvh-env(safe-area-inset-top)-var(--spacing-safe-inset))] flex-col md:mb-0 md:min-h-0">
         <div className="flex h-12 items-center justify-between">
           <IconButton label="Voltar" onClick={goBack} className="-ml-3">
             <ArrowLeft size={22} />
@@ -306,10 +307,10 @@ function StudySession({ itemId }: { itemId: string }) {
           inert={editing}
           data-editing={editing || undefined}
           className={cn(
-            'transition-[transform,opacity] duration-200 ease-out',
+            'transition-[transform,translate,scale,opacity] duration-200 ease-out',
             editing && 'pointer-events-none translate-y-full opacity-0',
-            'sticky bottom-0 -mx-5 -mb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))] bg-[linear-gradient(to_top,var(--color-bg)_72%,transparent)] px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] pt-6',
-            'md:static md:mx-0 md:mb-0 md:bg-none md:px-0 md:pb-0',
+            'sticky bottom-0 -mx-5 bg-[linear-gradient(to_top,var(--color-bg)_72%,transparent)] px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] pt-6',
+            'md:static md:mx-0 md:bg-none md:px-0 md:pb-0',
           )}
         >
           {done ? (

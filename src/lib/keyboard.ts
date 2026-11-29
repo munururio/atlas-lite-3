@@ -1,10 +1,11 @@
 import { useEffect, useSyncExternalStore } from 'react'
 
 /*
- * Teclado virtual (PR5b). Num aparelho de toque, enquanto um campo de texto tem o foco, o teclado está (ou vai estar)
- * aberto: a barra de baixo e os rodapés fixos (resolução, aula) saem do caminho, para não cobrirem o campo nem o botão
- * de ação quando o navegador encolhe a área visível; e o bloco do campo (o campo e o botão dele) volta à vista quando a
- * área visível muda de tamanho. No computador (ponteiro fino) nada disso acontece: não há teclado na tela.
+ * Teclado virtual (PR5b). Num aparelho de toque, com um campo de texto focado e o teclado aberto (a área visível bem
+ * menor que a maior já vista nesta largura), a barra de baixo e os rodapés fixos (resolução, aula) saem do caminho,
+ * para não cobrirem o campo nem o botão de ação; o teclado fechado (a área visível de volta ao tamanho), eles voltam,
+ * mesmo com o campo ainda focado. E o bloco do campo (o campo e o botão dele) volta à vista quando a área visível muda
+ * de tamanho. No computador (ponteiro fino) nada disso acontece: não há teclado na tela.
  */
 
 const EDITABLE =
@@ -17,11 +18,30 @@ export function isEditable(element: Element | null): element is HTMLElement {
 
 const touchFirst = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
 
+/** quanto a área visível precisa encolher para contar como teclado aberto (um teclado tem bem mais que isso) */
+const KEYBOARD_MIN = 150
+
 let editing = false
 const listeners = new Set<() => void>()
 
+// a maior altura visível já vista nesta largura: a referência de "teclado fechado" (girar a tela recomeça a conta)
+let baseWidth = 0
+let baseHeight = 0
+function keyboardOpen(): boolean {
+  const viewport = window.visualViewport
+  const width = viewport?.width ?? window.innerWidth
+  const height = viewport?.height ?? window.innerHeight
+  if (Math.abs(width - baseWidth) > 1) {
+    baseWidth = width
+    baseHeight = height
+  }
+  baseHeight = Math.max(baseHeight, height)
+  return baseHeight - height > KEYBOARD_MIN
+}
+
 function update() {
-  const next = touchFirst() && isEditable(document.activeElement)
+  const open = keyboardOpen()
+  const next = touchFirst() && isEditable(document.activeElement) && open
   if (next === editing) return
   editing = next
   listeners.forEach((listener) => listener())
@@ -38,6 +58,9 @@ function subscribe(listener: () => void) {
   if (!listeners.size) {
     document.addEventListener('focusin', settle)
     document.addEventListener('focusout', settle)
+    // o teclado abre e fecha mudando a área visível, com ou sem troca de foco
+    window.visualViewport?.addEventListener('resize', settle)
+    window.addEventListener('resize', settle)
   }
   listeners.add(listener)
   update()
@@ -46,11 +69,13 @@ function subscribe(listener: () => void) {
     if (!listeners.size) {
       document.removeEventListener('focusin', settle)
       document.removeEventListener('focusout', settle)
+      window.visualViewport?.removeEventListener('resize', settle)
+      window.removeEventListener('resize', settle)
     }
   }
 }
 
-/** Um campo de texto tem o foco num aparelho de toque (o teclado virtual está, ou vai estar, aberto). */
+/** Num aparelho de toque, um campo de texto tem o foco e o teclado virtual está aberto. */
 export function useEditing(): boolean {
   return useSyncExternalStore(subscribe, () => editing, () => false)
 }
