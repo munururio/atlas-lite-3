@@ -12,6 +12,7 @@ import { BAND_LABEL } from '../curriculum/evidence'
 import { HELP_LABEL, isAnswerless, problemLabel } from '../curriculum/olympic'
 import { skillById } from '../curriculum/skills'
 import { cn } from '../lib/cn'
+import { useEditing } from '../lib/keyboard'
 import { useGoBack } from '../lib/nav'
 import { nextAction } from '../lib/nextAction'
 import { BACK_LABEL, contextOf, contextPath, problemHref } from '../lib/problemRoute'
@@ -101,6 +102,9 @@ function ProblemScreen({ action }: { action?: ReturnType<typeof nextAction> }) {
     return () => observer.disconnect()
   }, [registerId, problem?.id])
 
+  // digitando a resposta num aparelho de toque, a barra fixa sai da frente do campo e do "Conferir" (volta ao terminar)
+  const editing = useEditing()
+
   if (!problem) {
     return (
       <div className="mx-auto w-full max-w-[680px]">
@@ -179,7 +183,15 @@ function ProblemScreen({ action }: { action?: ReturnType<typeof nextAction> }) {
       </section>
 
       {showBar && (
-        <div className="sticky bottom-0 z-20 -mx-5 mt-8 px-5 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 md:-mx-10 md:px-10">
+        // ocupa a reserva do fim da página (AppShell): no fim da rolagem, encosta no fim da tela, com o inset uma vez só
+        <div
+          inert={editing}
+          data-editing={editing || undefined}
+          className={cn(
+            'sticky bottom-0 z-20 -mx-5 mt-8 -mb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))] px-5 pb-[calc(env(safe-area-inset-bottom)+12px)] pt-3 transition-[transform,opacity] duration-200 ease-out md:-mx-10 md:px-10',
+            editing && 'pointer-events-none translate-y-full opacity-0',
+          )}
+        >
           {/* fundo que some para cima: o conteúdo passa por baixo sem corte seco */}
           <span aria-hidden className="pointer-events-none absolute inset-0 bg-linear-to-t from-canvas from-60% to-transparent" />
           <div className="relative">
