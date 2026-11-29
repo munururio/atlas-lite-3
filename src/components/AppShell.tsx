@@ -2,6 +2,7 @@ import { ChartColumn, Route, Sun, Target, type LucideIcon } from 'lucide-react'
 import { Suspense } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { cn } from '../lib/cn'
+import { TAB_PATHS, within } from '../lib/nav'
 import { Brand } from './Brand'
 import { SidebarSecondaryNav } from './SecondaryNav'
 import { ToastViewport } from './Toast'
@@ -15,16 +16,15 @@ interface Destination {
   also?: string[]
 }
 
-const destinations: Destination[] = [
-  { to: '/', label: 'Hoje', icon: Sun, also: ['/semana'] },
-  { to: '/treinar', label: 'Treinar', icon: Target },
-  { to: '/aprender', label: 'Aprender', icon: Route, also: ['/habilidade', '/trilha', '/revisao', '/ponto-de-partida'] },
-  { to: '/evolucao', label: 'Evolução', icon: ChartColumn },
-]
-
-function within(pathname: string, path: string) {
-  return pathname === path || (path !== '/' && pathname.startsWith(`${path}/`))
+const LOOK: Record<string, { label: string; icon: LucideIcon }> = {
+  '/': { label: 'Hoje', icon: Sun },
+  '/treinar': { label: 'Treinar', icon: Target },
+  '/aprender': { label: 'Aprender', icon: Route },
+  '/evolucao': { label: 'Evolução', icon: ChartColumn },
 }
+
+// as abas e as telas que mantêm cada uma acesa vêm de lib/nav (a mesma regra decide a memória de cada aba)
+const destinations: Destination[] = TAB_PATHS.map((tab) => ({ ...tab, ...LOOK[tab.to] }))
 
 /** A aba acesa acompanha a rota e suas subtelas. */
 function useIsActive() {
@@ -118,8 +118,10 @@ export function AppShell() {
         )}
       >
         <Suspense fallback={<PageSkeleton />}>
-          {/* Hoje e Semana são a mesma área: trocar entre elas não reanima a tela inteira */}
-          <div key={pathname.toLowerCase() === '/semana' ? '/' : pathname} className="animate-rise">
+          {/* um recipiente só, sem chave: trocar de aba troca a tela dentro dele, sem recriá-lo nem reaplicar a entrada
+              (que fica só na primeira montagem do app). Cada tela com parâmetro na rota (um problema, uma habilidade, um
+              módulo, uma atividade) recomeça sozinha quando o parâmetro muda */}
+          <div className="animate-rise">
             <Outlet />
           </div>
         </Suspense>

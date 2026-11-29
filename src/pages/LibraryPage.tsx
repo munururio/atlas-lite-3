@@ -1,5 +1,5 @@
 import { ArrowLeft, ChevronRight, Plus, Search, SearchX, X } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router'
 import { NewModuleSheet } from '../components/ModuleForms'
 import { ORIGIN_META } from '../components/StudyMeta'
@@ -8,6 +8,7 @@ import { COURSE_SOURCE } from '../data/courseCatalog'
 import type { Module, StudyItem } from '../data/types'
 import { useGoBack } from '../lib/nav'
 import { normalize } from '../lib/text'
+import { remember, useRecalled } from '../lib/viewMemory'
 import { progressOf, useCatalog } from '../state/catalog'
 import { useAtlasState } from '../state/store'
 
@@ -21,7 +22,9 @@ export default function LibraryPage() {
   const state = useAtlasState()
   const catalog = useCatalog()
   const goBack = useGoBack('/aprender')
-  const [query, setQuery] = useState('')
+  // a busca volta como estava quando você volta de um módulo; aberta de novo (pelo Aprender ou por um link), vazia
+  const [query, setQuery] = useState(useRecalled('aprender.biblioteca.busca', ''))
+  useEffect(() => remember('aprender.biblioteca.busca', query), [query])
   const [creating, setCreating] = useState(false)
 
   const groups = useMemo(() => {

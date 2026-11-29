@@ -280,8 +280,9 @@ function PlanCard({ plans }: { plans: Plans }) {
   const { knowledge } = useSkills()
   const choices = useTodayChoices()
   const navigate = useNavigate()
-  // PR4a: voltando de um problema (Voltar, gesto do celular), o roteiro fica como estava; aberto pela barra, recolhido
-  const [expanded, setExpanded] = useState(useRecalled('hoje.roteiro', false))
+  // PR4a: voltando de um problema (Voltar, gesto do celular), o roteiro fica como estava, e também nas idas e vindas
+  // Hoje ⇄ Semana (PR5a); entrando em Hoje vindo de outra aba, recolhido
+  const [expanded, setExpanded] = useState(useRecalled('hoje.roteiro', false, 'visit'))
   useEffect(() => remember('hoje.roteiro', expanded), [expanded])
   const action = nextAction(plans)
   /** o problema abre na tela própria (decisão D2), com "Voltar à sessão" e "Próximo da sessão" */
@@ -531,7 +532,7 @@ function RoteiroList({
   // etapas abertas, guardadas pelas atividades (e não pela posição ou pelo tipo): concluir ou adiar atividades de outra
   // etapa, do mesmo tipo ou não, não fecha a que está aberta; uma etapa está aberta se alguma atividade dela foi aberta.
   // Voltando de um problema, ficam como estavam (PR4a)
-  const recalled = useRecalled<ReadonlySet<string>>(`hoje.etapas.${id}`, new Set())
+  const recalled = useRecalled<ReadonlySet<string>>(`hoje.etapas.${id}`, new Set(), 'visit')
   const [openTasks, setOpenTasks] = useState<ReadonlySet<string>>(recalled)
   useEffect(() => remember(`hoje.etapas.${id}`, openTasks), [id, openTasks])
   return (

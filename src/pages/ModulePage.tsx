@@ -1,5 +1,5 @@
 import { ArrowLeft, ArrowRight, Check, ChevronRight, ExternalLink, Inbox, Plus } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router'
 import { AddItemSheet } from '../components/ModuleForms'
 import { Sheet } from '../components/Sheet'
@@ -11,6 +11,7 @@ import { cn } from '../lib/cn'
 import { courseLinkFor } from '../lib/courseLink'
 import { useGoBack } from '../lib/nav'
 import { plural } from '../lib/text'
+import { remember, useRecalled } from '../lib/viewMemory'
 import { nextPendingIn, progressOf, statusOf, useCatalog } from '../state/catalog'
 import { dispatch, getState, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
@@ -42,11 +43,19 @@ function Prerequisites({ module, codeOf }: { module: Module; codeOf: (id: string
 }
 
 export default function ModulePage() {
+  // um módulo, um estado: abrir outro módulo (um pré-requisito, por exemplo) recomeça a tela
   const { moduleId = '' } = useParams()
+  return <ModuleContent key={moduleId} moduleId={moduleId} />
+}
+
+function ModuleContent({ moduleId }: { moduleId: string }) {
   const state = useAtlasState()
   const catalog = useCatalog()
   const goBack = useGoBack('/aprender/biblioteca')
-  const [filter, setFilter] = useState<Filter>('all')
+  // o filtro volta como estava quando você volta de uma atividade deste módulo; aberto de novo, começa em "Tudo"
+  const memoryKey = `aprender.modulo.${moduleId}.filtro`
+  const [filter, setFilter] = useState<Filter>(useRecalled<Filter>(memoryKey, 'all'))
+  useEffect(() => remember(memoryKey, filter), [memoryKey, filter])
   const [originOpen, setOriginOpen] = useState(false)
   const [adding, setAdding] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
@@ -60,7 +69,9 @@ export default function ModulePage() {
   const next = nextPendingIn(state, items)
   const area = catalog.areas.find((a) => a.id === module.areaId)
   const types = (Object.keys(TYPE_META) as StudyItemType[]).filter((t) => items.some((i) => i.type === t))
-  const visible = filter === 'all' ? items : items.filter((i) => i.type === filter)
+  // um filtro guardado cujo tipo não existe mais no módulo vale como "Tudo"
+  const shown: Filter = filter !== 'all' && types.includes(filter) ? filter : 'all'
+  const visible = shown === 'all' ? items : items.filter((i) => i.type === shown)
 
   const toggle = (item: StudyItem) => {
     const previous = getState().records[item.id]
@@ -157,11 +168,11 @@ export default function ModulePage() {
                   <button
                     key={t}
                     type="button"
-                    aria-pressed={filter === t}
+                    aria-pressed={shown === t}
                     onClick={() => setFilter(t)}
                     className={cn(
                       'inline-flex h-9 shrink-0 items-center gap-2 rounded-full border px-3.5 text-body-sm transition-colors',
-                      filter === t ? 'border-transparent bg-raised text-ink' : 'border-line text-faint hover:text-mute',
+                      shown === t ? 'border-transparent bg-raised text-ink' : 'border-line text-faint hover:text-mute',
                     )}
                   >
                     {t === 'all' ? 'Tudo' : typeMeta(t, module.custom).plural}

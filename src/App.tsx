@@ -4,6 +4,7 @@ import { createHashRouter, Navigate, useLocation } from 'react-router'
 // o campo na hora, letra a letra, sem passar por uma transição
 import { RouterProvider } from 'react-router/dom'
 import { AppShell } from './components/AppShell'
+import { noteNavigation } from './lib/viewMemory'
 import NotFoundPage from './pages/NotFoundPage'
 import RouteErrorPage from './pages/RouteErrorPage'
 import TodayPage from './pages/TodayPage'
@@ -60,6 +61,11 @@ const router = createHashRouter([
     ],
   },
 ])
+
+// a memória de interface de cada aba (lib/viewMemory) sabe de cada navegação antes de a tela nova renderizar: o roteador
+// avisa os inscritos na ordem de inscrição, e esta inscrição vem antes da do RouterProvider
+noteNavigation(router.state.location, router.state.historyAction)
+router.subscribe((state) => noteNavigation(state.location, state.historyAction))
 
 export default function App() {
   return <RouterProvider router={router} />
