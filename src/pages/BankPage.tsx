@@ -18,6 +18,7 @@ import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
 import { problemHref } from '../lib/problemRoute'
 import { recallList, rememberList } from '../lib/listMemory'
+import { restoreListScroll } from '../lib/listRestore'
 import { EMPTY_FILTERS, hasFilters, isNewProblemLink, matchesSkill, readFilters, searchIndex, searchMatcher, writeFilters, type TreinarFilters } from '../lib/treinarFilters'
 import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
@@ -297,57 +298,19 @@ function BankContent() {
       save()
     }
   }, [groupsOpen, previewsOpen])
-  // devolve a rolagem quando a lista está pronta: a tela chega sob demanda (e o banco também, depois de recarregar) e as
-  // figuras das prévias carregam aos poucos, então o cartão que estava no alto volta ao mesmo lugar a cada quadro, até a
-  // página parar de mudar de altura; um toque, a roda do mouse ou uma tecla interrompem
+  // devolve a rolagem quando a lista está pronta (lib/listRestore: sem disputar com o roteador, com o foco nem com o
+  // StrictMode). A memória só sai quando a devolução termina de verdade: a limpeza do efeito (a montagem dupla do
+  // StrictMode em desenvolvimento) só cancela, e a montagem seguinte recomeça
   const restore = useRef(saved)
   useLayoutEffect(() => {
     const memory = restore.current
     if (!memory || bank.status !== 'ready') return
-    restore.current = undefined
     const target = () => {
       const card = memory.anchor && document.querySelector(`[data-problem-id="${CSS.escape(memory.anchor.id)}"]`)
       const box = card?.getBoundingClientRect()
       return box && box.height > 0 ? window.scrollY + box.top - memory.anchor!.top : memory.y
     }
-    let frame = 0
-    let settled = 0
-    let height = -1
-    let handle = 0
-    let stopped = false
-    /** onde a página parou depois da última rolagem da lista (já limitada pela altura da página) */
-    let landed: number | undefined
-    // enquanto a lista devolve a rolagem, ela é a única a mexer nela: a ancoragem automática do navegador fica desligada
-    // (a lista já mantém o cartão no lugar a cada quadro) e qualquer outra rolagem encerra a devolução
-    const root = document.documentElement
-    const anchoring = root.style.overflowAnchor
-    root.style.overflowAnchor = 'none'
-    const stop = () => {
-      if (stopped) return
-      stopped = true
-      cancelAnimationFrame(handle)
-      root.style.overflowAnchor = anchoring
-      for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.removeEventListener(type, stop)
-    }
-    for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.addEventListener(type, stop, { passive: true })
-    const step = () => {
-      if (stopped) return
-      // alguém rolou a página desde o último passo (um script, o foco, o navegador): a rolagem é dele, a lista para
-      if (landed !== undefined && Math.abs(window.scrollY - landed) > 1) return stop()
-      const y = target()
-      window.scrollTo(0, y)
-      landed = window.scrollY
-      const grown = document.documentElement.scrollHeight !== height
-      height = document.documentElement.scrollHeight
-      settled = Math.abs(window.scrollY - y) <= 1 && !grown ? settled + 1 : 0
-      if (settled >= 6 || ++frame > 180) return stop()
-      handle = requestAnimationFrame(step)
-    }
-    // sem disputar com o roteador: o ScrollRestoration (no AppShell) devolve a rolagem salva no efeito dele, que roda
-    // depois deste no mesmo commit. O primeiro passo da lista vem logo depois (microtarefa, ainda antes de pintar), e
-    // daí em diante só a lista mexe na rolagem, até assentar ou até outra rolagem tomar a frente
-    queueMicrotask(step)
-    return stop
+    return restoreListScroll({ target, onDone: () => { restore.current = undefined } })
   }, [bank.status])
 
   const classifications = useMemo(() => new Map(bank.classifications.map((p) => [p.id, p])), [bank.classifications])

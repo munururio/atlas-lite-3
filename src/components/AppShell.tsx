@@ -1,7 +1,8 @@
 import { ChartColumn, Route, Sun, Target, type LucideIcon } from 'lucide-react'
-import { Suspense } from 'react'
+import { Suspense, useLayoutEffect } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation } from 'react-router'
 import { cn } from '../lib/cn'
+import { flushAfterRouterScroll } from '../lib/listRestore'
 import { TAB_PATHS, within } from '../lib/nav'
 import { Brand } from './Brand'
 import { SidebarSecondaryNav } from './SecondaryNav'
@@ -102,6 +103,16 @@ function Sidebar() {
   )
 }
 
+/**
+ * Roda, logo depois da rolagem do roteador e no mesmo commit, o primeiro passo das listas que devolvem a própria rolagem
+ * (o Treinar): os efeitos de um mesmo pai rodam na ordem, e este vem depois do ScrollRestoration.
+ */
+function AfterRouterScroll() {
+  const location = useLocation()
+  useLayoutEffect(() => flushAfterRouterScroll(), [location])
+  return null
+}
+
 export function AppShell() {
   const { pathname } = useLocation()
   // telas imersivas, sem a barra de baixo: a sessão de estudo do curso e o espaço de resolução de um problema (PR4a)
@@ -129,6 +140,8 @@ export function AppShell() {
       {!immersive && <BottomNav />}
       <ToastViewport raised={!immersive} aboveBar={problemScreen} />
       <ScrollRestoration />
+      {/* depois do ScrollRestoration: o efeito dele já rolou quando este roda (lib/listRestore) */}
+      <AfterRouterScroll />
     </div>
   )
 }
