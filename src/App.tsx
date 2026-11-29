@@ -1,5 +1,8 @@
 import { lazy } from 'react'
-import { createHashRouter, Navigate, RouterProvider, useLocation } from 'react-router'
+import { createHashRouter, Navigate, useLocation } from 'react-router'
+// o RouterProvider de `react-router/dom` (mesmo pacote) aceita `flushSync`: a busca do Treinar, que mora na URL, atualiza
+// o campo na hora, letra a letra, sem passar por uma transição
+import { RouterProvider } from 'react-router/dom'
 import { AppShell } from './components/AppShell'
 import NotFoundPage from './pages/NotFoundPage'
 import RouteErrorPage from './pages/RouteErrorPage'

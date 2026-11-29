@@ -2,20 +2,23 @@ import { matchesBankFilters, sourceKey } from '../state/bankFilters'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum/olympic'
-import { ArrowLeft, ArrowRight, ChevronDown, Plus, Trophy } from 'lucide-react'
-import { useEffect, useState } from 'react'
-import { useSearchParams } from 'react-router'
+import { ArrowLeft, ArrowRight, ChevronDown, Plus, Search, SearchX, Trophy, X } from 'lucide-react'
+import { createContext, useContext, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { useLocation, useNavigationType, useSearchParams } from 'react-router'
 import { DifficultyDots, NewProblemSheet, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { MobileSecondaryNav } from '../components/SecondaryNav'
 import { toast } from '../components/Toast'
-import { Button, ButtonLink, Card, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
+import { Button, ButtonLink, Card, chipClass, EmptyState, IconButton, Page, ScreenHeader, Section } from '../components/ui'
+import { cn } from '../lib/cn'
 import { attemptLabel, problemLabel, readyForChallenges, type OlympicProblem } from '../curriculum/olympic'
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
+import { BAND_LABEL } from '../curriculum/evidence'
 import type { SkillStatus } from '../curriculum/knowledge'
 import { useGoBack } from '../lib/nav'
 import { problemHref } from '../lib/problemRoute'
-import { remember, useRecalled } from '../lib/viewMemory'
+import { recallList, rememberList } from '../lib/listMemory'
+import { EMPTY_FILTERS, hasFilters, isNewProblemLink, matchesSkill, readFilters, searchIndex, searchMatcher, writeFilters, type TreinarFilters } from '../lib/treinarFilters'
 import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch } from '../state/store'
@@ -26,6 +29,21 @@ const day = (iso: string) => new Intl.DateTimeFormat('pt-BR', { day: 'numeric', 
 const missingFor = (problem: OlympicProblem, status: Map<string, SkillStatus>) =>
   [...problem.skills, ...problem.requires].filter((id) => !readyForChallenges(status.get(id)?.stage))
 
+/** O primeiro cartão com algo à vista no alto da tela (os de grupos fechados não têm caixa) e a distância dele ao topo. */
+function visibleCard(): { id: string; top: number } | undefined {
+  for (const card of document.querySelectorAll<HTMLElement>('[data-problem-id]')) {
+    const box = card.getBoundingClientRect()
+    if (box.height > 0 && box.bottom > 0) return { id: card.dataset.problemId!, top: box.top }
+  }
+  return undefined
+}
+
+/** As prévias de enunciado abertas nesta lista: voltam abertas quando você volta a ela. */
+const PreviewMemory = createContext<{ open: Set<string>; toggle: (problemId: string, open: boolean) => void }>({
+  open: new Set(),
+  toggle: () => {},
+})
+
 /**
  * Um problema na lista do Treinar: o que ele é, o enunciado para espiar e "Resolver", que abre o espaço de resolução
  * (PR4a, D2). Conferir, registrar, o histórico e os registros antigos ficam lá, iguais para Hoje, Treinar e Habilidade.
@@ -34,13 +52,14 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
   const { attempts, inProgress } = useOlympic()
   const bank = useBank()
   const { status } = useSkills()
-  const [statementOpen, setStatementOpen] = useState(false)
+  const previews = useContext(PreviewMemory)
+  const [statementOpen, setStatementOpen] = useState(() => previews.open.has(problem.id))
   const mine = attempts.filter((a) => a.problemId === problem.id).sort((a, b) => a.at.localeCompare(b.at))
   const last = mine.at(-1)
   const missing = bank.status === 'ready' ? missingFor(problem, status) : []
   const label = problemLabel(problem)
   return (
-    <li>
+    <li data-problem-id={problem.id}>
       <Card className="p-4">
         <div className="flex items-start justify-between gap-3">
           <p className="text-body-lg font-medium leading-snug text-ink">{label}</p>
@@ -59,7 +78,15 @@ function ProblemCard({ problem }: { problem: OlympicProblem }) {
         )}
         {problem.warning && <div className="mt-3"><ProblemWarning problem={problem} /></div>}
         {problem.content && (
-          <details className="mt-3 rounded-2xl border border-line px-3" onToggle={event => setStatementOpen(event.currentTarget.open)}>
+          <details
+            open={statementOpen}
+            className="mt-3 rounded-2xl border border-line px-3"
+            onToggle={(event) => {
+              const open = event.currentTarget.open
+              setStatementOpen(open)
+              previews.toggle(problem.id, open)
+            }}
+          >
             <summary className="cursor-pointer py-2 text-body font-medium text-ink">Enunciado</summary>
             {statementOpen && <div className="-mx-2 pb-3"><ProblemStatement content={problem.content} /></div>}
           </details>
@@ -115,39 +142,177 @@ function SkillGroup({ skillId, problems, open, onToggle }: { skillId: string; pr
   )
 }
 
-/** Banco olímpico: a seleção verificada do Atlas e os problemas que você cadastra. */
+type Option = [value: string, label: string]
+
+/**
+ * Um filtro da lista, em forma de pílula: o nome do filtro sempre à vista e, quando escolhido, o valor ao lado. Por
+ * baixo é o `select` nativo (o seletor do próprio celular), cobrindo a pílula inteira. Um valor da URL fora das
+ * opções (um link antigo, por exemplo) continua à vista em vez de sumir.
+ */
+function FilterSelect({ label, value, onChange, options, groups }: {
+  label: string
+  value: string
+  onChange: (value: string) => void
+  options?: Option[]
+  groups?: { label: string; options: Option[] }[]
+}) {
+  const id = `bank-filter-${label}`
+  const all = [...(options ?? []), ...(groups ?? []).flatMap((g) => g.options)]
+  const chosen = value ? (all.find(([v]) => v === value)?.[1] ?? value) : ''
+  return (
+    <div
+      className={cn(
+        chipClass,
+        'relative min-w-0 max-w-full has-[select:focus-visible]:[outline-offset:2px] has-[select:focus-visible]:[outline:3px_solid_var(--color-focus)]',
+        value && 'border-mute bg-raised text-ink',
+      )}
+    >
+      <label htmlFor={id} className="shrink-0">{label}</label>
+      {chosen && <span className="min-w-0 truncate font-semibold text-ink">{chosen}</span>}
+      <ChevronDown size={16} className="-mr-1 shrink-0 text-faint" aria-hidden />
+      <select id={id} value={value} onChange={(e) => onChange(e.target.value)} className="absolute inset-0 size-full cursor-pointer appearance-none rounded-full opacity-0">
+        <option value="">Todos</option>
+        {value && !all.some(([v]) => v === value) && <option value={value}>{value}</option>}
+        {options?.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+        {groups?.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.options.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </optgroup>
+        ))}
+      </select>
+    </div>
+  )
+}
+
+/** Sem resultado para a busca ou os filtros: o mesmo aviso, sempre com a saída "Limpar filtros". */
+function NoResults({ text, onClear }: { text: string; onClear: () => void }) {
+  return (
+    <div className="mt-3 flex flex-col items-start gap-3 rounded-2xl border border-dashed border-line px-4 py-4">
+      <p className="flex items-start gap-2 text-body leading-relaxed text-faint">
+        <SearchX size={18} className="mt-0.5 shrink-0" aria-hidden />
+        {/* um termo longo, sem espaços, quebra em qualquer ponto em vez de alargar a página */}
+        <span className="min-w-0 [overflow-wrap:anywhere]">{text}</span>
+      </p>
+      <Button variant="secondary" onClick={onClear}>Limpar filtros</Button>
+    </div>
+  )
+}
+
+/**
+ * Banco olímpico: a seleção verificada do Atlas e os problemas que você cadastra.
+ *
+ * Uma visita, um estado: abrir o Treinar de novo pela barra (ou por um link) recomeça a tela com o que está na URL;
+ * as mudanças de filtro desta visita trocam a URL no lugar (sem criar entradas no histórico) e não recomeçam nada.
+ */
 export default function BankPage() {
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const [visit, setVisit] = useState(location.key)
+  if (navigationType !== 'REPLACE' && visit !== location.key) setVisit(location.key)
+  return <BankContent key={visit} />
+}
+
+function BankContent() {
   const goBack = useGoBack('/')
   const { problems } = useOlympic()
   const bank = useBank()
-  // voltando de um problema (PR4a), filtros e grupos abertos ficam como estavam; aberto pela barra, começa limpo
-  const recalled = useRecalled('treinar.filtros', { source: '', band: '', technique: '', type: '' })
-  const [source, setSource] = useState(recalled.source)
-  const [band, setBand] = useState(recalled.band)
-  const [technique, setTechnique] = useState(recalled.technique)
-  const [type, setType] = useState(recalled.type)
-  useEffect(() => remember('treinar.filtros', { source, band, technique, type }), [source, band, technique, type])
-  const recalledGroups = useRecalled<Record<string, boolean>>('treinar.grupos', {})
-  const [groupsOpen] = useState(() => ({ ...recalledGroups }))
-  // a memória passa a ser a desta visita já ao abrir (sem isso, voltar sem tocar em grupo nenhum traria a de antes)
-  useEffect(() => remember('treinar.grupos', { ...groupsOpen }), [groupsOpen])
+  const { status } = useSkills()
+  const location = useLocation()
+  const navigationType = useNavigationType()
+  const [params, setParams] = useSearchParams()
+  // a URL é a fonte da busca e dos filtros (PR4b): recarregar, colar ou abrir um link e voltar de um problema mostram
+  // o que está nela. Só os controles escrevem, trocando a URL no lugar (sem entrada nova no histórico, sem ir ao topo)
+  const filters = readFilters(params)
+  const update = (patch: Partial<TreinarFilters>) =>
+    setParams(writeFilters(params, { ...filters, ...patch }), { replace: true, preventScrollReset: true, flushSync: true })
+  const active = hasFilters(filters)
+  const clear = () => update(EMPTY_FILTERS)
+
+  // a lista como você a deixou nesta entrada do histórico (rolagem, grupos, prévias), só na volta e só para a mesma busca
+  const [saved] = useState(() => {
+    const memory = navigationType === 'POP' ? recallList(location.key) : undefined
+    return memory && memory.search === location.search ? memory : undefined
+  })
+  const [groupsOpen] = useState<Record<string, boolean>>(() => ({ ...saved?.groups }))
   const toggleGroup = (id: string, open: boolean) => {
     groupsOpen[id] = open
-    remember('treinar.grupos', { ...groupsOpen })
   }
-  const classifications = new Map(bank.classifications.map(p => [p.id, p]))
-  const filters = { source, band, technique, type }
-  const hasFilters = Object.values(filters).some(Boolean)
-  const filtered = problems.filter(p => matchesBankFilters(p, classifications.get(p.id), filters))
+  const [previewsOpen] = useState(() => new Set(saved?.previews))
+  const previews = useMemo(
+    () => ({ open: previewsOpen, toggle: (id: string, open: boolean) => void (open ? previewsOpen.add(id) : previewsOpen.delete(id)) }),
+    [previewsOpen],
+  )
+  // guarda ao sair (antes de a próxima tela levar a página ao topo) e ao recarregar ou fechar a aba
+  const entry = useRef({ key: location.key, search: location.search })
+  entry.current = { key: location.key, search: location.search }
+  useLayoutEffect(() => {
+    const save = () =>
+      rememberList(entry.current.key, {
+        search: entry.current.search,
+        y: window.scrollY,
+        anchor: visibleCard(),
+        groups: { ...groupsOpen },
+        previews: [...previewsOpen],
+      })
+    window.addEventListener('pagehide', save)
+    return () => {
+      window.removeEventListener('pagehide', save)
+      save()
+    }
+  }, [groupsOpen, previewsOpen])
+  // devolve a rolagem quando a lista está pronta: a tela chega sob demanda (e o banco também, depois de recarregar) e as
+  // figuras das prévias carregam aos poucos, então o cartão que estava no alto volta ao mesmo lugar a cada quadro, até a
+  // página parar de mudar de altura; um toque, a roda do mouse ou uma tecla interrompem
+  const restore = useRef(saved)
+  useLayoutEffect(() => {
+    const memory = restore.current
+    if (!memory || bank.status !== 'ready') return
+    restore.current = undefined
+    const target = () => {
+      const card = memory.anchor && document.querySelector(`[data-problem-id="${CSS.escape(memory.anchor.id)}"]`)
+      const box = card?.getBoundingClientRect()
+      return box && box.height > 0 ? window.scrollY + box.top - memory.anchor!.top : memory.y
+    }
+    let frame = 0
+    let settled = 0
+    let height = -1
+    let handle = 0
+    const stop = () => {
+      cancelAnimationFrame(handle)
+      for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.removeEventListener(type, stop)
+    }
+    for (const type of ['pointerdown', 'wheel', 'touchstart', 'keydown']) window.addEventListener(type, stop, { passive: true })
+    const step = () => {
+      const y = target()
+      window.scrollTo(0, y)
+      const grown = document.documentElement.scrollHeight !== height
+      height = document.documentElement.scrollHeight
+      settled = Math.abs(window.scrollY - y) <= 1 && !grown ? settled + 1 : 0
+      if (settled >= 6 || ++frame > 180) return stop()
+      handle = requestAnimationFrame(step)
+    }
+    step()
+    return stop
+  }, [bank.status])
+
+  const classifications = useMemo(() => new Map(bank.classifications.map((p) => [p.id, p])), [bank.classifications])
+  const indexes = useMemo(() => new Map(problems.map((p) => [p.id, searchIndex(p)])), [problems])
+  // a busca filtra um passo atrás da digitação: o campo responde na hora, mesmo no celular
+  const query = useDeferredValue(filters.busca)
+  const searching = query.trim() !== ''
+  const matchesQuery = useMemo(() => searchMatcher(query), [query])
+  const bankFilters = { source: filters.fonte, band: filters.faixa, technique: filters.tecnica, type: filters.tipo }
+  const filtered = problems.filter(
+    (p) => matchesBankFilters(p, classifications.get(p.id), bankFilters) && matchesSkill(p, filters.habilidade) && matchesQuery(indexes.get(p.id) ?? { words: [], numbers: new Set() }),
+  )
   const sourceOptions = new Map<string, string>()
   for (const p of problems) {
     const key = sourceKey(p.source.competition)
     if (!sourceOptions.has(key)) sourceOptions.set(key, p.source.competition.trim())
   }
-  const [params, setParams] = useSearchParams()
-  const [creating, setCreating] = useState(params.get('nova') === '1')
-  const skillId = params.get('habilidade') ?? undefined
-  const { status } = useSkills()
+  // o formulário abre pelo botão do topo ou pelo link de cadastro (`nova=1`), também colado na aba já aberta
+  const [creatingByButton, setCreating] = useState(false)
+  const creating = creatingByButton || isNewProblemLink(params)
   const atlas = filtered.filter((p) => p.origin === 'atlas')
   const personal = filtered.filter((p) => p.origin === 'pessoal')
   // agrupado pela habilidade principal: a área prioritária (combinatória) primeiro, depois as outras na ordem
@@ -160,8 +325,23 @@ export default function BankPage() {
       .filter((p) => p.skills[0] === skill.id)
       .sort((a, b) => a.difficulty - b.difficulty || a.source.year - b.source.year || a.id.localeCompare(b.id)),
   })).filter((g) => g.problems.length)
+  // o filtro de habilidade lista as que têm problema no banco, por área, na mesma ordem dos grupos
+  const trained = new Set(problems.flatMap((p) => p.skills))
+  const skillGroups = areaOrder
+    .map((area) => ({
+      label: AREAS.find((a) => a.id === area)!.name,
+      options: ordered.filter((s) => s.area === area && trained.has(s.id)).map((s): Option => [s.id, s.name]),
+    }))
+    .filter((g) => g.options.length)
+  // no formulário: a habilidade do link de cadastro ou, aberto pelo botão, a do filtro
+  const linkSkill = isNewProblemLink(params) ? (params.get('habilidade') ?? undefined) : undefined
+  const formSkill = linkSkill ?? (filters.habilidade || undefined)
+  const onlySearch = searching && !hasFilters({ ...filters, busca: '' })
+  // nada em lugar nenhum: um aviso só, o geral; com resultado em alguma das listas, "Limpar filtros" fica junto dos filtros
+  const nothing = active && !atlas.length && !personal.length
 
   return (
+    <PreviewMemory.Provider value={previews}>
     <Page>
       <div className="flex h-12 items-center justify-between">
         <IconButton label="Voltar" onClick={goBack} className="-ml-3">
@@ -181,72 +361,127 @@ export default function BankPage() {
       </ScreenHeader>
 
       <BankStatus />
-      <div className="mt-6 grid grid-cols-2 gap-3">
-        {[
-          { label: 'Fonte', value: source, set: setSource, options: [...sourceOptions].sort((a, b) => a[1].localeCompare(b[1])) },
-          { label: 'Faixa', value: band, set: setBand, options: OLYMPIC_BANDS.map(v => [v, ({ aquecimento: 'Aquecimento', solido: 'Sólido', forte: 'Forte', profundo: 'Profundo', extremo: 'Extremo' })[v]]) },
-          { label: 'Técnica', value: technique, set: setTechnique, options: Object.entries(SOLUTION_TECHNIQUES) },
-          { label: 'Tipo', value: type, set: setType, options: Object.entries(PROBLEM_TYPES) },
-        ].map(filter => <div key={filter.label} className="text-sm text-mute">
-          <label htmlFor={`bank-filter-${filter.label}`}>{filter.label}</label>
-          <select id={`bank-filter-${filter.label}`} className="mt-1 block w-full rounded-xl border border-border-control bg-surface p-2 text-ink" value={filter.value} onChange={e => filter.set(e.target.value)}>
-            <option value="">Todos</option>
-            {filter.options.map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-          </select>
-        </div>)}
+      <div className="mt-6">
+        <label className="relative block">
+          <span className="sr-only">Buscar problema</span>
+          <Search size={18} className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-faint" aria-hidden />
+          <input
+            type="search"
+            value={filters.busca}
+            onChange={(e) => update({ busca: e.target.value })}
+            placeholder="Buscar fonte, ano ou trecho"
+            autoComplete="off"
+            enterKeyHint="search"
+            className="h-11 w-full rounded-2xl border border-border-control bg-surface pl-11 pr-11 text-body text-ink placeholder:text-faint focus:border-accent [&::-webkit-search-cancel-button]:hidden"
+          />
+          {filters.busca && (
+            <button
+              type="button"
+              onClick={() => update({ busca: '' })}
+              aria-label="Limpar busca"
+              className="absolute right-0.5 top-1/2 flex size-10 -translate-y-1/2 items-center justify-center rounded-full text-faint hover:text-ink"
+            >
+              <X size={18} />
+            </button>
+          )}
+        </label>
+        <div className="mt-3 flex flex-wrap items-center gap-2">
+          <FilterSelect label="Fonte" value={filters.fonte} onChange={(fonte) => update({ fonte })} options={[...sourceOptions].sort((a, b) => a[1].localeCompare(b[1]))} />
+          <FilterSelect label="Faixa" value={filters.faixa} onChange={(faixa) => update({ faixa })} options={OLYMPIC_BANDS.map((v): Option => [v, BAND_LABEL[v]])} />
+          <FilterSelect label="Habilidade" value={filters.habilidade} onChange={(habilidade) => update({ habilidade })} groups={skillGroups} />
+          <FilterSelect label="Técnica" value={filters.tecnica} onChange={(tecnica) => update({ tecnica })} options={Object.entries(SOLUTION_TECHNIQUES)} />
+          <FilterSelect label="Tipo" value={filters.tipo} onChange={(tipo) => update({ tipo })} options={Object.entries(PROBLEM_TYPES)} />
+          {active && !nothing && (
+            <button type="button" onClick={clear} className="h-10 shrink-0 rounded-full px-2 text-body-sm font-medium text-mute underline underline-offset-2 hover:text-ink">
+              Limpar filtros
+            </button>
+          )}
+        </div>
+        <p className="mt-2 px-1 text-label leading-relaxed text-faint">Faixa e tipo filtram só a seleção do Atlas; a busca e os outros filtros valem também para os seus.</p>
       </div>
-      <p className="mt-2 text-label text-faint">Faixa e tipo filtram apenas a seleção do Atlas. Os seus problemas continuam visíveis; fonte e técnica valem para todos.</p>
       <Section className="mt-8" heading={{ id: 'atlas-heading', title: `Seleção do Atlas · ${atlas.length}`, className: 'px-1' }}>
         {atlas.length ? (
-          <ul className="mt-3 space-y-3">
-            {groups.map((g) => (
-              <SkillGroup
-                key={g.skillId}
-                skillId={g.skillId}
-                problems={g.problems}
-                open={groupsOpen[g.skillId] ?? (g.skillId === skillId || g.problems.some((p) => !missingFor(p, status).length))}
-                onToggle={(open) => toggleGroup(g.skillId, open)}
-              />
-            ))}
-          </ul>
+          searching ? (
+            // com busca, a resposta é uma lista direta, na ordem dos grupos
+            <ul className="mt-3 space-y-3">
+              {groups.flatMap((g) => g.problems).map((p) => (
+                <ProblemCard key={p.id} problem={p} />
+              ))}
+            </ul>
+          ) : (
+            <ul className="mt-3 space-y-3">
+              {groups.map((g) => (
+                <SkillGroup
+                  key={g.skillId}
+                  skillId={g.skillId}
+                  problems={g.problems}
+                  // aberto de saída: com desafio acessível agora, a habilidade do link de cadastro, ou tudo com o filtro de habilidade
+                  open={groupsOpen[g.skillId] ?? (g.skillId === linkSkill || !!filters.habilidade || g.problems.some((p) => !missingFor(p, status).length))}
+                  onToggle={(open) => toggleGroup(g.skillId, open)}
+                />
+              ))}
+            </ul>
+          )
         ) : bank.status === 'ready' ? (
-          <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body leading-relaxed text-faint">
-            {hasFilters ? 'Nenhum problema encontrado para os filtros selecionados.' : 'Ainda sem problemas verificados na seleção do Atlas.'}
-            {bank.issues.length > 0 && ` ${bank.issues.length} itens do arquivo foram recusados.`}
-          </p>
+          nothing ? (
+            <NoResults
+              text={`${onlySearch ? `Nenhum problema encontrado para “${query.trim()}”.` : 'Nenhum problema encontrado para os filtros selecionados.'}${bank.issues.length > 0 ? ` ${bank.issues.length} itens do arquivo foram recusados.` : ''}`}
+              onClear={clear}
+            />
+          ) : active ? (
+            <p className="mt-3 px-1 text-body leading-relaxed text-faint">Nenhum da seleção do Atlas para estes filtros; os seus estão abaixo.</p>
+          ) : (
+            <p className="mt-3 rounded-2xl border border-dashed border-line px-4 py-4 text-body leading-relaxed text-faint">
+              Ainda sem problemas verificados na seleção do Atlas.
+              {bank.issues.length > 0 && ` ${bank.issues.length} itens do arquivo foram recusados.`}
+            </p>
+          )
         ) : null}
       </Section>
 
-      <Section className="mt-8" heading={{ id: 'mine-heading', title: `Os seus · ${personal.length}`, className: 'px-1' }}>
-        {personal.length ? (
-          <ul className="mt-3 space-y-3">
-            {personal.map((p) => (
-              <ProblemCard key={p.id} problem={p} />
-            ))}
-          </ul>
-        ) : (
-          <EmptyState
-            icon={<Trophy size={22} />}
-            title={source || band || technique || type ? 'Nenhum desafio seu para estes filtros' : 'Nenhum desafio seu'}
-            text="Encontrou um bom problema numa prova? Cadastre a fonte, o link e as habilidades que ele treina."
-            action={
-              <Button variant="secondary" onClick={() => setCreating(true)}>
-                <Plus size={18} aria-hidden />
-                Cadastrar desafio
-              </Button>
-            }
-          />
-        )}
-      </Section>
+      {/* com filtros e nada em lugar nenhum, o aviso acima é o único; o cadastro continua no botão do topo */}
+      {!nothing && (
+        <Section className="mt-8" heading={{ id: 'mine-heading', title: `Os seus · ${personal.length}`, className: 'px-1' }}>
+          {personal.length ? (
+            <ul className="mt-3 space-y-3">
+              {personal.map((p) => (
+                <ProblemCard key={p.id} problem={p} />
+              ))}
+            </ul>
+          ) : active ? (
+            <p className="mt-3 px-1 text-body leading-relaxed text-faint">Nenhum desafio seu para estes filtros.</p>
+          ) : (
+            <EmptyState
+              icon={<Trophy size={22} />}
+              title="Nenhum desafio seu"
+              text="Encontrou um bom problema numa prova? Cadastre a fonte, o link e as habilidades que ele treina."
+              action={
+                <Button variant="secondary" onClick={() => setCreating(true)}>
+                  <Plus size={18} aria-hidden />
+                  Cadastrar desafio
+                </Button>
+              }
+            />
+          )}
+        </Section>
+      )}
 
       <NewProblemSheet
+        key={formSkill}
         open={creating}
-        skillId={skillId}
+        skillId={formSkill}
         onClose={() => {
           setCreating(false)
-          if (params.has('nova')) setParams({}, { replace: true })
+          // o formulário aberto pelo link (`nova=1`, com a habilidade dele) fecha sem levar a busca e os filtros junto
+          if (params.has('nova')) {
+            const next = new URLSearchParams(params)
+            next.delete('nova')
+            if (isNewProblemLink(params)) next.delete('habilidade')
+            setParams(next, { replace: true, preventScrollReset: true })
+          }
         }}
       />
     </Page>
+    </PreviewMemory.Provider>
   )
 }
