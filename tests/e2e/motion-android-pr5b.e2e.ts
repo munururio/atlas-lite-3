@@ -38,6 +38,39 @@ const stageAnimations = (page: Page) =>
     }),
   )
 
+/**
+ * Registra, desde já, cada transição que o palco começar (achado 8: a leitura não depende do momento): o tipo pelas
+ * propriedades e a duração. Também conta, a cada quadro, se o esqueleto de carregamento chegou a aparecer.
+ */
+const recordStage = (page: Page) =>
+  page.evaluate(() => {
+    const w = window as unknown as { __stage: { props: string[]; duration: number; hash: string }[]; __skeleton: number }
+    w.__stage = []
+    w.__skeleton = 0
+    const seen = new WeakSet<Animation>()
+    const tick = () => {
+      const stage = document.querySelector('[data-page-stage]')
+      for (const a of stage?.getAnimations() ?? []) {
+        if (seen.has(a)) continue
+        seen.add(a)
+        const effect = a.effect as KeyframeEffect
+        const props = [...new Set(effect.getKeyframes().flatMap((f) => Object.keys(f).filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))))].sort()
+        w.__stage.push({ props, duration: Number(effect.getTiming().duration), hash: location.hash })
+      }
+      const skeleton = document.querySelector<HTMLElement>('[role="status"][aria-label="Carregando"]')
+      if (skeleton && Number(getComputedStyle(skeleton).opacity) > 0.05) w.__skeleton++
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+const recorded = (page: Page) => page.evaluate(() => (window as unknown as { __stage: { props: string[]; duration: number; hash: string }[] }).__stage)
+const skeletonFrames = (page: Page) => page.evaluate(() => (window as unknown as { __skeleton: number }).__skeleton)
+/** a transição que o palco começou para `hash`, esperada até um teto (não aceita "nenhuma") */
+async function stageMotionFor(page: Page, hash: string) {
+  await expect.poll(async () => (await recorded(page)).filter((a) => a.hash === hash).length, { message: `uma transição para ${hash}`, timeout: 3000 }).toBeGreaterThan(0)
+  return (await recorded(page)).filter((a) => a.hash === hash).at(-1)!
+}
+
 /** Começa a contar, a cada quadro, quantas animações rodam ao mesmo tempo no palco e no recipiente acima dele. */
 const startSampling = (page: Page) =>
   page.evaluate(() => {
@@ -65,6 +98,7 @@ test('abas em sequência rápida: uma transição por vez, curta, só opacidade,
     await expect(title(page, heading).first()).toBeVisible()
   }
   await startSampling(page)
+  await recordStage(page)
   for (let round = 0; round < 3; round++) {
     for (const name of ['Treinar', 'Aprender', 'Evolução', 'Hoje']) await tab(page, name).click()
   }
@@ -74,15 +108,14 @@ test('abas em sequência rápida: uma transição por vez, curta, só opacidade,
   expect(seen.frames).toBeGreaterThan(5)
   expect(seen.stage, 'nunca duas transições ao mesmo tempo no palco').toBeLessThanOrEqual(1)
   expect(seen.shell, 'o recipiente das telas não anima').toBe(0)
-  await expect(page.getByRole('status', { name: 'Carregando' }), 'sem esqueleto de carregamento piscando').toHaveCount(0)
+  // contado a cada quadro desde o primeiro toque (achado 8): nenhum quadro com o esqueleto à vista
+  expect(await skeletonFrames(page), 'sem esqueleto de carregamento piscando em nenhum quadro').toBe(0)
 
-  // a transição de uma troca de aba: só opacidade, ≤ 250 ms
+  // a transição de uma troca de aba: exigida (até um teto de espera), só opacidade, ≤ 250 ms
   await tab(page, 'Treinar').click()
-  const animations = await stageAnimations(page)
-  for (const a of animations) {
-    expect(a.duration).toBeLessThanOrEqual(250)
-    expect(a.props).toEqual(['opacity'])
-  }
+  const motion = await stageMotionFor(page, '#/treinar')
+  expect(motion.duration).toBeLessThanOrEqual(250)
+  expect(motion.props).toEqual(['opacity'])
   // e, terminada, nada fica aplicado no palco
   await page.waitForTimeout(350)
   expect(await stageAnimations(page)).toEqual([])
@@ -108,6 +141,32 @@ test('Hoje ⇄ Semana não anima a tela inteira: o cabeçalho que as duas divide
   expect((await sampled(page)).stage, 'nenhuma transição de tela entre Hoje e Semana').toBe(0)
 })
 
+test('achado 6: Treinar → Hoje → Semana sem esperar assentar: a Semana não herda a transição da troca de aba', async ({ page }) => {
+  await open(page)
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+  await tab(page, 'Treinar').click()
+  await expect(title(page, 'Banco olímpico')).toBeVisible()
+  await page.waitForTimeout(300)
+  // registra, a cada quadro, quantas transições rodam no palco com a Semana na tela
+  await page.evaluate(() => {
+    const w = window as unknown as { __semana: number[] }
+    w.__semana = []
+    const tick = () => {
+      // a Semana já desenhada (a URL muda antes de a tela nova renderizar)
+      if (document.querySelector('main h1')?.textContent?.trim() === 'Semana') w.__semana.push(document.querySelector('[data-page-stage]')!.getAnimations().filter((a) => a.playState === 'running').length)
+      requestAnimationFrame(tick)
+    }
+    requestAnimationFrame(tick)
+  })
+  await tab(page, 'Hoje').click()
+  await main(page).getByRole('link', { name: 'Semana', exact: true }).click()
+  await expect(title(page, 'Semana')).toBeVisible()
+  await page.waitForTimeout(300)
+  const frames = await page.evaluate(() => (window as unknown as { __semana: number[] }).__semana)
+  expect(frames.length).toBeGreaterThan(3)
+  expect(Math.max(...frames), 'nenhum quadro da Semana com transição').toBe(0)
+})
+
 test('abrir a questão entra com um movimento curto; voltar só esmaece e devolve a lista no mesmo ponto', async ({ page }) => {
   await open(page, '/#/treinar?busca=vestibular', empty)
   const cards = page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / })
@@ -120,20 +179,19 @@ test('abrir a questão entra com um movimento curto; voltar só esmaece e devolv
   const top = await at()
   const label = (await card.getAttribute('aria-label'))!.replace(/^Resolver: /, '')
 
+  await recordStage(page)
   await card.click()
   await expect(page.getByRole('region', { name: label, exact: true })).toBeVisible()
-  const entering = await stageAnimations(page)
-  expect(entering.length, 'abrir o detalhe tem uma transição').toBe(1)
-  expect(entering[0].duration).toBeLessThanOrEqual(250)
-  expect(entering[0].props.sort()).toEqual(['opacity', 'transform'])
+  // exigida dentro de uma janela de espera (achado 8): não depende do momento da leitura
+  const entering = await stageMotionFor(page, new URL(page.url()).hash)
+  expect(entering.duration).toBeLessThanOrEqual(250)
+  expect(entering.props, 'abrir o detalhe: esmaecer e subir').toEqual(['opacity', 'transform'])
 
   await page.getByRole('button', { name: 'Voltar a Treinar' }).click()
   await expect(title(page, 'Banco olímpico')).toBeVisible()
-  const back = await stageAnimations(page)
-  for (const a of back) {
-    expect(a.props, 'voltar só esmaece: nada que mexa na posição que a lista devolve').toEqual(['opacity'])
-    expect(a.duration).toBeLessThanOrEqual(250)
-  }
+  const back = await stageMotionFor(page, new URL(page.url()).hash)
+  expect(back.props, 'voltar só esmaece: nada que mexa na posição que a lista devolve').toEqual(['opacity'])
+  expect(back.duration).toBeLessThanOrEqual(250)
   await expect.poll(async () => Math.abs((await at()) - top), { message: 'a lista volta no mesmo ponto (PR5a)', timeout: 8000 }).toBeLessThanOrEqual(2)
 })
 
@@ -151,13 +209,22 @@ test.describe('teclado virtual (aparelho de toque)', () => {
     const search = page.getByRole('searchbox', { name: 'Buscar problema' })
     await search.tap()
     await expect(search).toBeFocused()
-    await expect(nav).toHaveAttribute('data-editing', 'true')
     await keyboard(page, true)
+    // teclado aberto com o campo focado: a barra sai da frente, sem receber toques nem foco
+    await expect(nav).toHaveAttribute('data-editing', 'true')
     await search.pressSequentially('vestibular', { delay: 20 })
     await expect(search).toBeInViewport()
-    // a barra está fora da frente: não recebe toques nem foco
     expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(true)
-    // teclado fechado: a barra volta
+    // achado 3: o teclado fecha e o campo continua focado: a barra volta mesmo assim, inteira e a postos
+    await keyboard(page, false)
+    await expect(search).toBeFocused()
+    await expect(nav).not.toHaveAttribute('data-editing', 'true')
+    await expect.poll(() => nav.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+    expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false)
+    expect(await nav.evaluate((el) => getComputedStyle(el).translate)).toMatch(/^(none|0px)$/)
+    // e de novo: o teclado abre com o mesmo foco e a barra sai; com o campo sem foco, ela volta
+    await keyboard(page, true)
+    await expect(nav).toHaveAttribute('data-editing', 'true')
     await search.blur()
     await keyboard(page, false)
     await expect(nav).not.toHaveAttribute('data-editing', 'true')
@@ -209,6 +276,69 @@ test.describe('painel e o Voltar do sistema', () => {
 
     await page.goBack()
     await expect(page).toHaveURL((url) => url.hash === '#/')
+  })
+
+  test('achado 1: cadastro aberto pela Habilidade — o Voltar fecha o painel sem apagar a entrada da Habilidade; recarregar não reabre', async ({ page }) => {
+    // "Frações e operações" marcada como Domino: a Habilidade oferece "Cadastrar um desafio" (/treinar?nova=1&habilidade=…)
+    await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    // pelo próprio app (entradas do histórico criadas pelo roteador): Aprender → Habilidades → Frações e operações
+    await tab(page, 'Aprender').click()
+    await main(page).getByRole('button', { name: 'Habilidades', exact: true }).click()
+    await main(page).getByRole('link', { name: /^Frações e operações/ }).click()
+    await expect(title(page, 'Frações e operações')).toBeVisible()
+    await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog).toBeVisible()
+    await expect(page).toHaveURL(/#\/treinar\?nova=1&habilidade=fun\.fracoes$/)
+
+    // 1º Voltar: fecha o painel; a URL do Treinar perde o pedido do formulário (no lugar, nesta mesma entrada)
+    await page.goBack()
+    await expect(dialog).toHaveCount(0)
+    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    // recarregar logo depois: o painel não reabre
+    await page.reload()
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
+    // 2º Voltar: a Habilidade, intacta (a limpeza não caiu na entrada dela)
+    await page.goBack()
+    await expect(page).toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await expect(title(page, 'Frações e operações')).toBeVisible()
+  })
+
+  test('achado 2: logo depois de um Voltar do app, o Voltar do sistema com o painel aberto ainda só fecha o painel', async ({ page }) => {
+    await open(page, '/#/', empty)
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    await tab(page, 'Treinar').click()
+    await page.getByRole('searchbox', { name: 'Buscar problema' }).fill('vestibular')
+    await page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / }).first().click()
+    // o Voltar do app (botão da questão) e, em menos de um segundo, o painel e o Voltar do sistema
+    await page.getByRole('button', { name: 'Voltar a Treinar' }).click()
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog).toBeVisible()
+    await page.goBack()
+    await expect(dialog, 'o painel fechou').toHaveCount(0)
+    await expect(page, 'e a tela ficou').toHaveURL(/#\/treinar\?busca=vestibular$/)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+  })
+
+  test('achado 2: com o painel aberto, o Avançar do navegador avança (não é interceptado)', async ({ page }) => {
+    await open(page, '/#/', empty)
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    await tab(page, 'Treinar').click()
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await tab(page, 'Evolução').click()
+    await expect(title(page, 'Progresso')).toBeVisible()
+    await page.goBack()
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+    await expect(page.getByRole('dialog', { name: 'Cadastrar desafio' })).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL((url) => url.hash === '#/evolucao')
+    await expect(title(page, 'Progresso')).toBeVisible()
+    await expect(page.getByRole('dialog')).toHaveCount(0)
   })
 
   test('teclado → painel → tela: com um campo do painel focado, Voltar fecha o painel; o seguinte sai da tela', async ({ page }) => {
@@ -298,6 +428,22 @@ test.describe('menos movimento (prefers-reduced-motion)', () => {
     expect(css.delay).toBe(0)
   })
 
+  test('achado 5: abrir uma prévia do Treinar não esmaece (o conteúdo do <details> também obedece)', async ({ page }) => {
+    await open(page, '/#/treinar?busca=vestibular', empty)
+    const preview = page.locator('section[aria-labelledby="atlas-heading"] details').first()
+    await expect(preview).toBeVisible()
+    const samples = await preview.evaluate(async (details) => {
+      ;(details as HTMLDetailsElement).open = true
+      const out: number[] = []
+      for (let i = 0; i < 6; i++) {
+        await new Promise((resolve) => requestAnimationFrame(resolve))
+        out.push(Number(getComputedStyle(details, '::details-content').opacity))
+      }
+      return out
+    })
+    expect(samples.every((opacity) => opacity === 1), `sem opacidades intermediárias: ${samples.join(' ')}`).toBe(true)
+  })
+
   test('Ponto de partida: "Concluir" com área sem resposta leva até ela sem rolagem suave', async ({ page }) => {
     await open(page, '/#/ponto-de-partida', empty)
     await expect(title(page, /Ponto de partida/)).toBeVisible()
@@ -359,6 +505,61 @@ test.describe('barra de baixo e safe area', () => {
       }
     })
   }
+
+  for (const inset of [0, 48]) {
+    test(`achado 4: a aula curta cabe na tela, sem rolagem sobrando (inset ${inset}px), com o rodapé encostado no fim`, async ({ page }) => {
+      await withInset(page, inset)
+      await open(page, '/#/estudar/mod-2.exemplo-01', empty)
+      await expect(page.getByRole('button', { name: 'Concluí' })).toBeVisible()
+      await page.waitForTimeout(300)
+      const m = await page.evaluate(() => {
+        const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Concluí')!
+        const footer = button.closest('div.sticky')!
+        return {
+          extra: document.documentElement.scrollHeight - window.innerHeight,
+          footerBottom: footer.getBoundingClientRect().bottom,
+          lastBottom: [...footer.querySelectorAll('button')].reduce((max, b) => Math.max(max, b.getBoundingClientRect().bottom), 0),
+          viewport: window.innerHeight,
+        }
+      })
+      expect(m.extra, 'sem rolagem sobrando').toBeLessThanOrEqual(1)
+      expect(Math.abs(m.footerBottom - m.viewport), 'o rodapé encosta no fim da tela').toBeLessThanOrEqual(1)
+      expect(m.viewport - m.lastBottom, 'os botões acima do inset').toBeGreaterThanOrEqual(inset)
+    })
+  }
+
+  test('achado 7: a escala de toque e o deslocamento da barra animam (scale/translate na transição), na faixa 0,97–0,98', async ({ page }) => {
+    await open(page, '/#/semana')
+    await expect(title(page, 'Semana')).toBeVisible()
+    const checks = await page.evaluate(() => {
+      const props = (el: Element) => getComputedStyle(el).transitionProperty.split(',').map((p) => p.trim())
+      const segment = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Próxima')!
+      const navPill = document.querySelector('nav.fixed[aria-label="Principal"] a span')!
+      const nav = document.querySelector('nav.fixed[aria-label="Principal"]')!
+      const icon = document.querySelector('button[aria-label][title]')!
+      return { segment: props(segment), navPill: props(navPill), nav: props(nav), icon: props(icon) }
+    })
+    for (const [name, list] of Object.entries(checks)) {
+      expect(list, `${name}: anima a escala`).toContain('scale')
+      expect(list, `${name}: anima o deslocamento`).toContain('translate')
+    }
+    // as escalas de pressão nas regras de CSS do app (também dentro das camadas do Tailwind): 0,97 e 0,98 nos controles;
+    // 0,90 só nos botões redondos de marcar como concluída (Hoje, Agenda, módulo), um toque à parte que já existia
+    const scales = await page.evaluate(() => {
+      const found = new Set<string>()
+      const walk = (rules: CSSRuleList) => {
+        for (const rule of rules) {
+          if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) walk((rule as CSSGroupingRule).cssRules)
+          const style = rule as CSSStyleRule
+          // a exceção conhecida (scale-90, os botões de concluir) sai pelo seletor; qualquer outra entra com o valor
+          if (style.selectorText?.includes(':active') && style.style?.scale && !style.selectorText.includes('scale-90')) found.add(style.style.scale)
+        }
+      }
+      for (const sheet of document.styleSheets) walk(sheet.cssRules)
+      return [...found].sort()
+    })
+    expect(scales, 'nenhuma outra intensidade (como a antiga 0,95)').toEqual(['0.97', '0.98'])
+  })
 
   test('tela imersiva com rodapé fixo (questão): o rodapé encosta no fim da tela, acima do inset, sem cobrir o fim do conteúdo', async ({ page }) => {
     await withInset(page, 48)
