@@ -77,13 +77,19 @@ function plainText(value: string): string {
 const TOKEN = /[\p{L}\p{N}]+(?:[.,]\p{N}+)*/gu
 const NUMBER = /^\p{N}+(?:[.,]\p{N}+)*$/u
 
-/** Um número na forma de comparar: sem separador de milhar ("1.000" → "1000") e com ponto decimal ("33,40" → "33.40"). */
+/**
+ * Um número na forma de comparar: sem separador de milhar ("1.000" → "1000") e com ponto decimal ("33,40" → "33.40").
+ * Começando por 0 não há milhar: "0.125" é decimal.
+ */
 function numberKey(token: string): string {
-  const withoutThousands = /^\d{1,3}(?:\.\d{3})+(?:,\d+)?$/.test(token) ? token.replace(/\./g, '') : token
+  const withoutThousands = /^[1-9]\d{0,2}(?:\.\d{3})+(?:,\d+)?$/.test(token) ? token.replace(/\./g, '') : token
   return withoutThousands.replace(/,/g, '.')
 }
 
-const tokens = (value: string) => fold(value).match(TOKEN) ?? []
+/** O decimal escrito em LaTeX ("0{,}125", "2{.}5") vira o número de sempre ("0,125") antes de quebrar em termos. */
+const latexDecimals = (value: string) => value.replace(/(\d)\{([,.])\}(?=\d)/g, '$1$2')
+
+const tokens = (value: string) => fold(latexDecimals(value)).match(TOKEN) ?? []
 
 /** O que a busca consulta em um problema: as palavras (para casar por trecho) e os números (para casar inteiros). */
 export interface SearchIndex {

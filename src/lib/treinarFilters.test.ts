@@ -125,4 +125,17 @@ describe('busca por texto', () => {
     expect(searchMatcher('olimpíada exemplo; 2007 — questão 23!')(q19)).toBe(true)
     expect(searchMatcher('Olimpíada Exemplo, 2007 nível 2')(q19)).toBe(false)
   })
+
+  it('decimal em LaTeX ("0{,}125", "2{.}5") é um número só, no texto e na consulta', () => {
+    const q28 = searchIndex(problem({
+      source: { competition: 'Olimpíada Modelo', year: 2000, level: 'Nível 2', phase: '1ª fase', number: '10' },
+      content: { statement: 'Qual a razão?', choices: [String.raw`Menos de $0{,}125$.`, String.raw`Exatamente $2{.}5$.`], credit: 'Olimpíada Modelo' },
+    }))
+    expect(searchMatcher('olimpíada modelo 2000 125')(q28)).toBe(false)
+    expect(searchMatcher('olimpíada modelo 2000 0,125')(q28)).toBe(true)
+    expect(searchMatcher('olimpíada modelo 2000 0.125')(q28)).toBe(true)
+    expect(searchMatcher('0{,}125')(q28)).toBe(true)
+    expect(searchMatcher('2,5')(q28)).toBe(true)
+    expect(searchMatcher('5')(q28)).toBe(false)
+  })
 })
