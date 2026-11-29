@@ -2,7 +2,7 @@ import { useEffect, useSyncExternalStore } from 'react'
 
 /*
  * Teclado virtual (PR5b). Num aparelho de toque, com um campo de texto focado e o teclado aberto (a área visível bem
- * menor que a maior já vista nesta largura), a barra de baixo e os rodapés fixos (resolução, aula) saem do caminho,
+ * menor que a maior já vista nesta orientação da tela), a barra de baixo e os rodapés fixos (resolução, aula) saem do caminho,
  * para não cobrirem o campo nem o botão de ação; o teclado fechado (a área visível de volta ao tamanho), eles voltam,
  * mesmo com o campo ainda focado. E o bloco do campo (o campo e o botão dele) volta à vista quando a área visível muda
  * de tamanho. No computador (ponteiro fino) nada disso acontece: não há teclado na tela.
@@ -24,19 +24,25 @@ const KEYBOARD_MIN = 150
 let editing = false
 const listeners = new Set<() => void>()
 
-// a maior altura visível já vista nesta largura: a referência de "teclado fechado" (girar a tela recomeça a conta)
-let baseWidth = 0
-let baseHeight = 0
+/**
+ * A orientação da tela do aparelho, que o teclado não muda (ao contrário da área visível, que com o teclado aberto
+ * pode ficar mais larga que alta). Sem a API de orientação, as medidas da tela, que o teclado também não muda.
+ */
+function orientation(): string {
+  const type = window.screen?.orientation?.type
+  if (type) return type.startsWith('portrait') ? 'portrait' : 'landscape'
+  return (window.screen?.width ?? 0) <= (window.screen?.height ?? 0) ? 'portrait' : 'landscape'
+}
+
+// a maior altura visível já vista em cada orientação: a referência de "teclado fechado". Mudar só a largura (com o
+// teclado aberto, por exemplo) não reancora a referência na altura reduzida; girar a tela usa a da outra orientação
+const baseHeight = new Map<string, number>()
 function keyboardOpen(): boolean {
-  const viewport = window.visualViewport
-  const width = viewport?.width ?? window.innerWidth
-  const height = viewport?.height ?? window.innerHeight
-  if (Math.abs(width - baseWidth) > 1) {
-    baseWidth = width
-    baseHeight = height
-  }
-  baseHeight = Math.max(baseHeight, height)
-  return baseHeight - height > KEYBOARD_MIN
+  const height = window.visualViewport?.height ?? window.innerHeight
+  const key = orientation()
+  const base = Math.max(baseHeight.get(key) ?? 0, height)
+  baseHeight.set(key, base)
+  return base - height > KEYBOARD_MIN
 }
 
 function update() {

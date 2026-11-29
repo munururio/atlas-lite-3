@@ -362,10 +362,10 @@ details::details-content {
 }
 details[open]::details-content {
   opacity: 1;
-  /* a transição mora só no estado aberto: abrir esmaece, fechar não espera nada */
-  transition:
-    opacity 180ms var(--ease-out-soft),
-    content-visibility 180ms allow-discrete;
+  /* a transição mora só no estado aberto: abrir esmaece, fechar não espera nada. Só a opacidade: transicionar também
+     `content-visibility` (allow-discrete) atrasaria em quadros a entrada do conteúdo no layout, e a lista abaixo
+     pularia depois do toque */
+  transition: opacity 180ms var(--ease-out-soft);
 }
 
 /* Anel da tela Hoje */

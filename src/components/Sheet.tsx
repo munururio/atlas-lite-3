@@ -32,6 +32,8 @@ function CloseOnBack({ onClose }: { onClose: () => void }) {
   // histórico são dele (têm índice); numa entrada colada ou editada à mão, desfazer viraria recarregar a página: aí o
   // Voltar segue normal. E só um destino antes desta entrada é um Voltar (depois dela, é o Avançar)
   const opened = useRef(historyIndex())
+  // a própria entrada do painel (a chave que o roteador grava no histórico): só ela pode receber a limpeza ao fechar
+  const entry = useRef(historyKey())
   const blocker = useBlocker(({ historyAction }) => {
     if (historyAction !== 'POP' || opened.current === undefined) return false
     const next = historyIndex()
@@ -43,26 +45,49 @@ function CloseOnBack({ onClose }: { onClose: () => void }) {
   useEffect(() => {
     if (blocker.state !== 'blocked') return
     blocker.reset()
+    // já à espera (um 2º Voltar antes de o 1º ser desfeito): a mesma espera serve, o roteador volta a desfazer
+    if (pending.current) return
     // o roteador desfaz o passo com um `history.go` que só termina depois: fechar antes disso faria a limpeza do painel
-    // (um `replace` na URL, como tirar `nova=1`) cair na entrada anterior, apagando-a. Fecha quando a entrada do painel
-    // voltar a ser a atual (o `popstate` desse retorno); um teto cobre um retorno que não chegue
+    // (um `replace` na URL, como tirar `nova=1`) cair em outra entrada, apagando-a. Fecha só quando a entrada do painel
+    // voltar a ser a atual: um `popstate` que traga outra entrada não serve. Com dois Voltar seguidos, o navegador
+    // descarta o `go` do roteador, que toma o 2º retorno pelo seu: se, passado um instante, a entrada atual ainda for
+    // anterior à do painel, completa o caminho de volta até ela. No teto, fecha se estiver na entrada do painel; senão,
+    // não grava nada em entrada nenhuma
+    const onPanelEntry = () => historyKey() === entry.current && historyIndex() === opened.current
     let done = false
+    let retry = 0
     const stop = () => {
       done = true
       pending.current = null
-      window.removeEventListener('popstate', finish)
+      window.removeEventListener('popstate', onPop)
       window.clearTimeout(timer)
+      window.clearTimeout(retry)
     }
     const finish = () => {
       if (done) return
       stop()
       close.current()
     }
-    window.addEventListener('popstate', finish)
-    const timer = window.setTimeout(finish, 1000)
+    const onPop = () => {
+      window.clearTimeout(retry)
+      if (onPanelEntry()) return finish()
+      retry = window.setTimeout(() => {
+        const now = historyIndex()
+        if (done || onPanelEntry() || now === undefined || opened.current === undefined || now >= opened.current) return
+        window.history.go(opened.current - now)
+      }, 80)
+    }
+    window.addEventListener('popstate', onPop)
+    const timer = window.setTimeout(() => (onPanelEntry() ? finish() : stop()), 1500)
     pending.current = stop
   }, [blocker])
   return null
+}
+
+/** A chave da entrada atual no histórico, quando ela foi criada pelo roteador. */
+const historyKey = (): string | undefined => {
+  const key = (window.history.state as { key?: unknown } | null)?.key
+  return typeof key === 'string' ? key : undefined
 }
 
 /** A posição da entrada atual no histórico, quando ela foi criada pelo roteador (tem índice). */
