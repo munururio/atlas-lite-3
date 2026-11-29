@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { catalogItems, catalogModules } from '../data/courseCatalog'
+import { clearAllDrafts } from '../lib/answerDraft'
 import { dispatch } from '../state/store'
 import { Sheet } from './Sheet'
 import { toast } from './Toast'
@@ -53,6 +54,8 @@ export function DataSettings() {
             className="flex-1 text-danger!"
             onClick={() => {
               dispatch({ type: 'reset' })
+              // a resposta em andamento de qualquer questão era do progresso apagado (PR5a)
+              clearAllDrafts()
               close()
               toast('Progresso de matemática apagado')
             }}

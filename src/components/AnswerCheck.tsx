@@ -1,9 +1,9 @@
 import { ExternalLink } from 'lucide-react'
-import { useEffect, useId, useRef, useState } from 'react'
+import { useEffect, useId, useState } from 'react'
 import { ANSWER_CHOICES } from '../curriculum/answer'
 import { checkItem, formatItemAnswer, isFilled, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
 import type { OlympicProblem } from '../curriculum/olympic'
-import { clearDraft, recallDraft, saveDraft, type AnswerDraft } from '../lib/answerDraft'
+import { recallDraft, saveDraft, type AnswerDraft } from '../lib/answerDraft'
 import { cn } from '../lib/cn'
 import { ProblemSolution } from './OlympicItems'
 import { Button, inputClass } from './ui'
@@ -32,12 +32,22 @@ export function feedbackOf(check: ItemCheck | undefined, claimed: boolean, solut
 
 const itemName = (item: AnswerItem) => (item.label ? `${item.label})` : '')
 
+/** O que foi feito na rodada em curso, depois de a rodada mudar com a questão aberta (ver `current`). */
+interface Fresh {
+  /** itens editados desde a troca de rodada */
+  items: boolean[]
+  /** alternativa marcada desde a troca */
+  choice: boolean
+  /** solução aberta desde a troca, com a conferência só desta rodada */
+  opened: boolean
+}
+
 /**
  * `hadAttempt`: já existe tentativa registrada deste problema. A solução aberta como conferência continua disponível
  * para quem já respondeu antes, como era quando o controle ficava ao lado do enunciado. `helpOpen`: a solução já está aberta
  * como ajuda neste problema (andamento com ajuda `solucao`).
  */
-export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onAllMatched, attempts }: {
+export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onAllMatched, round }: {
   problem: OlympicProblem
   hadAttempt?: boolean
   helpOpen?: boolean
@@ -47,21 +57,22 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
    */
   onAllMatched?: (matched: boolean) => void
   /**
-   * Tentativas registradas deste problema. Informado, liga o rascunho da sessão (PR5a, lib/answerDraft): o que foi
-   * digitado e marcado volta ao reabrir a questão, e some quando uma tentativa é registrada.
+   * A rodada do problema (`roundOf` dos ids das tentativas). Informada, liga o rascunho da sessão (PR5a, lib/answerDraft):
+   * o que foi digitado e marcado volta ao reabrir a questão, e some quando a rodada muda (tentativa registrada aqui,
+   * desfeita ou chegada de outro aparelho).
    */
-  attempts?: number
+  round?: string
 }) {
   const headingId = useId()
   const answerId = useId()
   const items = itemsOf(problem)
   const multipleChoice = problem.format === 'multipla-escolha'
   const expectedChoice = problem.answer?.toUpperCase()
-  const keepsDraft = attempts !== undefined
+  const keepsDraft = round !== undefined
   const shape = multipleChoice ? 'multipla-escolha' : `itens:${items.map((item) => `${item.label ?? ''}${item.proof ? '*' : ''}`).join('|')}`
   // o rascunho desta questão, nesta rodada: o texto e a alternativa voltam como estavam; a conferência de cada item é
   // refeita a partir do texto (só nos itens em que você usou "Conferir"), nunca copiada de outra questão ou rodada
-  const [draft] = useState(() => (keepsDraft ? recallDraft(problem.id, shape, attempts) : undefined))
+  const [draft] = useState(() => (keepsDraft ? recallDraft(problem.id, shape, round) : undefined))
   const [choice, setChoice] = useState(draft?.choice ?? '')
   const [choiceFeedback, setChoiceFeedback] = useState(() => (draft?.choice ? (draft.choice === expectedChoice ? 'Acertou!' : 'Errou.') : ''))
   const [values, setValues] = useState<string[]>(() => (draft ? draft.values.slice(0, items.length) : []))
@@ -83,27 +94,34 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
   // A solução já foi aberta como conferência (abertura legítima): daí em diante ela fica, e editar um campo não a fecha.
   const [opened, setOpened] = useState(draft?.opened ?? false)
 
-  // guarda a cada mudança; uma tentativa registrada apaga o rascunho (o que segue na tela é da rodada que terminou)
-  const attemptsRef = useRef(attempts)
+  // A rodada em curso e, depois de a rodada mudar com a questão aberta (uma tentativa registrada aqui, desfeita ou chegada
+  // de outro aparelho), o que foi feito desde então. O que segue na tela da rodada que terminou continua à vista, mas não
+  // é mais rascunho: só um campo editado depois disso (e a conferência dele), uma alternativa marcada depois disso e uma
+  // abertura da solução que dependa só deles voltam ao reabrir. `fresh` nulo: nada mudou desde a montagem.
+  const [current, setCurrent] = useState<{ round?: string; fresh: Fresh | null }>({ round, fresh: null })
+  // a troca de rodada entra antes de qualquer gravação: nenhum estado de antes do registro é gravado com a rodada nova
+  if (keepsDraft && current.round !== round) setCurrent({ round, fresh: { items: [], choice: false, opened: false } })
+  const touch = (change: (fresh: Fresh) => Fresh) => setCurrent((c) => (c.fresh ? { ...c, fresh: change(c.fresh) } : c))
+
+  // guarda a cada mudança; a troca de rodada regrava o rascunho só com o que é da rodada nova (de saída, nada: apaga)
   useEffect(() => {
-    if (!keepsDraft) return
-    const indexesOf = <T,>(list: T[], keep: (value: T) => boolean) => list.flatMap((value, i) => (keep(value) ? [i] : []))
+    if (!keepsDraft || current.round === undefined) return
+    const { fresh } = current
+    const ours = (i: number) => !fresh || !!fresh.items[i]
+    const indexesOf = <T,>(list: T[], keep: (value: T, i: number) => boolean) => list.flatMap((value, i) => (keep(value, i) ? [i] : []))
     const next: AnswerDraft = {
-      attempts: attemptsRef.current ?? 0,
+      round: current.round,
       shape,
-      choice,
-      values: Array.from({ length: items.length }, (_, i) => values[i] ?? ''),
-      checked: indexesOf(checks, (check) => !!check),
-      claimed: indexesOf(claimed, (value) => !!value),
-      opened,
+      choice: !fresh || fresh.choice ? choice : '',
+      values: Array.from({ length: items.length }, (_, i) => (ours(i) ? (values[i] ?? '') : '')),
+      checked: indexesOf(checks, (check, i) => !!check && ours(i)),
+      claimed: indexesOf(claimed, (value, i) => !!value && ours(i)),
+      opened: fresh ? fresh.opened : opened,
     }
     saveDraft(problem.id, next)
-    // só o que a pessoa faz dispara a gravação; `items` e `shape` saem do problema, que não muda nesta montagem
-  }, [choice, values, checks, claimed, opened])
-  useEffect(() => {
-    if (attempts !== undefined && attemptsRef.current !== undefined && attempts > attemptsRef.current) clearDraft(problem.id)
-    attemptsRef.current = attempts
-  }, [attempts, problem.id])
+    // só o que a pessoa faz (e a troca de rodada) dispara a gravação; `items` e `shape` saem do problema, que não muda
+    // nesta montagem
+  }, [choice, values, checks, claimed, opened, current])
   const at = <T,>(list: T[], i: number): T | undefined => list[i]
   const patch = <T,>(list: T[], i: number, value: T) => Object.assign([...list], { [i]: value })
 
@@ -116,6 +134,9 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
   // Antes disso a solução só vem pela ajuda ("Pedir dica"), que continua sendo ajuda: nada aqui reclassifica o que já foi
   // aberto como ajuda.
   const eligible = checkable.length > 0 && items.every((item, i) => item.proof || at(claimed, i) || isFilled(at(checks, i)))
+  // a mesma elegibilidade, contando só o que foi feito na rodada em curso (depois de uma troca de rodada com a questão
+  // aberta): uma conferência da rodada que terminou nunca libera a solução no rascunho
+  const freshEligible = !current.fresh || (checkable.length > 0 && items.every((item, i) => item.proof || (!!current.fresh!.items[i] && (at(claimed, i) || isFilled(at(checks, i))))))
   const solutionOpen = hadAttempt || opened || eligible
   // "Bateu!" de verdade em todos os itens com campo (marcar como equivalente não conta: é a sua palavra, não a conferência)
   const allMatched = problem.answer !== undefined && (multipleChoice
@@ -135,6 +156,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
   }
   const claim = (i: number) => setClaimed(list => patch(list, i, true))
   const edit = (i: number, value: string) => {
+    touch(fresh => ({ ...fresh, items: patch(fresh.items, i, true) }))
     setValues(list => patch(list, i, value))
     setChecks(list => patch(list, i, undefined))
     setClaimed(list => patch(list, i, false))
@@ -185,6 +207,7 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
                 aria-pressed={letter === choice}
                 className="min-w-11 aria-pressed:border-violet aria-pressed:bg-violet/15"
                 onClick={() => {
+                  touch(fresh => ({ ...fresh, choice: true }))
                   setChoice(letter)
                   setChoiceFeedback(letter === expectedChoice ? 'Acertou!' : 'Errou.')
                 }}
@@ -286,7 +309,11 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
             <div className="space-y-1">
               {/* só a abertura que veio de os campos terem sido preenchidos fica depois de apagar um campo; abrir pelo atalho de quem já
                   tinha tentativa não vira permanente: se o único registro for desfeito, a solução volta a ficar fechada */}
-              <ProblemSolution problem={problem} onOpened={() => { if (eligible) setOpened(true) }} />
+              <ProblemSolution problem={problem} onOpened={() => {
+                if (!eligible) return
+                setOpened(true)
+                if (freshEligible) touch(fresh => ({ ...fresh, opened: true }))
+              }} />
               <p className="text-label leading-relaxed text-faint">
                 Depois de responder, conferir a solução não conta como ajuda. Antes de responder, a solução só vem por “Pedir dica”.
               </p>

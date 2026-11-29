@@ -1,6 +1,7 @@
 import { History } from 'lucide-react'
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { attemptLabel, type OlympicProblem } from '../curriculum/olympic'
+import { roundOf } from '../lib/answerDraft'
 import { useOlympic } from '../state/olympic'
 import { AnswerCheck } from './AnswerCheck'
 import { AttemptButtons, AttemptFollowUp, ProblemLink, ProblemSolution, ProblemWarning } from './OlympicItems'
@@ -89,8 +90,8 @@ export function ProblemWorkspace({
           {/* a borda e o respiro da conferência viram o cartão, e o título dela fica só para leitores de tela (o bloco já tem
               o seu); nada muda dentro dela */}
           <div className="rounded-card border border-line/60 bg-surface p-5 shadow-card [&>div]:border-y-0 [&>div]:py-0 [&>div>h3]:sr-only">
-            {/* `attempts` liga o rascunho da sessão (PR5a): a resposta volta ao reabrir a questão, até a tentativa ser registrada */}
-            <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={helpOpen} onAllMatched={onAllMatched} attempts={mine.length} />
+            {/* `round` liga o rascunho da sessão (PR5a): a resposta volta ao reabrir a questão, até a rodada mudar (registro) */}
+            <AnswerCheck key={problem.id} problem={problem} hadAttempt={mine.length > 0} helpOpen={helpOpen} onAllMatched={onAllMatched} round={roundOf(mine.map((a) => a.id))} />
           </div>
         </section>
       )}

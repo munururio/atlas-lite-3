@@ -1,5 +1,6 @@
 import { Check, Download, FileCheck, Upload } from 'lucide-react'
 import { useRef, useState, type ChangeEvent } from 'react'
+import { clearAllDrafts } from '../lib/answerDraft'
 import { cn } from '../lib/cn'
 import { plural } from '../lib/text'
 import {
@@ -124,6 +125,8 @@ export function BackupSettings() {
       return false
     }
     reloadAll()
+    // o progresso foi trocado (backup restaurado ou a cópia de antes): nenhuma resposta em andamento é dele (PR5a)
+    clearAllDrafts()
     setUndo(readUndo(storage))
     return true
   }
