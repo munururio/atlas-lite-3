@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest'
-import { clearAllDrafts, clearDraft, recallDraft, roundOf, saveDraft, type AnswerDraft } from './answerDraft'
+import { clearAllDrafts, clearDraft, draftEpoch, recallDraft, roundOf, saveDraft, type AnswerDraft } from './answerDraft'
 
 // PR5a: o rascunho da conferência fica na sessão da aba, por problema e por item, só para a rodada em que foi escrito
 const store = new Map<string, string>()
@@ -16,6 +16,17 @@ Object.defineProperty(globalThis, 'sessionStorage', {
 const R0 = roundOf([])
 const R1 = roundOf(['at-1'])
 
+// o localStorage é um só para todas as abas do navegador (a época mora nele)
+const local = new Map<string, string>()
+Object.defineProperty(globalThis, 'localStorage', {
+  configurable: true,
+  value: {
+    getItem: (k: string) => local.get(k) ?? null,
+    setItem: (k: string, v: string) => void local.set(k, String(v)),
+    removeItem: (k: string) => void local.delete(k),
+  },
+})
+
 const draft = (patch: Partial<AnswerDraft> = {}): AnswerDraft => ({
   round: R0,
   shape: 'itens:a|b',
@@ -27,7 +38,10 @@ const draft = (patch: Partial<AnswerDraft> = {}): AnswerDraft => ({
   ...patch,
 })
 
-beforeEach(() => store.clear())
+beforeEach(() => {
+  store.clear()
+  local.clear()
+})
 
 describe('rascunho da resolução', () => {
   it('volta o mesmo texto, os itens conferidos e as marcações, só da mesma questão', () => {
@@ -86,6 +100,37 @@ describe('rascunho da resolução', () => {
     expect(recallDraft('p1', 'itens:a|b', R0)).toBeUndefined()
     expect(recallDraft('p2', 'itens:a|b', R1)).toBeUndefined()
     expect(store.size).toBe(0)
+  })
+
+  it('ressalva 1: apagar ou restaurar em OUTRA aba troca a época compartilhada e invalida o rascunho desta aba', () => {
+    // esta aba: rascunho conferido numa questão sem tentativas, na época de agora
+    const before = draftEpoch()
+    saveDraft('p1', draft({ round: roundOf([], before), opened: true }))
+    // outra aba do mesmo navegador apaga o progresso: a sessão dela é outra, mas a época (localStorage) é a mesma
+    const thisTab = new Map(store)
+    clearAllDrafts()
+    store.clear()
+    for (const [k, v] of thisTab) store.set(k, v)
+    const after = draftEpoch()
+    expect(after, 'a época mudou').not.toBe(before)
+    expect(recallDraft('p1', 'itens:a|b', roundOf([], after)), 'ao recarregar esta aba, nada volta').toBeUndefined()
+    expect(recallDraft('p1', 'itens:a|b', roundOf([], before)), 'o rascunho guardado é da época anterior').toBeDefined()
+    // e cada troca gera uma época diferente, mesmo com o relógio parado
+    clearAllDrafts()
+    expect(draftEpoch()).not.toBe(after)
+  })
+
+  it('a época entra na identidade da rodada; sem localStorage, a época é vazia e nada quebra', () => {
+    expect(roundOf(['at-1'], 'e1')).not.toBe(roundOf(['at-1'], 'e2'))
+    expect(roundOf(['b', 'a'], 'e1')).toBe(roundOf(['a', 'b'], 'e1'))
+    const saved = Object.getOwnPropertyDescriptor(globalThis, 'localStorage')!
+    Object.defineProperty(globalThis, 'localStorage', { configurable: true, get: () => { throw new Error('sem acesso') } })
+    try {
+      expect(draftEpoch()).toBe('')
+      expect(() => clearAllDrafts()).not.toThrow()
+    } finally {
+      Object.defineProperty(globalThis, 'localStorage', saved)
+    }
   })
 
   it('armazenamento estragado ou indisponível não quebra a tela', () => {

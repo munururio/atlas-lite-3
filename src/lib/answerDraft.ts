@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+
 /*
  * Rascunho da resolução (PR5a): o que você digitou e marcou na conferência de um problema, por problema e por item, para
  * fechar e reabrir a questão (Voltar, outro problema, recarregar a página) sem perder a resposta. Fica na sessão desta
@@ -5,9 +7,13 @@
  * sincronização, e some quando a aba fecha.
  *
  * O rascunho vale só para a rodada em que foi escrito: guarda a identidade da rodada (as tentativas que o problema tinha,
- * pelos ids), e qualquer mudança nelas (registrar, desfazer, uma tentativa chegada de outro aparelho, um backup
- * restaurado com outro histórico) o descarta. Registrar a tentativa também o apaga, e restaurar um backup ou apagar o
- * progresso apaga todos (`clearAllDrafts`), mesmo quando a questão não tinha tentativa nenhuma.
+ * pelos ids, e a época do progresso), e qualquer mudança nelas (registrar, desfazer, uma tentativa chegada de outro
+ * aparelho, um backup restaurado com outro histórico) o descarta. Registrar a tentativa também o apaga.
+ *
+ * Restaurar um backup ou apagar o progresso troca a ÉPOCA (`clearAllDrafts`), mesmo quando a questão não tinha tentativa
+ * nenhuma. A época fica no `localStorage`, fora do backup e da sincronização, e é a mesma para todas as abas deste
+ * navegador: o rascunho guardado na sessão de outra aba deixa de valer ao recarregar, e uma aba com a questão aberta
+ * recebe a época nova pelo evento `storage` (`useDraftEpoch`) e trata como troca de rodada.
  */
 export interface AnswerDraft {
   /** a rodada em que o rascunho foi escrito: os ids das tentativas do problema naquele momento (ver `roundOf`) */
@@ -27,6 +33,7 @@ export interface AnswerDraft {
 }
 
 const STORAGE = 'atlas.resolucao.rascunho'
+const EPOCH = 'atlas.resolucao.epoca'
 const LIMIT = 30
 
 function readAll(): Record<string, AnswerDraft> {
@@ -50,9 +57,41 @@ function writeAll(all: Record<string, AnswerDraft>) {
 const indexes = (value: unknown, size: number): number[] =>
   Array.isArray(value) ? value.filter((i): i is number => Number.isInteger(i) && i >= 0 && i < size) : []
 
-/** A identidade da rodada de um problema: os ids das tentativas que ele tem (a ordem não importa). */
-export function roundOf(attemptIds: readonly string[]): string {
-  return [...attemptIds].sort().join(',')
+/**
+ * A identidade da rodada de um problema: a época do progresso (`draftEpoch`) e os ids das tentativas que ele tem (a ordem
+ * não importa).
+ */
+export function roundOf(attemptIds: readonly string[], epoch = ''): string {
+  return `${epoch}|${[...attemptIds].sort().join(',')}`
+}
+
+/** A época do progresso neste navegador: muda a cada progresso apagado ou backup restaurado, em qualquer aba. */
+export function draftEpoch(): string {
+  try {
+    return localStorage.getItem(EPOCH) ?? ''
+  } catch {
+    return ''
+  }
+}
+
+const epochListeners = new Set<() => void>()
+
+function subscribeEpoch(listener: () => void) {
+  epochListeners.add(listener)
+  // outra aba trocou a época (ou limpou o armazenamento): o evento só chega às outras abas
+  const onStorage = (event: StorageEvent) => {
+    if (event.key === EPOCH || event.key === null) listener()
+  }
+  window.addEventListener('storage', onStorage)
+  return () => {
+    epochListeners.delete(listener)
+    window.removeEventListener('storage', onStorage)
+  }
+}
+
+/** A época do progresso, acompanhando as trocas feitas nesta aba e nas outras. */
+export function useDraftEpoch(): string {
+  return useSyncExternalStore(subscribeEpoch, draftEpoch, () => '')
 }
 
 /** O rascunho deste problema, se for da mesma forma e da mesma rodada (as mesmas tentativas). */
@@ -86,9 +125,18 @@ export function saveDraft(problemId: string, draft: AnswerDraft) {
   writeAll(all)
 }
 
-/** Apaga todos os rascunhos: o progresso foi trocado (backup restaurado) ou zerado ("Apagar progresso"). */
+/**
+ * O progresso foi trocado (backup restaurado) ou zerado ("Apagar progresso"): apaga os rascunhos desta aba e troca a época,
+ * o que invalida os rascunhos das outras abas deste navegador (ao recarregar, ou na hora, se a questão estiver aberta).
+ */
 export function clearAllDrafts() {
   writeAll({})
+  try {
+    localStorage.setItem(EPOCH, `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`)
+  } catch {
+    // sem armazenamento local: as outras abas não ficam sabendo; nesta, os rascunhos já foram apagados
+  }
+  for (const listener of epochListeners) listener()
 }
 
 /** Apaga o rascunho do problema (depois de registrar a tentativa). */

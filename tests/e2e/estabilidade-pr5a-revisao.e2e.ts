@@ -135,6 +135,70 @@ test.describe('achado 2: progresso trocado ou zerado', () => {
   })
 })
 
+test.describe('ressalva 1: apagar ou restaurar em outra aba do mesmo navegador', () => {
+  /** aba A: questão sem tentativas com os três itens conferidos ("Bateu!") e a solução aberta como conferência */
+  async function conferredInTabA(page: Page) {
+    await seed(page)
+    await openItems(page)
+    for (const label of ['a', 'b', 'c'] as const) await confer(page, label)
+    await check(page).getByRole('button', { name: /^Conferir a solução/ }).click()
+    await expect(check(page).getByRole('button', { name: 'Ocultar a solução' })).toBeVisible()
+    await expect.poll(async () => Object.keys(await drafts(page))).toEqual([ITEMS])
+  }
+  /** nada da conferência de antes: sem texto, sem "Bateu!" e sem a solução liberada */
+  async function expectNothingBack(page: Page, labels: string[] = ['a', 'b', 'c']) {
+    for (const label of labels) {
+      await expect(item(page, label).getByRole('textbox'), `${label}) vazio`).toHaveValue('')
+      await expect(item(page, label).getByRole('status'), `${label}) sem conferência`).toHaveText('')
+    }
+    await expect(check(page).getByRole('button', { name: /^Conferir a solução/ }), 'a solução não fica liberada').toHaveCount(0)
+    await expect(check(page).getByText(/^A solução abre como conferência quando você preenche/)).toBeVisible()
+  }
+
+  test('aba B apaga o progresso; ao recarregar a aba A, nada da conferência de antes volta', async ({ context, page }) => {
+    await conferredInTabA(page)
+    const tabB = await context.newPage()
+    await tabB.clock.setFixedTime(NOW)
+    await tabB.goto('/#/configuracoes')
+    await tabB.getByRole('button', { name: 'Apagar progresso de matemática' }).click()
+    await tabB.getByRole('dialog').getByRole('button', { name: 'Apagar progresso', exact: true }).click()
+    await expect(tabB.getByText('Progresso de matemática apagado').first()).toBeVisible()
+
+    await page.reload()
+    await expectNothingBack(page)
+  })
+
+  test('aba B restaura um backup sem tentativas; a aba A, ainda aberta, edita um item e recarrega: só ele volta, sem a solução', async ({ context, page }, testInfo) => {
+    await conferredInTabA(page)
+    const tabB = await context.newPage()
+    await tabB.clock.setFixedTime(NOW)
+    await tabB.goto('/#/configuracoes')
+    const downloading = tabB.waitForEvent('download')
+    await tabB.getByRole('button', { name: 'Baixar backup' }).click()
+    const file = testInfo.outputPath('backup.json')
+    await (await downloading).saveAs(file)
+    expect(JSON.parse(readFileSync(file, 'utf8')).data['atlas.state.v1'].olympic?.attempts ?? [], 'backup sem tentativas').toEqual([])
+    const chooser = tabB.waitForEvent('filechooser')
+    await tabB.getByRole('button', { name: 'Restaurar', exact: true }).click()
+    // o arquivo vai como conteúdo: o caminho de saída do teste tem acentos, que o seletor de arquivo não lê
+    await (await chooser).setFiles({ name: 'backup.json', mimeType: 'application/json', buffer: readFileSync(file) })
+    await tabB.getByRole('dialog').getByRole('button', { name: 'Restaurar', exact: true }).click()
+    await expect(tabB.getByText('Backup restaurado').first()).toBeVisible()
+
+    // a aba A, com a questão aberta, recebe a época nova: o que está na tela deixa de ser rascunho
+    await expect.poll(async () => Object.keys(await drafts(page)), { message: 'o rascunho da aba A sai na hora' }).toEqual([])
+    await item(page, 'b').getByRole('textbox').fill('100')
+    await page.reload()
+    await expect(item(page, 'b').getByRole('textbox'), 'o que foi editado depois volta').toHaveValue('100')
+    await expect(item(page, 'b').getByRole('status')).toHaveText('')
+    await expectNothingBack(page, ['a', 'c'])
+
+    // e um recarregar simples depois disso continua sem nada de antes
+    await page.reload()
+    await expectNothingBack(page, ['a', 'c'])
+  })
+})
+
 test.describe('achados 3 e 4: memória por entrada do histórico', () => {
   test('achado 3 (visita): Semana/Próxima → Treinar → Hoje pela barra → Voltar 2× devolve "Próxima" à entrada antiga', async ({ page }) => {
     await seed(page)
