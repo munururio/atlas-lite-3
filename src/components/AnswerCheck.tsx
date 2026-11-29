@@ -222,7 +222,8 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
             Ver resposta
           </Button>
           <div role="status" className="space-y-1 text-body-sm text-ink">
-            {choiceFeedback && <p>{choiceFeedback}</p>}
+            {/* o retorno esmaece ao chegar, também a cada alternativa nova (PR5b) */}
+            {choiceFeedback && <p key={choice} className="animate-feedback">{choiceFeedback}</p>}
             <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {expectedChoice}</>}</p>
           </div>
         </>
@@ -276,11 +277,11 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
                     <Button type="submit" disabled={!(at(values, i) ?? '').trim()}>Conferir</Button>
                   </form>
                   {many ? (
-                    <p role="status" className="text-body-sm text-ink">{feedback}</p>
+                    <p role="status" className="text-body-sm text-ink">{feedback && <span key={feedback} className="inline-block animate-feedback">{feedback}</span>}</p>
                   ) : (
                     // um item só: o retorno e a resposta revelada ficam no mesmo aviso, como sempre foi
                     <div role="status" className="space-y-1 text-body-sm text-ink">
-                      {feedback && <p>{feedback}</p>}
+                      {feedback && <p key={feedback} className="animate-feedback">{feedback}</p>}
                       <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {reveal[0]}</>}</p>
                     </div>
                   )}

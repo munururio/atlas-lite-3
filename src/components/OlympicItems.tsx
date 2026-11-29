@@ -172,7 +172,7 @@ const subscribeFollowUp = (l: () => void) => {
 const useLastRecorded = () => useSyncExternalStore(subscribeFollowUp, () => lastRecorded)
 
 const optionClass =
-  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-colors hover:border-violet/60 hover:bg-raised'
+  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-[transform,background-color,border-color] duration-150 hover:border-violet/60 hover:bg-raised active:scale-[0.98]'
 /** D3: com toda a conferência batendo, "Resolvi sozinho" fica em destaque, sem ser escolhido por você. */
 const highlightedClass = 'border-violet bg-violet/15 font-semibold ring-1 ring-violet/40'
 
@@ -380,9 +380,12 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   )
 }
 
-/** O retorno do registro, curto e sem animação: o que ficou gravado, e de qual problema. */
+/**
+ * O retorno do registro, curto: o que ficou gravado, e de qual problema. Só um esmaecer rápido ao aparecer (PR5b), sem
+ * deslocamento nem rolagem animada.
+ */
 const FollowUpHeader = ({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) => (
-  <div className="flex items-start gap-2">
+  <div key={attempt.id} className="flex animate-feedback items-start gap-2">
     <CircleCheck size={18} className="mt-px shrink-0 text-success" aria-hidden />
     <p className="min-w-0 text-body-sm leading-snug">
       <span className="font-semibold text-ink">Registrado: {attemptLabel(attempt)}</span>

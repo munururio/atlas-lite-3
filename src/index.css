@@ -143,6 +143,10 @@
   --spacing-page-inset: 20px;
   --spacing-sidebar: 88px;
   --spacing-nav-clearance: 92px;
+  /* a barra de baixo acima do safe-area-inset (60 px dos itens + 2 × 4 px da moldura + 12 px de respiro), e o fim de
+     página das telas sem a barra; o inset entra uma vez só, somado onde a reserva é calculada (AppShell) */
+  --spacing-nav-bar: 80px;
+  --spacing-page-end: 24px;
   --spacing-plan-column-offset: 92px;
 
   --radius-card: 26px;
@@ -156,8 +160,16 @@
   --animate-rise: rise 260ms var(--ease-out-soft) both;
   --animate-fade: fade 200ms ease-out both;
   --animate-sheet: sheet 280ms var(--ease-out-soft) both;
+  /* a saída do painel (PR5b): o caminho da entrada ao contrário, mais curto */
+  --animate-sheet-out: sheet-out 180ms ease-in both;
+  --animate-fade-out: fade-out 180ms ease-in both;
   --animate-pop: pop 360ms var(--ease-out-soft) both;
   --animate-shimmer: shimmer 1.4s ease-in-out infinite;
+  /* PR5b: o conteúdo que aparece quando você abre algo (roteiro, etapa, avisos) e o retorno de um toque (conferência,
+     registro); e o carregamento que só aparece se demorar (sem piscar quando os dados chegam logo) */
+  --animate-reveal: reveal 180ms var(--ease-out-soft) both;
+  --animate-feedback: fade 180ms ease-out both;
+  --animate-appear-late: fade 200ms ease-out 150ms both;
 
   @keyframes rise {
     from {
@@ -187,6 +199,24 @@
       transform: none;
     }
   }
+  @keyframes sheet-out {
+    from {
+      opacity: 1;
+      transform: none;
+    }
+    to {
+      opacity: 0;
+      transform: translateY(24px);
+    }
+  }
+  @keyframes fade-out {
+    from {
+      opacity: 1;
+    }
+    to {
+      opacity: 0;
+    }
+  }
   @keyframes pop {
     0% {
       opacity: 0;
@@ -198,6 +228,15 @@
     }
     100% {
       transform: scale(1);
+    }
+  }
+  /* só opacidade: o que aparece não se desloca (nada abaixo nem o próprio conteúdo muda de lugar quadro a quadro) */
+  @keyframes reveal {
+    from {
+      opacity: 0;
+    }
+    to {
+      opacity: 1;
     }
   }
   @keyframes shimmer {
@@ -310,6 +349,23 @@
 
 @utility tabular {
   font-variant-numeric: tabular-nums;
+}
+
+/*
+ * Expansões do <details> (grupos e prévias do Treinar): ao abrir, o conteúdo aparece esmaecendo. Uma lista que já volta
+ * aberta (a memória da lista, PR5a) não anima, e fechar é imediato. A altura não é animada de propósito: nada abaixo
+ * desliza nem muda de lugar quadro a quadro (a devolução da rolagem mede essas posições). Navegadores sem
+ * `::details-content` ignoram a regra inteira.
+ */
+details::details-content {
+  opacity: 0;
+}
+details[open]::details-content {
+  opacity: 1;
+  /* a transição mora só no estado aberto: abrir esmaece, fechar não espera nada */
+  transition:
+    opacity 180ms var(--ease-out-soft),
+    content-visibility 180ms allow-discrete;
 }
 
 /* Anel da tela Hoje */

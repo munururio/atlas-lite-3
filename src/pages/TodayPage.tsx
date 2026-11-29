@@ -283,6 +283,12 @@ function PlanCard({ plans }: { plans: Plans }) {
   // PR4a: voltando de um problema (Voltar, gesto do celular), o roteiro fica como estava, e também nas idas e vindas
   // Hoje ⇄ Semana (PR5a); entrando em Hoje vindo de outra aba, recolhido
   const [expanded, setExpanded] = useRemembered('hoje.roteiro', false, 'visit')
+  // o roteiro aparece esmaecendo só quando você o abre aqui; voltando com ele aberto (PR5a), já está lá (PR5b)
+  const [revealed, setRevealed] = useState(false)
+  const toggleRoteiro = () => {
+    setRevealed(true)
+    setExpanded((v) => !v)
+  }
   const action = nextAction(plans)
   /** o problema abre na tela própria (decisão D2), com "Voltar à sessão" e "Próximo da sessão" */
   const openProblem = (problemId: string) => navigate(problemHref(problemId, { from: 'hoje' }))
@@ -362,6 +368,7 @@ function PlanCard({ plans }: { plans: Plans }) {
       olympic={problemMinutes > 0 ? { problemMinutes, unMinutes } : undefined}
       onlyProblems={isToday && (unPending || !!choices.onlyProblems) ? !!choices.onlyProblems : undefined}
       onOpenProblem={openProblem}
+      reveal={revealed}
     />
   )
 
@@ -392,7 +399,7 @@ function PlanCard({ plans }: { plans: Plans }) {
                 <p className="text-body-sm font-semibold text-mute">{summary}</p>
                 <button
                   type="button"
-                  onClick={() => setExpanded((v) => !v)}
+                  onClick={toggleRoteiro}
                   aria-expanded={expanded}
                   aria-controls="roteiro-lista"
                   className="-mr-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-body-sm font-semibold text-ink underline underline-offset-4"
@@ -426,7 +433,7 @@ function PlanCard({ plans }: { plans: Plans }) {
       {!isToday ? (
         // dia sem sessão: o roteiro da próxima sessão só aparece quando pedido, sem repetir o resumo do cartão
         expanded && (
-          <div role="region" aria-labelledby="roteiro-heading">
+          <div role="region" aria-labelledby="roteiro-heading" className={cn(revealed && 'animate-reveal')}>
             <Card className="overflow-hidden pt-5">
               <h2 id="roteiro-heading" className="px-5 font-display text-heading-xs font-bold text-ink">
                 Roteiro de {formatDay(s.date)}
@@ -480,7 +487,7 @@ function PlanCard({ plans }: { plans: Plans }) {
               {pending.length > 0 && (
                 <button
                   type="button"
-                  onClick={() => setExpanded((v) => !v)}
+                  onClick={toggleRoteiro}
                   aria-expanded={expanded}
                   aria-controls="roteiro-lista"
                   className="mt-4 flex h-11 w-full items-center justify-between gap-2 rounded-full border border-border-control bg-raised px-4 text-body font-semibold text-ink transition-colors hover:bg-raised-hover"
@@ -519,8 +526,11 @@ function RoteiroList({
   olympic,
   onlyProblems,
   onOpenProblem,
+  reveal = false,
 }: {
   id: string
+  /** aberto por um toque agora: aparece esmaecendo (PR5b) */
+  reveal?: boolean
   session: MathSession
   pending: PlannedTask[]
   olympic?: { problemMinutes: number; unMinutes: number }
@@ -533,7 +543,7 @@ function RoteiroList({
   // Voltando de um problema, ficam como estavam (PR4a)
   const [openTasks, setOpenTasks] = useRemembered<ReadonlySet<string>>(`hoje.etapas.${id}`, new Set(), 'visit')
   return (
-    <div id={id} className="mt-3">
+    <div id={id} className={cn('mt-3', reveal && 'animate-reveal')}>
       {(olympic || onlyProblems !== undefined) && (
         <div className="space-y-2 px-5 pb-3">
           {olympic && <OlympicTime {...olympic} />}
@@ -608,6 +618,8 @@ function EtapaBlock({
   onToggle: (open: boolean) => void
   children: ReactNode
 }) {
+  // aberta por um toque aqui, a etapa aparece esmaecendo; aberta de saída (a memória da visita, PR5a), não (PR5b)
+  const [touched, setTouched] = useState(false)
   const collapsible = etapa.tasks.length > 1 && etapa.kind !== 'desafio' && etapa.kind !== 'review'
   if (!collapsible) return <ul>{children}</ul>
   const meta = KIND_META[etapa.kind as keyof typeof KIND_META]
@@ -618,7 +630,10 @@ function EtapaBlock({
     <div>
       <button
         type="button"
-        onClick={() => onToggle(!open)}
+        onClick={() => {
+          setTouched(true)
+          onToggle(!open)
+        }}
         aria-expanded={open}
         aria-controls={id}
         aria-label={`${meta.plural}${context ? ` de ${context},` : ''} ${etapa.tasks.length} atividades · ${minutesLabel(minutes)}`}
@@ -636,7 +651,7 @@ function EtapaBlock({
         <ChevronDown size={18} className={cn('shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
       {/* recolhida, a etapa continua no documento (hidden): as linhas só não aparecem */}
-      <ul id={id} hidden={!open}>
+      <ul id={id} hidden={!open} className={cn(touched && open && 'animate-reveal')}>
         {children}
       </ul>
     </div>
@@ -677,7 +692,7 @@ function MoreReasons({ reasons }: { reasons: string[] }) {
         {open ? 'Esconder os outros motivos' : `Ver todos os motivos (${reasons.length + 1})`}
       </button>
       {open && (
-        <ul id="motivos-sem-sessao" className="mt-1 space-y-1 text-body leading-relaxed text-mute">
+        <ul id="motivos-sem-sessao" className="mt-1 animate-reveal space-y-1 text-body leading-relaxed text-mute">
           {reasons.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
@@ -717,7 +732,7 @@ function PlanNotices({ plans }: { plans: Plans }) {
         <ChevronDown size={18} className={cn('shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
       </button>
       {open && (
-        <Notice id="avisos-do-plano" className="mt-2 space-y-1">
+        <Notice id="avisos-do-plano" className="mt-2 animate-reveal space-y-1">
           {notices.map((n) => (
             <p key={`${n.code}:${n.message}`}>{presentPlannerMessage(n, context)}</p>
           ))}
@@ -791,7 +806,12 @@ export default function TodayPage() {
     ) : (
       <div>
         {/* esqueleto com a forma do bloco "Agora"; o plano espera o banco para não sair parcial */}
-        {bank.status === 'loading' && <Skeleton className="mt-6 h-56 w-full rounded-card" />}
+        {bank.status === 'loading' && (
+          // a mesma altura do bloco "Agora"; só aparece se o banco demorar (sem piscar quando chega logo)
+          <div className="animate-appear-late">
+            <Skeleton className="mt-6 h-56 w-full rounded-card" />
+          </div>
+        )}
         <BankStatus />
       </div>
     )
