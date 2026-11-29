@@ -151,7 +151,9 @@ for (const [w, h] of [[360, 640], [390, 844], [1280, 900]]) {
 
 test('trocar entre Hoje e Semana não reanima a tela inteira', async ({ page }) => {
   await open(page, SCENARIOS.sessao)
-  const wrapper = await page.locator('main > div.animate-rise').elementHandle()
+  // o recipiente das telas (o primeiro filho de <main>); desde o PR5b ele não leva mais a classe da animação de entrada,
+  // que virou uma transição por navegação no palco dentro dele
+  const wrapper = await page.locator('main > div').first().elementHandle()
   await viewSwitch(page).getByRole('link', { name: 'Semana' }).click()
   await expect(h1(page)).toHaveText('Semana')
   expect(await wrapper!.evaluate((el) => el.isConnected), 'o mesmo contêiner continua na tela').toBe(true)
