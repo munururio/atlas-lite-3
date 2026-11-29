@@ -1,8 +1,9 @@
 import { ExternalLink } from 'lucide-react'
-import { useEffect, useId, useState } from 'react'
+import { useEffect, useId, useRef, useState } from 'react'
 import { ANSWER_CHOICES } from '../curriculum/answer'
 import { checkItem, formatItemAnswer, isFilled, itemsOf, type AnswerItem, type ItemCheck } from '../curriculum/answerItems'
 import type { OlympicProblem } from '../curriculum/olympic'
+import { clearDraft, recallDraft, saveDraft, type AnswerDraft } from '../lib/answerDraft'
 import { cn } from '../lib/cn'
 import { ProblemSolution } from './OlympicItems'
 import { Button, inputClass } from './ui'
@@ -36,7 +37,7 @@ const itemName = (item: AnswerItem) => (item.label ? `${item.label})` : '')
  * para quem já respondeu antes, como era quando o controle ficava ao lado do enunciado. `helpOpen`: a solução já está aberta
  * como ajuda neste problema (andamento com ajuda `solucao`).
  */
-export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onAllMatched }: {
+export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onAllMatched, attempts }: {
   problem: OlympicProblem
   hadAttempt?: boolean
   helpOpen?: boolean
@@ -45,20 +46,64 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
    * "Resolvi sozinho". Não grava, não seleciona nada e não muda nenhuma regra desta conferência.
    */
   onAllMatched?: (matched: boolean) => void
+  /**
+   * Tentativas registradas deste problema. Informado, liga o rascunho da sessão (PR5a, lib/answerDraft): o que foi
+   * digitado e marcado volta ao reabrir a questão, e some quando uma tentativa é registrada.
+   */
+  attempts?: number
 }) {
   const headingId = useId()
   const answerId = useId()
   const items = itemsOf(problem)
   const multipleChoice = problem.format === 'multipla-escolha'
   const expectedChoice = problem.answer?.toUpperCase()
-  const [choice, setChoice] = useState('')
-  const [choiceFeedback, setChoiceFeedback] = useState('')
-  const [values, setValues] = useState<string[]>([])
-  const [checks, setChecks] = useState<Array<ItemCheck | undefined>>([])
-  const [claimed, setClaimed] = useState<boolean[]>([])
+  const keepsDraft = attempts !== undefined
+  const shape = multipleChoice ? 'multipla-escolha' : `itens:${items.map((item) => `${item.label ?? ''}${item.proof ? '*' : ''}`).join('|')}`
+  // o rascunho desta questão, nesta rodada: o texto e a alternativa voltam como estavam; a conferência de cada item é
+  // refeita a partir do texto (só nos itens em que você usou "Conferir"), nunca copiada de outra questão ou rodada
+  const [draft] = useState(() => (keepsDraft ? recallDraft(problem.id, shape, attempts) : undefined))
+  const [choice, setChoice] = useState(draft?.choice ?? '')
+  const [choiceFeedback, setChoiceFeedback] = useState(() => (draft?.choice ? (draft.choice === expectedChoice ? 'Acertou!' : 'Errou.') : ''))
+  const [values, setValues] = useState<string[]>(() => (draft ? draft.values.slice(0, items.length) : []))
+  const [checks, setChecks] = useState<Array<ItemCheck | undefined>>(() => {
+    const list: Array<ItemCheck | undefined> = []
+    for (const i of draft?.checked ?? []) {
+      if (!items[i] || items[i].proof) continue
+      const check = checkItem(draft!.values[i] ?? '', items[i])
+      if (check.status !== 'vazio') list[i] = check
+    }
+    return list
+  })
+  const [claimed, setClaimed] = useState<boolean[]>(() => {
+    const list: boolean[] = []
+    for (const i of draft?.claimed ?? []) if (checks[i]?.status === 'nao-bateu' || checks[i]?.status === 'manual') list[i] = true
+    return list
+  })
   const [revealed, setRevealed] = useState(false)
   // A solução já foi aberta como conferência (abertura legítima): daí em diante ela fica, e editar um campo não a fecha.
-  const [opened, setOpened] = useState(false)
+  const [opened, setOpened] = useState(draft?.opened ?? false)
+
+  // guarda a cada mudança; uma tentativa registrada apaga o rascunho (o que segue na tela é da rodada que terminou)
+  const attemptsRef = useRef(attempts)
+  useEffect(() => {
+    if (!keepsDraft) return
+    const indexesOf = <T,>(list: T[], keep: (value: T) => boolean) => list.flatMap((value, i) => (keep(value) ? [i] : []))
+    const next: AnswerDraft = {
+      attempts: attemptsRef.current ?? 0,
+      shape,
+      choice,
+      values: Array.from({ length: items.length }, (_, i) => values[i] ?? ''),
+      checked: indexesOf(checks, (check) => !!check),
+      claimed: indexesOf(claimed, (value) => !!value),
+      opened,
+    }
+    saveDraft(problem.id, next)
+    // só o que a pessoa faz dispara a gravação; `items` e `shape` saem do problema, que não muda nesta montagem
+  }, [choice, values, checks, claimed, opened])
+  useEffect(() => {
+    if (attempts !== undefined && attemptsRef.current !== undefined && attempts > attemptsRef.current) clearDraft(problem.id)
+    attemptsRef.current = attempts
+  }, [attempts, problem.id])
   const at = <T,>(list: T[], i: number): T | undefined => list[i]
   const patch = <T,>(list: T[], i: number, value: T) => Object.assign([...list], { [i]: value })
 
