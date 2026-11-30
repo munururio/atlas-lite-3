@@ -15,7 +15,7 @@ import { attemptLabel, problemLabel, readyForChallenges, type Attempt, type InPr
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import { BAND_LABEL } from '../curriculum/evidence'
 import type { SkillStatus } from '../curriculum/knowledge'
-import { useGoBack } from '../lib/nav'
+import { useGoBack, whenOnEntry } from '../lib/nav'
 import { problemHref } from '../lib/problemRoute'
 import { recallList, rememberList } from '../lib/listMemory'
 import { restoreListScroll } from '../lib/listRestore'
@@ -496,7 +496,8 @@ function BankContent() {
             const next = new URLSearchParams(params)
             next.delete('nova')
             if (isNewProblemLink(params)) next.delete('habilidade')
-            setParams(next, { replace: true, preventScrollReset: true })
+            // só na entrada do Treinar: no meio de uma recomposição do histórico (PR5b), nunca na de outra tela
+            whenOnEntry(location.key, () => setParams(next, { replace: true, preventScrollReset: true }))
           }
         }}
       />

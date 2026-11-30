@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlocker } from 'react-router'
 import { cn } from '../lib/cn'
@@ -25,7 +25,7 @@ interface SheetProps {
  * primeira tela aberta (sem tela do app antes) não tem para onde voltar dentro do app, e o Voltar do sistema sai dele;
  * numa entrada colada ou editada à mão, o Voltar também segue normal.
  */
-function CloseOnBack({ onClose }: { onClose: () => void }) {
+function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRefObject<(() => void) | null> }) {
   const close = useRef(onClose)
   close.current = onClose
   // a posição da entrada em que o painel abriu. O roteador só consegue desfazer o passo quando as duas entradas do
@@ -42,18 +42,19 @@ function CloseOnBack({ onClose }: { onClose: () => void }) {
   // o fechamento à espera do retorno do roteador; desmontado antes (a tela saiu), não fecha mais nada
   const pending = useRef<(() => void) | null>(null)
   useEffect(() => () => pending.current?.(), [])
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    blocker.reset()
-    // já à espera (um 2º Voltar antes de o 1º ser desfeito): a mesma espera serve, o roteador volta a desfazer
+  const onPanelEntry = () => historyKey() === entry.current && historyIndex() === opened.current
+  /**
+   * Fecha o painel só quando a entrada dele for a atual no histórico. O roteador desfaz o Voltar com um `history.go`
+   * que só termina depois: fechar antes disso faria a limpeza do painel (um `replace` na URL, como tirar `nova=1`) cair
+   * em outra entrada, apagando-a. Um `popstate` que traga outra entrada não serve. Com dois Voltar seguidos, o
+   * navegador descarta o `go` do roteador, que toma o 2º retorno pelo seu: se, passado um instante, a entrada atual
+   * ainda for anterior à do painel, completa o caminho de volta até ela (`retryNow`: sem esperar um `popstate`, para o
+   * fechamento pedido fora da entrada). No teto, fecha se estiver na entrada do painel; senão, não grava nada em
+   * entrada nenhuma.
+   */
+  const closeOnEntry = (retryNow: boolean) => {
+    // já à espera: a mesma espera serve (um 2º Voltar, ou um Fechar no meio da recomposição)
     if (pending.current) return
-    // o roteador desfaz o passo com um `history.go` que só termina depois: fechar antes disso faria a limpeza do painel
-    // (um `replace` na URL, como tirar `nova=1`) cair em outra entrada, apagando-a. Fecha só quando a entrada do painel
-    // voltar a ser a atual: um `popstate` que traga outra entrada não serve. Com dois Voltar seguidos, o navegador
-    // descarta o `go` do roteador, que toma o 2º retorno pelo seu: se, passado um instante, a entrada atual ainda for
-    // anterior à do painel, completa o caminho de volta até ela. No teto, fecha se estiver na entrada do painel; senão,
-    // não grava nada em entrada nenhuma
-    const onPanelEntry = () => historyKey() === entry.current && historyIndex() === opened.current
     let done = false
     let retry = 0
     const stop = () => {
@@ -68,19 +69,40 @@ function CloseOnBack({ onClose }: { onClose: () => void }) {
       stop()
       close.current()
     }
+    const walkBack = () => {
+      const now = historyIndex()
+      if (done || onPanelEntry() || now === undefined || opened.current === undefined || now >= opened.current) return
+      window.history.go(opened.current - now)
+    }
     const onPop = () => {
       window.clearTimeout(retry)
       if (onPanelEntry()) return finish()
-      retry = window.setTimeout(() => {
-        const now = historyIndex()
-        if (done || onPanelEntry() || now === undefined || opened.current === undefined || now >= opened.current) return
-        window.history.go(opened.current - now)
-      }, 80)
+      retry = window.setTimeout(walkBack, 80)
     }
     window.addEventListener('popstate', onPop)
     const timer = window.setTimeout(() => (onPanelEntry() ? finish() : stop()), 1500)
     pending.current = stop
+    if (retryNow) retry = window.setTimeout(walkBack, 0)
+  }
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    blocker.reset()
+    // o roteador já mandou desfazer o passo: espera o retorno dele (sem caminhar por conta própria antes)
+    closeOnEntry(false)
+    // closeOnEntry só lê refs: a versão desta renderização serve
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [blocker])
+  // o fechamento pedido na tela (Fechar, Escape, o fundo) passa pela mesma guarda: com a recomposição em curso, quem
+  // fecha é ela, ao voltar à entrada do painel; fora da entrada do painel, volta até ela antes de fechar; na entrada
+  // (o caso de sempre) ou numa entrada sem índice do roteador, fecha na hora
+  guard.current = () => {
+    if (pending.current) return
+    if (opened.current === undefined || entry.current === undefined || onPanelEntry()) return close.current()
+    closeOnEntry(true)
+  }
+  useEffect(() => () => {
+    guard.current = null
+  }, [guard])
   return null
 }
 
@@ -106,6 +128,10 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
   const titleId = useId()
   const closeRef = useRef(onClose)
   closeRef.current = onClose
+  // fechar pela tela (Fechar, Escape, o fundo) passa pela guarda do Voltar (CloseOnBack): nunca fecha, e nunca deixa a
+  // limpeza do painel gravar, numa entrada do histórico que não é a dele
+  const backGuard = useRef<(() => void) | null>(null)
+  const requestClose = useRef(() => (backGuard.current ? backGuard.current() : closeRef.current()))
   // o que o painel mostrava aberto continua na saída (quem usa o painel costuma esvaziar o conteúdo ao fechar)
   const shown = useRef({ title, children })
   if (open) shown.current = { title, children }
@@ -134,7 +160,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
     const onKey = (event: KeyboardEvent) => {
       if (event.key === 'Escape') {
         event.preventDefault()
-        closeRef.current()
+        requestClose.current()
         return
       }
       if (event.key !== 'Tab' || !node) return
@@ -183,8 +209,8 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       inert={!open}
       data-leaving={!open || undefined}
     >
-      {open && <CloseOnBack onClose={onClose} />}
-      <div className={cn('absolute inset-0 bg-black/70 backdrop-blur-[2px]', open ? 'animate-fade' : 'animate-fade-out')} onClick={onClose} aria-hidden />
+      {open && <CloseOnBack onClose={onClose} guard={backGuard} />}
+      <div className={cn('absolute inset-0 bg-black/70 backdrop-blur-[2px]', open ? 'animate-fade' : 'animate-fade-out')} onClick={() => requestClose.current()} aria-hidden />
       <div
         ref={panel}
         role="dialog"
@@ -201,7 +227,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
           <h2 id={titleId} className="font-display text-[length:calc(var(--text-heading-xs)+1px)] font-bold text-ink">
             {content.title}
           </h2>
-          <IconButton label="Fechar" onClick={onClose} className="-mr-2">
+          <IconButton label="Fechar" onClick={() => requestClose.current()} className="-mr-2">
             <X size={20} />
           </IconButton>
         </div>

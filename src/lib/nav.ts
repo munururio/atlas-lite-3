@@ -61,6 +61,28 @@ export function settleAppBack(locationKey: string) {
   if (appBack && appBack.from !== locationKey) appBack = null
 }
 
+/**
+ * Roda `write` (um `replace` na URL) só quando a entrada atual do navegador é a da tela que o pede (`key`, a chave que o
+ * roteador grava no histórico). No meio de uma recomposição do histórico (o Voltar desfeito pelo roteador, PR5b), o
+ * navegador pode estar em outra entrada, e o `replace` a apagaria: espera a entrada voltar a ser a atual, com teto; não
+ * voltando, não grava. Numa entrada sem chave do roteador (colada ou editada à mão), grava como sempre.
+ */
+export function whenOnEntry(key: string, write: () => void) {
+  const current = () => (window.history.state as { key?: unknown } | null)?.key
+  if (typeof current() !== 'string' || current() === key) return write()
+  const onPop = () => {
+    if (current() !== key) return
+    stop()
+    write()
+  }
+  const stop = () => {
+    window.removeEventListener('popstate', onPop)
+    window.clearTimeout(timer)
+  }
+  window.addEventListener('popstate', onPop)
+  const timer = window.setTimeout(stop, 1500)
+}
+
 /** Volta no histórico quando há uma tela do app antes desta; senão vai para o destino lógico. */
 export function useGoBack(fallback: string) {
   const navigate = useNavigate()

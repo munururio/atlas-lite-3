@@ -415,10 +415,10 @@ details[open]::details-content {
 }
 
 /* o conteúdo do <details> é um pseudo-elemento à parte, que a regra acima não alcança. Fica numa regra própria: um
-   navegador sem `::details-content` descarta só esta, e não a de cima */
+   navegador sem `::details-content` descarta só esta, e não a de cima. Sem transição nenhuma (e não uma de 0,01 ms):
+   uma transição, por curta que seja, começa da opacidade 0 no instante em que o estilo é recalculado */
 @media (prefers-reduced-motion: reduce) {
   ::details-content {
-    transition-duration: 0.01ms !important;
-    transition-delay: 0ms !important;
+    transition: none !important;
   }
 }

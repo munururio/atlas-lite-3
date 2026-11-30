@@ -37,17 +37,38 @@ function orientation(): string {
 // a maior altura visível já vista em cada orientação: a referência de "teclado fechado". Mudar só a largura (com o
 // teclado aberto, por exemplo) não reancora a referência na altura reduzida; girar a tela usa a da outra orientação
 const baseHeight = new Map<string, number>()
-function keyboardOpen(): boolean {
+// o último estado do teclado, e a menor altura vista numa orientação ainda sem referência, enquanto o teclado segue
+// aberto nela (a primeira visita a ela, com o teclado aberto)
+let lastOpen = false
+let unanchored: { key: string; floor: number } | null = null
+
+function keyboardOpen(focused: boolean): boolean {
   const height = window.visualViewport?.height ?? window.innerHeight
   const key = orientation()
-  const base = Math.max(baseHeight.get(key) ?? 0, height)
+  const known = baseHeight.get(key)
+  if (known === undefined && focused && lastOpen) {
+    // girou a tela com o teclado aberto, para uma orientação nunca vista: a altura de agora já está reduzida e não pode
+    // virar a referência de "teclado fechado". O teclado continua aberto até a área visível crescer o bastante (ele
+    // fechou: aí sim, essa altura vira a referência) ou o campo perder o foco
+    const floor = unanchored?.key === key ? Math.min(unanchored.floor, height) : height
+    if (height - floor > KEYBOARD_MIN) {
+      baseHeight.set(key, height)
+      unanchored = null
+      return (lastOpen = false)
+    }
+    unanchored = { key, floor }
+    return (lastOpen = true)
+  }
+  unanchored = null
+  const base = Math.max(known ?? 0, height)
   baseHeight.set(key, base)
-  return base - height > KEYBOARD_MIN
+  return (lastOpen = base - height > KEYBOARD_MIN)
 }
 
 function update() {
-  const open = keyboardOpen()
-  const next = touchFirst() && isEditable(document.activeElement) && open
+  const focused = touchFirst() && isEditable(document.activeElement)
+  const open = keyboardOpen(focused)
+  const next = focused && open
   if (next === editing) return
   editing = next
   listeners.forEach((listener) => listener())
