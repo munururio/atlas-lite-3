@@ -218,7 +218,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-[28px] border border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset))] pt-3 shadow-card outline-none md:max-w-[440px] md:rounded-[24px] md:pb-6',
+          'relative max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-[28px] border border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset)+var(--keyboard-inset,0px))] pt-3 shadow-card outline-none md:max-w-[440px] md:rounded-[24px] md:pb-6',
           open ? 'animate-sheet' : 'animate-sheet-out',
         )}
       >

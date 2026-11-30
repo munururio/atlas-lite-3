@@ -279,20 +279,25 @@ const overlayKeyboard = () => {
   const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!
   let covered = 0
   Object.defineProperty(viewport, 'height', { configurable: true, get: () => Math.max(0, real.call(viewport) - covered) })
-  ;(window as unknown as { __keyboard: (px: number) => void }).__keyboard = (px: number) => {
+  // `silent`: só prepara a cobertura, para o próximo `resize` de verdade (a janela mudando, girando) entregá-la no mesmo
+  // evento, como o teclado abrindo no mesmo passo da rotação
+  ;(window as unknown as { __keyboard: (px: number, silent?: boolean) => void }).__keyboard = (px: number, silent = false) => {
     covered = px
-    viewport.dispatchEvent(new Event('resize'))
+    if (!silent) viewport.dispatchEvent(new Event('resize'))
   }
 }
 
 /**
  * A tela: a janela (largura × altura de layout) e a área visível acima do teclado (`visible`; sem ela, teclado fechado).
+ * Com a janela mudando (ou girando), a cobertura do teclado é preparada antes e chega no mesmo evento de `resize` que a
+ * janela nova: um passo só, sem um instante intermediário com a janela nova e o teclado de antes (10ª rodada, achado 3).
  * Espera o app observar o passo (dois quadros e o ciclo do teclado) antes do seguinte, como num aparelho.
  */
 async function at(page: Page, width: number, layout: number, visible = layout) {
   const now = page.viewportSize()
-  if (!now || now.width !== width || now.height !== layout) await page.setViewportSize({ width, height: layout })
-  await page.evaluate((px) => (window as unknown as { __keyboard: (px: number) => void }).__keyboard(px), layout - visible)
+  const resize = !now || now.width !== width || now.height !== layout
+  await page.evaluate(([px, silent]) => (window as unknown as { __keyboard: (px: number, silent?: boolean) => void }).__keyboard(px, silent), [layout - visible, resize] as const)
+  if (resize) await page.setViewportSize({ width, height: layout })
   await page.evaluate(() => new Promise<void>((resolve) => requestAnimationFrame(() => requestAnimationFrame(() => setTimeout(resolve, 0)))))
 }
 
@@ -387,6 +392,29 @@ test.describe('teclado virtual (aparelho de toque)', () => {
     await expect(item.getByRole('status')).toHaveText('Bateu!')
     await keyboard(page, false)
     await expect(page.locator('[data-editing="true"]')).toHaveCount(0)
+  })
+
+  test('10ª rodada, achado 2: num painel com rolagem própria (cadastro), o último campo sobe acima do teclado rolando o painel, sem mexer na página atrás', async ({ page }) => {
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => dialog.evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished'))).toBe(true)
+    // a rolagem do painel já no fim, e o campo "Técnicas" (o último) focado
+    await dialog.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+    const techniques = dialog.getByRole('textbox', { name: /^Técnicas/ })
+    await techniques.tap()
+    await expect(techniques).toBeFocused()
+    const pageScroll = await page.evaluate(() => window.scrollY)
+    await keyboard(page, true)
+    const aboveKeyboard = (el: Element) => el.getBoundingClientRect().bottom <= window.visualViewport!.offsetTop + window.visualViewport!.height
+    await expect.poll(() => techniques.evaluate(aboveKeyboard), { message: 'o campo acima do teclado' }).toBe(true)
+    expect(await techniques.evaluate((el) => el.getBoundingClientRect().top), 'e não acima da área visível').toBeGreaterThanOrEqual(0)
+    expect(await page.evaluate(() => window.scrollY), 'a página atrás do painel não se mexeu').toBe(pageScroll)
+    // o teclado fecha: o espaço extra no fim do painel some
+    await keyboard(page, false)
+    await expect.poll(() => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset').trim())).toBe('0px')
   })
 })
 
@@ -825,6 +853,56 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
       await shown(nav, 'o teclado fechou: a barra volta')
     })
   }
+
+  test('10ª rodada, achado 1: um teclado compacto ainda aberto (170 → 150 → 140 → 151 px cobertos) mantém a barra fora; só fecha de verdade abaixo da histerese', async ({ page }) => {
+    const { nav, search } = await treinar(page, 740, 390)
+    await search.tap()
+    await at(page, 740, 390, 220)
+    await hidden(nav, '170 px cobertos: teclado aberto')
+    for (const covered of [150, 140, 151, 100, 61]) {
+      await at(page, 740, 390, 390 - covered)
+      await page.waitForTimeout(150)
+      await expect(search).toBeFocused()
+      await hidden(nav, `${covered} px cobertos, o teclado ainda aberto: a barra continua fora`)
+    }
+    // o teclado fecha (quase nada coberto): a barra volta, com o foco mantido
+    await at(page, 740, 390, 350)
+    await shown(nav, '40 px cobertos: teclado fechado')
+    // e o corte de entrada continua separando: 120 px cobertos não contam como teclado abrindo
+    await at(page, 740, 390, 270)
+    await page.waitForTimeout(150)
+    await shown(nav, '120 px cobertos, com a barra de volta: não é teclado')
+    await at(page, 740, 390, 230)
+    await hidden(nav, '160 px cobertos: o teclado abriu de novo')
+    // sem o foco, a barra volta na hora, mesmo com o teclado compacto ainda na tela
+    await at(page, 740, 390, 260)
+    await hidden(nav, '130 px cobertos, com o foco: ainda aberto')
+    await search.blur()
+    await shown(nav, 'sem o foco: a barra volta')
+  })
+
+  test('10ª rodada, achado 2: o formulário do item cabe acima do teclado (149,5 px visíveis em paisagem): o campo e o "Conferir" sobem juntos', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 390 })
+    await open(page, `/#/treinar/${ITEMS}`, empty)
+    const region = page.getByRole('region', { name: ITEMS_LABEL, exact: true })
+    await expect(region.getByRole('heading', { level: 1, name: ITEMS_LABEL })).toBeVisible()
+    const item = region.getByRole('group', { name: 'Item c', exact: true })
+    const field = item.getByRole('textbox')
+    const confer = item.getByRole('button', { name: 'Conferir', exact: true })
+    const form = item.locator('form')
+    // o formulário encostado no fim da janela, como quando a pessoa rola até ele
+    await form.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+    await field.tap()
+    await at(page, 740, 390, 149.5)
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      const v = window.visualViewport!
+      return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height
+    }
+    expect(await form.evaluate((el) => el.getBoundingClientRect().height), 'o formulário cabe na área visível').toBeLessThanOrEqual(149.5 - 16)
+    await expect.poll(() => field.evaluate(visible), { message: 'o campo à vista, acima do teclado' }).toBe(true)
+    await expect.poll(() => confer.evaluate(visible), { message: 'e o "Conferir" também, inteiro' }).toBe(true)
+  })
 })
 
 test.describe('teclado virtual: a altura de layout separa o teclado da janela (9ª rodada, achado 3)', () => {

@@ -171,10 +171,11 @@ export function AppShell() {
         className={cn(
           'w-full px-5 pt-[calc(env(safe-area-inset-top)+var(--spacing-safe-inset))] md:px-10 md:pt-10',
           // a reserva do fim da página: a altura da barra de baixo + o safe-area-inset (uma vez) + respiro; nas telas
-          // imersivas, só o inset + respiro, que o rodapé fixo delas (resolução, aula) ocupa quando existe (PR5b)
+          // imersivas, só o inset + respiro, que o rodapé fixo delas (resolução, aula) ocupa quando existe (PR5b). Com o
+          // teclado aberto, mais o que ele cobre: o último campo da página consegue subir acima dele (lib/keyboard)
           immersive
-            ? 'pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))]'
-            : 'pb-[calc(var(--spacing-nav-bar)+env(safe-area-inset-bottom)+48px)] md:pb-16',
+            ? 'pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end)+var(--keyboard-inset,0px))]'
+            : 'pb-[calc(var(--spacing-nav-bar)+env(safe-area-inset-bottom)+48px+var(--keyboard-inset,0px))] md:pb-16',
         )}
       >
         <Suspense fallback={<PageSkeleton />}>

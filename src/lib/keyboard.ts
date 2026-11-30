@@ -24,8 +24,14 @@ export function isEditable(element: Element | null): element is HTMLElement {
 
 const touchFirst = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
 
-/** quanto da altura de layout precisa estar coberto para contar como teclado aberto (um teclado tem bem mais que isso) */
+/**
+ * Quanto da altura de layout precisa estar coberto para o teclado contar como aberto (um teclado tem bem mais que isso, e
+ * o que não é teclado cobre bem menos), e quanto, com o campo ainda focado, para ele contar como fechado de novo: a
+ * histerese segura um teclado compacto (uma linha de sugestões a menos, um modo de uma mão) sem a barra piscar perto do
+ * corte de entrada. Sem o foco, o teclado conta como fechado na hora.
+ */
 const KEYBOARD_MIN = 150
+const KEYBOARD_EXIT = 60
 
 /** A altura de layout: a janela, que o teclado sobreposto não muda. */
 const layoutHeight = () => Math.max(window.innerHeight, document.documentElement.clientHeight)
@@ -43,7 +49,10 @@ let editing = false
 const listeners = new Set<() => void>()
 
 function update() {
-  const next = focusedField() && keyboardInset() > KEYBOARD_MIN
+  const inset = keyboardInset()
+  const next = focusedField() && inset > (editing ? KEYBOARD_EXIT : KEYBOARD_MIN)
+  // o espaço que o teclado cobre, para quem rola (a página, um painel) poder trazer o último campo para acima dele
+  document.documentElement.style.setProperty('--keyboard-inset', next ? `${Math.round(inset)}px` : '0px')
   if (next === editing) return
   editing = next
   listeners.forEach((listener) => listener())
@@ -82,14 +91,25 @@ export function useEditing(): boolean {
   return useSyncExternalStore(subscribe, () => editing, () => false)
 }
 
-/** folga entre o bloco do campo e a borda da área visível (o teclado, embaixo) */
-const REVEAL_MARGIN = 12
+/** folga entre o bloco do campo e as bordas do que está à vista */
+const REVEAL_MARGIN = 8
+
+/** O recipiente com rolagem própria mais próximo (um painel, um diálogo); sem nenhum, quem rola é a página. */
+function scrollingParent(element: HTMLElement): HTMLElement | null {
+  for (let node = element.parentElement; node && node !== document.body && node !== document.documentElement; node = node.parentElement) {
+    const { overflowY } = getComputedStyle(node)
+    if ((overflowY === 'auto' || overflowY === 'scroll') && node.scrollHeight > node.clientHeight) return node
+  }
+  return null
+}
 
 /**
- * Quando a área visível muda com um campo focado (o teclado abriu ou fechou), traz de volta à vista o bloco do campo:
- * o `[data-keep-visible]` ou o formulário em volta (o campo e o botão "Conferir", por exemplo), ou só o campo se o bloco
- * não couber. À vista quer dizer dentro da área visível, acima do teclado sobreposto (que a página não sabe que está lá:
- * para ela, a janela não mudou). Só a rolagem mínima, sem animação.
+ * Quando a área visível muda com um campo focado (o teclado abriu ou fechou), traz o bloco do campo para o que está à
+ * vista de verdade: a área visível acima do teclado sobreposto (que a página não sabe que está lá: para ela, a janela
+ * não mudou), e dentro do recipiente com rolagem própria, se o campo estiver num (um painel). O bloco é o
+ * `[data-keep-visible]` ou o formulário em volta (o campo e o botão "Conferir", por exemplo), quando ele cabe inteiro
+ * no que está à vista; senão, só o campo. Rola quem contém o campo (o painel, ou a página), nunca a página atrás de um
+ * painel, e só o mínimo, sem animação.
  */
 export function useKeepFocusedVisible() {
   useEffect(() => {
@@ -98,16 +118,20 @@ export function useKeepFocusedVisible() {
     const reveal = () => {
       const field = document.activeElement
       if (!touchFirst() || !isEditable(field)) return
+      const container = scrollingParent(field)
+      const bounds = container?.getBoundingClientRect()
       const top = viewport?.offsetTop ?? 0
-      const available = viewport?.height ?? window.innerHeight
-      const block = field.closest<HTMLElement>('[data-keep-visible], form') ?? field
-      const target = block.getBoundingClientRect().height <= available * 0.8 ? block : field
-      // primeiro dentro da janela (e de qualquer recipiente com rolagem), depois acima do teclado
-      target.scrollIntoView({ block: 'nearest', inline: 'nearest' })
-      const rect = target.getBoundingClientRect()
-      const bottom = top + available - REVEAL_MARGIN
-      if (rect.bottom > bottom) window.scrollBy({ top: rect.bottom - bottom, behavior: 'instant' })
-      else if (rect.top < top + REVEAL_MARGIN) window.scrollBy({ top: rect.top - top - REVEAL_MARGIN, behavior: 'instant' })
+      const visibleTop = Math.max(top, bounds?.top ?? -Infinity) + REVEAL_MARGIN
+      const visibleBottom = Math.min(top + (viewport?.height ?? window.innerHeight), bounds?.bottom ?? Infinity) - REVEAL_MARGIN
+      const block = field.closest<HTMLElement>('[data-keep-visible], form')
+      const fits = block && (!container || container.contains(block)) && block.getBoundingClientRect().height <= visibleBottom - visibleTop
+      const rect = (fits ? block : field).getBoundingClientRect()
+      // o fim do bloco acima do teclado; e, se não der as duas coisas, o começo dele à vista
+      let delta = Math.max(0, rect.bottom - visibleBottom)
+      if (rect.top - delta < visibleTop) delta = rect.top - visibleTop
+      if (Math.abs(delta) < 1) return
+      if (container) container.scrollBy({ top: delta, behavior: 'instant' })
+      else window.scrollBy({ top: delta, behavior: 'instant' })
     }
     // o teclado anima: espera a área visível assentar antes de medir
     const later = () => {
