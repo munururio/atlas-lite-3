@@ -25,13 +25,13 @@ export function isEditable(element: Element | null): element is HTMLElement {
 const touchFirst = () => typeof window.matchMedia === 'function' && window.matchMedia('(pointer: coarse)').matches
 
 /**
- * Quanto da altura de layout precisa estar coberto para o teclado contar como aberto (um teclado tem bem mais que isso, e
- * o que não é teclado cobre bem menos), e quanto, com o campo ainda focado, para ele contar como fechado de novo: a
- * histerese segura um teclado compacto (uma linha de sugestões a menos, um modo de uma mão) sem a barra piscar perto do
- * corte de entrada. Sem o foco, o teclado conta como fechado na hora.
+ * Quanto da altura de layout precisa estar coberto para o teclado contar como aberto; abaixo disso, ele conta como fechado
+ * (sem o foco, conta como fechado na hora). No modo `resizes-visual`, nada além do teclado cobre a área visível (barras
+ * do navegador, rotação e janela mudam as duas alturas juntas): abaixo do corte ficam só a linha de sugestões de um
+ * teclado físico, a barra de acessórios e arredondamentos. Um teclado, mesmo compacto, cobre bem mais. Um corte só, sem
+ * faixa em que a barra possa piscar: um teclado compacto abrindo, encolhendo ou reabrindo no foco de volta segue aberto.
  */
-const KEYBOARD_MIN = 150
-const KEYBOARD_EXIT = 60
+const KEYBOARD_MIN = 60
 
 /** A altura de layout: a janela, que o teclado sobreposto não muda. */
 const layoutHeight = () => Math.max(window.innerHeight, document.documentElement.clientHeight)
@@ -50,7 +50,7 @@ const listeners = new Set<() => void>()
 
 function update() {
   const inset = keyboardInset()
-  const next = focusedField() && inset > (editing ? KEYBOARD_EXIT : KEYBOARD_MIN)
+  const next = focusedField() && inset >= KEYBOARD_MIN
   // o espaço que o teclado cobre, para quem rola (a página, um painel) poder trazer o último campo para acima dele
   document.documentElement.style.setProperty('--keyboard-inset', next ? `${Math.round(inset)}px` : '0px')
   if (next === editing) return
@@ -91,7 +91,7 @@ export function useEditing(): boolean {
   return useSyncExternalStore(subscribe, () => editing, () => false)
 }
 
-/** folga entre o bloco do campo e as bordas do que está à vista */
+/** a folga desejada entre o bloco do campo e as bordas do que está à vista (menor, se o bloco só couber assim) */
 const REVEAL_MARGIN = 8
 
 /** O recipiente com rolagem própria mais próximo (um painel, um diálogo); sem nenhum, quem rola é a página. */
@@ -121,14 +121,18 @@ export function useKeepFocusedVisible() {
       const container = scrollingParent(field)
       const bounds = container?.getBoundingClientRect()
       const top = viewport?.offsetTop ?? 0
-      const visibleTop = Math.max(top, bounds?.top ?? -Infinity) + REVEAL_MARGIN
-      const visibleBottom = Math.min(top + (viewport?.height ?? window.innerHeight), bounds?.bottom ?? Infinity) - REVEAL_MARGIN
+      // o que está à vista: a área visível acima do teclado, e dentro do painel, se houver um
+      const visibleTop = Math.max(top, bounds?.top ?? -Infinity)
+      const visibleBottom = Math.min(top + (viewport?.height ?? window.innerHeight), bounds?.bottom ?? Infinity)
       const block = field.closest<HTMLElement>('[data-keep-visible], form')
-      const fits = block && (!container || container.contains(block)) && block.getBoundingClientRect().height <= visibleBottom - visibleTop
+      const space = visibleBottom - visibleTop
+      const fits = block && (!container || container.contains(block)) && block.getBoundingClientRect().height <= space
       const rect = (fits ? block : field).getBoundingClientRect()
+      // a folga nas bordas sai da sobra: até REVEAL_MARGIN, sem deixar de caber por causa dela
+      const margin = Math.max(0, Math.min(REVEAL_MARGIN, (space - rect.height) / 2))
       // o fim do bloco acima do teclado; e, se não der as duas coisas, o começo dele à vista
-      let delta = Math.max(0, rect.bottom - visibleBottom)
-      if (rect.top - delta < visibleTop) delta = rect.top - visibleTop
+      let delta = Math.max(0, rect.bottom - (visibleBottom - margin))
+      if (rect.top - delta < visibleTop + margin) delta = rect.top - (visibleTop + margin)
       if (Math.abs(delta) < 1) return
       if (container) container.scrollBy({ top: delta, behavior: 'instant' })
       else window.scrollBy({ top: delta, behavior: 'instant' })

@@ -8,6 +8,7 @@ import { EASE_OUT_SOFT, PAGE_MOTION, pageMotion, reducedMotion } from '../lib/mo
 import { TAB_PATHS, within } from '../lib/nav'
 import { Brand } from './Brand'
 import { SidebarSecondaryNav } from './SecondaryNav'
+import { SheetBackGuard } from './Sheet'
 import { ToastViewport } from './Toast'
 import { PageSkeleton } from './ui'
 
@@ -175,7 +176,7 @@ export function AppShell() {
           // teclado aberto, mais o que ele cobre: o último campo da página consegue subir acima dele (lib/keyboard)
           immersive
             ? 'pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end)+var(--keyboard-inset,0px))]'
-            : 'pb-[calc(var(--spacing-nav-bar)+env(safe-area-inset-bottom)+48px+var(--keyboard-inset,0px))] md:pb-16',
+            : 'pb-[calc(var(--spacing-nav-bar)+env(safe-area-inset-bottom)+48px+var(--keyboard-inset,0px))] md:pb-[calc(4rem+var(--keyboard-inset,0px))]',
         )}
       >
         <Suspense fallback={<PageSkeleton />}>
@@ -194,6 +195,8 @@ export function AppShell() {
       <ScrollRestoration />
       {/* depois do ScrollRestoration: o efeito dele já rolou quando este roda (lib/listRestore) */}
       <AfterRouterScroll />
+      {/* o Voltar do sistema com um painel aberto fecha o painel: um bloqueio só, registrado desde o início (Sheet) */}
+      <SheetBackGuard />
     </div>
   )
 }

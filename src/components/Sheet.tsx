@@ -1,5 +1,5 @@
 import { X } from 'lucide-react'
-import { useEffect, useId, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
+import { useEffect, useId, useLayoutEffect, useRef, useState, type MutableRefObject, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
 import { useBlocker } from 'react-router'
 import { cn } from '../lib/cn'
@@ -18,12 +18,45 @@ interface SheetProps {
   children: ReactNode
 }
 
+/** Um painel aberto, para o bloqueio do Voltar: a posição da entrada em que abriu e o que fazer quando o Voltar é barrado. */
+interface OpenPanel {
+  opened: number | undefined
+  onBlocked: () => void
+}
+/** os painéis abertos, o de cima por último (o Voltar fecha o de cima) */
+const openPanels: OpenPanel[] = []
+
+/** O Voltar do sistema é barrado quando há um painel aberto e o destino é anterior à entrada em que ele abriu. */
+function shouldBlockBack({ historyAction }: { historyAction: string }): boolean {
+  const top = openPanels[openPanels.length - 1]
+  if (!top || historyAction !== 'POP' || top.opened === undefined) return false
+  const next = historyIndex()
+  return next !== undefined && next < top.opened && !takeAppBack()
+}
+
 /**
- * O botão ou gesto Voltar do sistema com o painel aberto fecha o painel e fica na tela (PR5b). O retorno é bloqueado pelo
- * roteador, que desfaz o passo no histórico: nenhuma entrada a mais é criada, e o próximo Voltar sai da tela como
- * sempre. Só o Voltar: o Avançar segue normal. Um "Voltar" pedido pelo próprio app (lib/nav) passa direto. Limites: a
- * primeira tela aberta (sem tela do app antes) não tem para onde voltar dentro do app, e o Voltar do sistema sai dele;
- * numa entrada colada ou editada à mão, o Voltar também segue normal.
+ * O bloqueio do Voltar, um só para o app inteiro (o roteador só consulta um bloqueio por vez), montado com a casca do app
+ * e registrado desde o início. Um bloqueio montado junto com o painel só passaria a valer dois ciclos de efeitos depois de
+ * o painel aparecer (o `useBlocker` registra num efeito, depois de outra renderização): um Voltar nesse meio tempo (dois
+ * Voltar logo na abertura, num aparelho lento) saía da tela. Cada painel entra na lista de abertos antes de ser pintado.
+ */
+export function SheetBackGuard() {
+  const blocker = useBlocker(shouldBlockBack)
+  useEffect(() => {
+    if (blocker.state !== 'blocked') return
+    blocker.reset()
+    // o roteador já mandou desfazer o passo: o painel de cima espera o retorno dele (sem caminhar por conta própria antes)
+    openPanels[openPanels.length - 1]?.onBlocked()
+  }, [blocker])
+  return null
+}
+
+/**
+ * O botão ou gesto Voltar do sistema com o painel aberto fecha o painel e fica na tela (PR5b). O retorno é barrado pelo
+ * bloqueio do app (`SheetBackGuard`), e o roteador desfaz o passo no histórico: nenhuma entrada a mais é criada, e o
+ * próximo Voltar sai da tela como sempre. Só o Voltar: o Avançar segue normal. Um "Voltar" pedido pelo próprio app
+ * (lib/nav) passa direto. Limites: a primeira tela aberta (sem tela do app antes) não tem para onde voltar dentro do app,
+ * e o Voltar do sistema sai dele; numa entrada colada ou editada à mão, o Voltar também segue normal.
  */
 function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRefObject<(() => void) | null> }) {
   const close = useRef(onClose)
@@ -34,11 +67,6 @@ function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRe
   const opened = useRef(historyIndex())
   // a própria entrada do painel (a chave que o roteador grava no histórico): só ela pode receber a limpeza ao fechar
   const entry = useRef(historyKey())
-  const blocker = useBlocker(({ historyAction }) => {
-    if (historyAction !== 'POP' || opened.current === undefined) return false
-    const next = historyIndex()
-    return next !== undefined && next < opened.current && !takeAppBack()
-  })
   // o fechamento à espera do retorno do roteador; desmontado antes (a tela saiu), não fecha mais nada
   const pending = useRef<(() => void) | null>(null)
   useEffect(() => () => pending.current?.(), [])
@@ -67,6 +95,7 @@ function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRe
     const finish = () => {
       if (done) return
       stop()
+      release()
       close.current()
     }
     const walkBack = () => {
@@ -84,20 +113,33 @@ function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRe
     pending.current = stop
     if (retryNow) retry = window.setTimeout(walkBack, 0)
   }
-  useEffect(() => {
-    if (blocker.state !== 'blocked') return
-    blocker.reset()
-    // o roteador já mandou desfazer o passo: espera o retorno dele (sem caminhar por conta própria antes)
-    closeOnEntry(false)
-    // closeOnEntry só lê refs: a versão desta renderização serve
+  // entra na lista de abertos antes de o painel ser pintado: desde o primeiro quadro em que ele aparece, o Voltar o fecha.
+  // E sai dela no instante em que o fechamento é decidido, sem esperar a tela desmontá-lo (quem fecha pode levar uma
+  // renderização de transição para isso, como a limpeza do `nova=1` na URL): um Voltar nesse meio tempo é da tela
+  const blocked = useRef(() => closeOnEntry(false))
+  blocked.current = () => closeOnEntry(false)
+  const panel = useRef<OpenPanel | null>(null)
+  const release = () => {
+    const at = panel.current ? openPanels.indexOf(panel.current) : -1
+    if (at >= 0) openPanels.splice(at, 1)
+    panel.current = null
+  }
+  useLayoutEffect(() => {
+    panel.current = { opened: opened.current, onBlocked: () => blocked.current() }
+    openPanels.push(panel.current)
+    return release
+    // release só lê refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [blocker])
+  }, [])
   // o fechamento pedido na tela (Fechar, Escape, o fundo) passa pela mesma guarda: com a recomposição em curso, quem
   // fecha é ela, ao voltar à entrada do painel; fora da entrada do painel, volta até ela antes de fechar; na entrada
   // (o caso de sempre) ou numa entrada sem índice do roteador, fecha na hora
   guard.current = () => {
     if (pending.current) return
-    if (opened.current === undefined || entry.current === undefined || onPanelEntry()) return close.current()
+    if (opened.current === undefined || entry.current === undefined || onPanelEntry()) {
+      release()
+      return close.current()
+    }
     closeOnEntry(true)
   }
   useEffect(() => () => {
@@ -218,7 +260,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
         aria-labelledby={titleId}
         tabIndex={-1}
         className={cn(
-          'relative max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-[28px] border border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset)+var(--keyboard-inset,0px))] pt-3 shadow-card outline-none md:max-w-[440px] md:rounded-[24px] md:pb-6',
+          'relative max-h-[88dvh] w-full overflow-y-auto overscroll-contain rounded-t-[28px] border border-line bg-surface px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-inset)+var(--keyboard-inset,0px))] pt-3 shadow-card outline-none md:max-w-[440px] md:rounded-[24px] md:pb-[calc(1.5rem+var(--keyboard-inset,0px))]',
           open ? 'animate-sheet' : 'animate-sheet-out',
         )}
       >

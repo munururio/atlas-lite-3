@@ -854,7 +854,7 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
     })
   }
 
-  test('10ª rodada, achado 1: um teclado compacto ainda aberto (170 → 150 → 140 → 151 px cobertos) mantém a barra fora; só fecha de verdade abaixo da histerese', async ({ page }) => {
+  test('10ª rodada, achado 1: um teclado compacto ainda aberto (170 → 150 → 140 → 151 px cobertos) mantém a barra fora; só fecha de verdade abaixo do corte', async ({ page }) => {
     const { nav, search } = await treinar(page, 740, 390)
     await search.tap()
     await at(page, 740, 390, 220)
@@ -868,10 +868,11 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
     // o teclado fecha (quase nada coberto): a barra volta, com o foco mantido
     await at(page, 740, 390, 350)
     await shown(nav, '40 px cobertos: teclado fechado')
-    // e o corte de entrada continua separando: 120 px cobertos não contam como teclado abrindo
-    await at(page, 740, 390, 270)
+    // e o corte continua separando: 50 px cobertos (uma linha de sugestões de teclado físico) não contam como teclado
+    // abrindo (11ª rodada, substituição declarada: eram 120 px, quando o corte de entrada era 150; agora é 60)
+    await at(page, 740, 390, 340)
     await page.waitForTimeout(150)
-    await shown(nav, '120 px cobertos, com a barra de volta: não é teclado')
+    await shown(nav, '50 px cobertos, com a barra de volta: não é teclado')
     await at(page, 740, 390, 230)
     await hidden(nav, '160 px cobertos: o teclado abriu de novo')
     // sem o foco, a barra volta na hora, mesmo com o teclado compacto ainda na tela
@@ -902,6 +903,114 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
     expect(await form.evaluate((el) => el.getBoundingClientRect().height), 'o formulário cabe na área visível').toBeLessThanOrEqual(149.5 - 16)
     await expect.poll(() => field.evaluate(visible), { message: 'o campo à vista, acima do teclado' }).toBe(true)
     await expect.poll(() => confer.evaluate(visible), { message: 'e o "Conferir" também, inteiro' }).toBe(true)
+  })
+
+  test('11ª rodada, achado 1: um teclado compacto que abre cobrindo menos de 150 px (140) tira a barra da frente', async ({ page }) => {
+    const { nav, search } = await treinar(page, 740, 390)
+    await search.tap()
+    await at(page, 740, 390, 250)
+    await page.waitForTimeout(150)
+    await expect(search).toBeFocused()
+    await hidden(nav, '140 px cobertos desde a abertura: teclado aberto')
+    expect(await page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset').trim())).toBe('140px')
+  })
+
+  test('11ª rodada, achado 1: o foco volta com o teclado compacto ainda cobrindo 140 px: a barra continua fora', async ({ page }) => {
+    const { nav, search } = await treinar(page, 740, 390)
+    await search.tap()
+    await at(page, 740, 390, 220)
+    await hidden(nav, '170 px cobertos')
+    await at(page, 740, 390, 250)
+    await hidden(nav, '140 px cobertos, com o foco')
+    await search.blur()
+    await shown(nav, 'sem o foco: a barra volta')
+    await search.tap()
+    await page.waitForTimeout(150)
+    await expect(search).toBeFocused()
+    await hidden(nav, 'o foco de volta com 140 px cobertos: teclado aberto')
+  })
+
+  test('11ª rodada, achado 1: o corte é 60 px — com 60 px cobertos o teclado ainda conta como aberto; só abaixo, fechado', async ({ page }) => {
+    const { nav, search } = await treinar(page, 740, 390)
+    await search.tap()
+    await at(page, 740, 390, 220)
+    await hidden(nav, '170 px cobertos')
+    for (const covered of [61, 60]) {
+      await at(page, 740, 390, 390 - covered)
+      await page.waitForTimeout(150)
+      await hidden(nav, `${covered} px cobertos: ainda aberto`)
+    }
+    await at(page, 740, 390, 331)
+    await shown(nav, '59 px cobertos: fechado')
+    await at(page, 740, 390, 330)
+    await hidden(nav, '60 px de novo: aberto')
+  })
+
+  test('11ª rodada, achado 3: o formulário do item cabe com folga real (140,5 px visíveis, formulário de ~125 px): o campo e o "Conferir" sobem juntos', async ({ page }) => {
+    await page.setViewportSize({ width: 740, height: 390 })
+    await open(page, `/#/treinar/${ITEMS}`, empty)
+    const region = page.getByRole('region', { name: ITEMS_LABEL, exact: true })
+    await expect(region.getByRole('heading', { level: 1, name: ITEMS_LABEL })).toBeVisible()
+    const item = region.getByRole('group', { name: 'Item c', exact: true })
+    const field = item.getByRole('textbox')
+    const confer = item.getByRole('button', { name: 'Conferir', exact: true })
+    const form = item.locator('form')
+    await form.evaluate((el) => el.scrollIntoView({ block: 'end' }))
+    await field.tap()
+    await at(page, 740, 390, 140.5)
+    const height = await form.evaluate((el) => el.getBoundingClientRect().height)
+    expect(height, 'o formulário cabe na área visível').toBeLessThanOrEqual(140.5)
+    expect(height, 'mas não com duas folgas inteiras de 8 px (o caso de borda)').toBeGreaterThan(140.5 - 16)
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      const v = window.visualViewport!
+      return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height
+    }
+    await expect.poll(() => field.evaluate(visible), { message: 'o campo à vista, acima do teclado' }).toBe(true)
+    await expect.poll(() => confer.evaluate(visible), { message: 'e o "Conferir" também, inteiro' }).toBe(true)
+  })
+})
+
+test.describe('teclado virtual em tela larga com toque (11ª rodada, achado 2)', () => {
+  test.use({ hasTouch: true })
+  test.beforeEach(({ page }) => page.addInitScript(overlayKeyboard))
+
+  test('820×390 (md): o espaço do teclado vence o padding do painel, e "Técnicas" sobe acima dele rolando só o painel', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 390 })
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog).toBeVisible()
+    await expect.poll(() => dialog.evaluate((el) => el.getAnimations().every((a) => a.playState === 'finished'))).toBe(true)
+    await dialog.evaluate((el) => el.scrollTo({ top: el.scrollHeight }))
+    const techniques = dialog.getByRole('textbox', { name: /^Técnicas/ })
+    await techniques.tap()
+    await expect(techniques).toBeFocused()
+    const pageScroll = await page.evaluate(() => window.scrollY)
+    await at(page, 820, 390, 170)
+    expect(await dialog.evaluate((el) => getComputedStyle(el).paddingBottom), 'o padding do painel: 24 px + os 220 px do teclado').toBe('244px')
+    const visible = (el: Element) => {
+      const r = el.getBoundingClientRect()
+      const v = window.visualViewport!
+      return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height
+    }
+    await expect.poll(() => techniques.evaluate(visible), { message: '"Técnicas" inteiro acima do teclado' }).toBe(true)
+    expect(await page.evaluate(() => window.scrollY), 'a página atrás do painel não se mexeu').toBe(pageScroll)
+    await at(page, 820, 390)
+    await expect.poll(() => dialog.evaluate((el) => getComputedStyle(el).paddingBottom)).toBe('24px')
+  })
+
+  test('820×390 (md): numa tela com barra, o fim da página ganha o espaço do teclado aberto, além do padding de md', async ({ page }) => {
+    await page.setViewportSize({ width: 820, height: 390 })
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+    await search.tap()
+    await at(page, 820, 390, 170)
+    await expect.poll(() => main(page).evaluate((el) => getComputedStyle(el).paddingBottom), { message: '64 px + os 220 px do teclado' }).toBe('284px')
+    await at(page, 820, 390)
+    await expect.poll(() => main(page).evaluate((el) => getComputedStyle(el).paddingBottom), { message: 'teclado fechado: 64 px' }).toBe('64px')
   })
 })
 
@@ -1108,6 +1217,39 @@ test.describe('painel e o Voltar do sistema', () => {
       await expect(title(page, 'Aprender')).toBeVisible()
     })
   }
+
+  test('11ª rodada, achado 4: dois Voltar no primeiro instante do painel, com a CPU 6× mais lenta: o painel fecha e a tela fica, sem saltar entradas', async ({ page }) => {
+    await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    await tab(page, 'Aprender').click()
+    await main(page).getByRole('button', { name: 'Habilidades', exact: true }).click()
+    await expect(page).toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+    await main(page).getByRole('link', { name: /^Frações e operações/ }).click()
+    await expect(title(page, 'Frações e operações')).toBeVisible()
+    // assim que o painel entra na página (antes de qualquer quadro dele), dois Voltar de uma vez
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[role="dialog"]')) return
+        observer.disconnect()
+        history.back()
+        history.back()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog, 'o painel fechou').toHaveCount(0, { timeout: 10_000 })
+    await expect(page, 'e a tela ficou: o Treinar, sem saltar para a Habilidade nem para o Aprender').toHaveURL((url) => url.hash === '#/treinar', { timeout: 10_000 })
+    await page.waitForTimeout(600)
+    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await page.goBack()
+    await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await page.goBack()
+    await expect(page, '2º Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+  })
 
   for (const delay of [0, 18, 36, 60]) {
     test(`4ª rodada, ponto 1: sessão iniciada direto no Aprender, dois Voltar e o ENVIO do cadastro ${delay} ms depois do 2º retorno`, async ({ page }) => {
