@@ -486,6 +486,119 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
       await expect(search).toBeFocused()
     }
   })
+
+  /** Prepara a tela do Treinar emulada num tamanho e devolve a barra, a busca e a orientação de agora. */
+  const treinar = async (page: Page, size: Size) => {
+    await page.setViewportSize(size)
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    return {
+      nav: page.locator('nav.fixed[aria-label="Principal"]'),
+      search: page.getByRole('searchbox', { name: 'Buscar problema' }),
+      orientation: () => page.evaluate(() => screen.orientation.type.split('-')[0]),
+    }
+  }
+  const hidden = async (nav: ReturnType<Page['locator']>, message: string) => {
+    await expect(nav, message).toHaveAttribute('data-editing', 'true')
+    expect(await nav.evaluate((el) => (el as HTMLElement).inert), message).toBe(true)
+  }
+  const shown = async (nav: ReturnType<Page['locator']>, message: string) => {
+    await expect(nav, message).not.toHaveAttribute('data-editing', 'true')
+    expect(await nav.evaluate((el) => (el as HTMLElement).inert), message).toBe(false)
+  }
+
+  for (const [name, waitBack] of [
+    // a sequência do revisor: o campo perde o foco e a tela gira antes de a área visível voltar (o teclado fechando)
+    ['7ª rodada, achado 1: o campo perde o foco e a tela gira antes de a área visível voltar', false],
+    // o controle do revisor: a área visível volta a 740×390 antes de girar
+    ['7ª rodada, achado 1 (controle): a área visível volta antes de girar', true],
+  ] as const) {
+    test(`${name}; na volta à paisagem com o teclado aberto, a barra continua fora`, async ({ page }) => {
+      const { nav, search, orientation } = await treinar(page, P(390, 844))
+      await resize(page, P(740, 390))
+      await search.tap()
+      await resize(page, P(740, 210))
+      await hidden(nav, 'o teclado aberto em paisagem')
+      // toca fora do campo: o teclado começa a fechar, mas a área visível ainda é a reduzida
+      await search.blur()
+      if (waitBack) await resize(page, P(740, 390))
+      await resize(page, P(390, 844))
+      expect(await orientation()).toBe('portrait')
+      await search.tap()
+      await resize(page, P(390, 470))
+      await resize(page, P(430, 470))
+      await hidden(nav, 'o teclado aberto no retrato alargado')
+      await resize(page, P(740, 260))
+      expect(await orientation()).toBe('landscape')
+      await page.waitForTimeout(200)
+      await expect(search).toBeFocused()
+      await hidden(nav, 'a barra continua fora da frente (170 px abaixo da altura cheia de agora, 430)')
+      await resize(page, P(740, 430))
+      await shown(nav, 'o teclado fechou: a barra volta')
+    })
+  }
+
+  test('7ª rodada, achado 2: teclado fechado no retrato com o foco, girar com barras de 170 px e mudar só a largura: a barra fica visível', async ({ page }) => {
+    const { nav, search, orientation } = await treinar(page, P(570, 740))
+    await search.tap()
+    await resize(page, P(570, 580))
+    await hidden(nav, 'o teclado aberto no retrato')
+    await resize(page, P(570, 740))
+    await shown(nav, 'o teclado fechou com o foco mantido')
+    // gira com o teclado fechado: a altura cheia em paisagem fica 170 px abaixo da largura do retrato (as barras)
+    await resize(page, P(740, 400))
+    expect(await orientation()).toBe('landscape')
+    await shown(nav, 'paisagem com o teclado fechado')
+    await resize(page, P(730, 400))
+    await page.waitForTimeout(200)
+    await expect(search).toBeFocused()
+    await shown(nav, 'só a largura mudou, com o teclado fechado: a barra continua visível')
+    // perder o foco e focar de novo, na mesma altura: continua visível
+    await search.blur()
+    await search.tap()
+    await page.waitForTimeout(200)
+    await shown(nav, 'focado de novo, com o teclado fechado')
+    // e o teclado abrindo nessa paisagem ainda tira a barra da frente
+    await resize(page, P(730, 230))
+    await hidden(nav, 'o teclado aberto em paisagem')
+  })
+
+  test('7ª rodada, achado 3: a janela encolhe com o teclado aberto e a tela gira fechando o teclado: a barra volta', async ({ page }) => {
+    const { nav, search, orientation } = await treinar(page, P(740, 570))
+    expect(await orientation()).toBe('landscape')
+    await search.tap()
+    await resize(page, P(740, 400))
+    await hidden(nav, 'o teclado aberto em paisagem')
+    await resize(page, P(570, 580))
+    expect(await orientation()).toBe('portrait')
+    await hidden(nav, 'girou para o retrato com o teclado aberto')
+    await resize(page, P(390, 580))
+    await hidden(nav, 'o retrato estreitou com o teclado aberto')
+    // volta à paisagem fechando o teclado: a altura cheia agora é 390 (a largura atual do retrato), não os 570 de antes
+    await resize(page, P(740, 390))
+    expect(await orientation()).toBe('landscape')
+    await page.waitForTimeout(200)
+    await expect(search).toBeFocused()
+    await shown(nav, 'o teclado fechou no giro: a barra volta')
+    // e o teclado abrindo de novo tira a barra da frente
+    await resize(page, P(740, 220))
+    await hidden(nav, 'o teclado aberto de novo')
+  })
+
+  test('7ª rodada, achado 3 (mesma orientação): a janela encolhe sem campo focado e o campo recebe o foco com o teclado fechado: a barra fica visível', async ({ page }) => {
+    const { nav, search } = await treinar(page, P(740, 570))
+    // a janela encolhe (outro modo de janela), sem teclado e sem campo focado, e fica assim
+    await resize(page, P(740, 390))
+    await page.waitForTimeout(1200)
+    await search.tap()
+    await page.waitForTimeout(200)
+    await expect(search).toBeFocused()
+    await shown(nav, 'a altura de antes (570) não esconde a barra com o teclado fechado')
+    await resize(page, P(740, 220))
+    await hidden(nav, 'o teclado aberto na janela menor')
+    await resize(page, P(740, 390))
+    await shown(nav, 'o teclado fechou')
+  })
 })
 
 test.describe('painel e o Voltar do sistema', () => {
