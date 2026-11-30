@@ -311,6 +311,42 @@ test.describe('teclado virtual (aparelho de toque)', () => {
   })
 })
 
+test.describe('teclado virtual na emulação móvel (rotação)', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  test('3ª rodada, ponto 2: retrato com teclado aberto → girar para paisagem ainda reduzida: a barra continua fora da frente', async ({ page }) => {
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    const nav = page.locator('nav.fixed[aria-label="Principal"]')
+    const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+    const orientation = () => page.evaluate(() => screen.orientation.type)
+    expect(await orientation()).toMatch(/^portrait/)
+    await search.tap()
+    await page.setViewportSize({ width: 390, height: 470 })
+    await expect(nav).toHaveAttribute('data-editing', 'true')
+    // gira para paisagem pela primeira vez, com o teclado ainda aberto (a área visível já reduzida)
+    await page.setViewportSize({ width: 740, height: 220 })
+    expect(await orientation(), 'a emulação girou de fato').toMatch(/^landscape/)
+    await page.waitForTimeout(200)
+    await expect(search).toBeFocused()
+    await expect(nav, 'a barra continua fora da frente').toHaveAttribute('data-editing', 'true')
+    expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(true)
+    // o teclado fecha em paisagem (a área visível cresce): a barra volta, com o foco mantido
+    await page.setViewportSize({ width: 740, height: 390 })
+    await expect(nav).not.toHaveAttribute('data-editing', 'true')
+    expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false)
+    // e o teclado abre de novo em paisagem: a barra sai
+    await page.setViewportSize({ width: 740, height: 220 })
+    await expect(nav).toHaveAttribute('data-editing', 'true')
+    // volta ao retrato com o teclado aberto: a referência do retrato continua valendo
+    await page.setViewportSize({ width: 390, height: 470 })
+    expect(await orientation()).toMatch(/^portrait/)
+    await expect(nav).toHaveAttribute('data-editing', 'true')
+    await page.setViewportSize({ width: 390, height: 844 })
+    await expect(nav).not.toHaveAttribute('data-editing', 'true')
+  })
+})
+
 test.describe('painel e o Voltar do sistema', () => {
   test('com o painel aberto, Voltar fecha o painel e fica na tela; o próximo Voltar sai dela; sem entrada a mais no histórico', async ({ page }) => {
     await open(page, '/#/', empty)
@@ -396,6 +432,52 @@ test.describe('painel e o Voltar do sistema', () => {
     await expect(page).toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
     await expect(title(page, 'Aprender')).toBeVisible()
   })
+
+  for (const [how, delay] of [['Escape', 18], ['Fechar', 36], ['Escape', 60], ['Fundo', 25]] as const) {
+    test(`3ª rodada, ponto 1: dois Voltar e ${how} ${delay} ms depois do 2º retorno — nenhuma entrada sobrescrita`, async ({ page }) => {
+      await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
+      await page.getByRole('heading', { level: 1 }).first().waitFor()
+      await tab(page, 'Aprender').click()
+      await main(page).getByRole('button', { name: 'Habilidades', exact: true }).click()
+      await expect(page).toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+      await main(page).getByRole('link', { name: /^Frações e operações/ }).click()
+      await expect(title(page, 'Frações e operações')).toBeVisible()
+      await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+      await expect(dialog).toBeVisible()
+
+      // dois Voltar de uma vez e, no meio da recomposição (contado do 2º popstate), o fechamento manual
+      await page.evaluate(({ how, delay }) => {
+        let pops = 0
+        const onPop = () => {
+          if (++pops !== 2) return
+          window.removeEventListener('popstate', onPop)
+          window.setTimeout(() => {
+            if (how === 'Escape') document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }))
+            else if (how === 'Fechar') document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Fechar"]')?.click()
+            else document.querySelector<HTMLElement>('[role="dialog"]')?.previousElementSibling?.dispatchEvent(new MouseEvent('click', { bubbles: true }))
+          }, delay)
+        }
+        window.addEventListener('popstate', onPop)
+        history.back()
+        history.back()
+      }, { how, delay })
+
+      await expect(dialog).toHaveCount(0)
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await page.waitForTimeout(600)
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await page.reload()
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      await expect(page.getByRole('dialog'), 'recarregar não reabre o painel').toHaveCount(0)
+      await page.goBack()
+      await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+      await expect(title(page, 'Frações e operações')).toBeVisible()
+      await page.goBack()
+      await expect(page, '2º Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+      await expect(title(page, 'Aprender')).toBeVisible()
+    })
+  }
 
   test('achado 2: logo depois de um Voltar do app, o Voltar do sistema com o painel aberto ainda só fecha o painel', async ({ page }) => {
     await open(page, '/#/', empty)
@@ -523,15 +605,22 @@ test.describe('menos movimento (prefers-reduced-motion)', () => {
     await open(page, '/#/treinar?busca=vestibular', empty)
     const preview = page.locator('section[aria-labelledby="atlas-heading"] details').first()
     await expect(preview).toBeVisible()
-    const samples = await preview.evaluate(async (details) => {
+    const { samples, durations } = await preview.evaluate(async (details) => {
+      const style = () => getComputedStyle(details, '::details-content')
       ;(details as HTMLDetailsElement).open = true
-      const out: number[] = []
+      // a 1ª amostra no mesmo instante da abertura (o pior caso: o recálculo de estilo que começaria uma transição) e
+      // depois a cada quadro
+      const samples = [Number(style().opacity)]
+      const durations = [style().transitionDuration]
       for (let i = 0; i < 6; i++) {
         await new Promise((resolve) => requestAnimationFrame(resolve))
-        out.push(Number(getComputedStyle(details, '::details-content').opacity))
+        samples.push(Number(style().opacity))
+        durations.push(style().transitionDuration)
       }
-      return out
+      return { samples, durations }
     })
+    // sem transição nenhuma: duração zero e opacidade 1 desde o instante da abertura (nem o 0 de uma transição curta)
+    expect(durations.every((d) => d.split(',').every((part) => parseFloat(part) === 0)), `sem transição: ${durations.join(' ')}`).toBe(true)
     expect(samples.every((opacity) => opacity === 1), `sem opacidades intermediárias: ${samples.join(' ')}`).toBe(true)
   })
 
