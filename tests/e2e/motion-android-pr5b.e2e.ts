@@ -418,6 +418,74 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
       expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false)
     })
   }
+
+  type Size = { width: number; height: number }
+  const P = (width: number, height: number): Size => ({ width, height })
+
+  for (const [name, before, typing, rotated, closed] of [
+    // a sequência exata do revisor: a paisagem registrada antes (740×390), o retrato alargado com o teclado aberto
+    ['6ª rodada: volta à paisagem já registrada', [P(740, 390), P(390, 844)], [P(390, 470), P(430, 470)], P(740, 260), P(740, 430)],
+    // o sentido inverso: o retrato registrado antes (390×740), a paisagem alargada com o teclado aberto
+    ['6ª rodada (inverso): volta ao retrato já registrado', [P(390, 740), P(740, 390)], [P(740, 230), P(780, 230)], P(390, 610), P(390, 780)],
+    // as mesmas, com a orientação de destino visitada já com a outra conhecida (as barras dela medidas)
+    ['6ª rodada: volta à paisagem já registrada depois do retrato', [P(390, 844), P(740, 390), P(390, 844)], [P(390, 470), P(430, 470)], P(740, 260), P(740, 430)],
+    ['6ª rodada (inverso): volta ao retrato já registrado depois da paisagem', [P(740, 390), P(390, 740), P(740, 390)], [P(740, 230), P(780, 230)], P(390, 610), P(390, 780)],
+  ] as const) {
+    test(`${name}: a largura muda com o teclado aberto e a rotação ainda reduzida mantém a barra fora; com o teclado fechando, volta`, async ({ page }) => {
+      await page.setViewportSize(before[0])
+      await open(page, '/#/treinar', empty)
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      for (const step of before.slice(1)) await resize(page, step)
+      const nav = page.locator('nav.fixed[aria-label="Principal"]')
+      const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+      const orientation = () => page.evaluate(() => screen.orientation.type.split('-')[0])
+      const start = await orientation()
+      await search.tap()
+      for (const step of typing) await resize(page, step)
+      await expect(nav, 'o teclado aberto antes de girar').toHaveAttribute('data-editing', 'true')
+      // volta à orientação já registrada com o teclado aberto: 170 px abaixo da altura cheia de agora (a largura atual
+      // da outra orientação), embora só 130 px abaixo da altura registrada na visita anterior
+      await resize(page, rotated)
+      expect(await orientation(), 'a emulação girou de fato').not.toBe(start)
+      await page.waitForTimeout(200)
+      await expect(search).toBeFocused()
+      await expect(nav, 'a barra continua fora da frente').toHaveAttribute('data-editing', 'true')
+      expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(true)
+      // o teclado fecha (a altura cheia de agora): a barra volta, com o foco mantido
+      await resize(page, closed)
+      await expect(search).toBeFocused()
+      await expect(nav).not.toHaveAttribute('data-editing', 'true')
+      expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false)
+    })
+  }
+
+  test('6ª rodada: rotações repetidas com larguras estáveis — o teclado aberto mantém a barra fora em cada giro, fechado ela volta', async ({ page }) => {
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    const nav = page.locator('nav.fixed[aria-label="Principal"]')
+    const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+    const orientation = () => page.evaluate(() => screen.orientation.type.split('-')[0])
+    await search.tap()
+    for (let round = 0; round < 3; round++) {
+      await resize(page, P(390, 470))
+      await expect(nav, `retrato, teclado aberto (giro ${round})`).toHaveAttribute('data-editing', 'true')
+      await resize(page, P(844, 200))
+      expect(await orientation()).toBe('landscape')
+      await page.waitForTimeout(200)
+      await expect(nav, `paisagem, teclado aberto (giro ${round})`).toHaveAttribute('data-editing', 'true')
+      await resize(page, P(844, 390))
+      await expect(nav, `paisagem, teclado fechado (giro ${round})`).not.toHaveAttribute('data-editing', 'true')
+      await resize(page, P(844, 200))
+      await expect(nav).toHaveAttribute('data-editing', 'true')
+      await resize(page, P(390, 470))
+      expect(await orientation()).toBe('portrait')
+      await page.waitForTimeout(200)
+      await expect(nav, `de volta ao retrato, teclado aberto (giro ${round})`).toHaveAttribute('data-editing', 'true')
+      await resize(page, P(390, 844))
+      await expect(nav, `retrato, teclado fechado (giro ${round})`).not.toHaveAttribute('data-editing', 'true')
+      await expect(search).toBeFocused()
+    }
+  })
 })
 
 test.describe('painel e o Voltar do sistema', () => {
