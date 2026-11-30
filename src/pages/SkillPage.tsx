@@ -2,7 +2,7 @@ import { BankBoundary } from '../components/BankBoundary'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
-import type { ReactNode } from 'react'
+import { useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
 import { AttemptFollowUp, DifficultyDots, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
@@ -59,9 +59,17 @@ function SkillPageContent() {
    * O cadastro a partir da Habilidade: o Treinar entra no histórico e o painel abre na própria entrada, por cima dele
    * (13ª rodada): o 1º Voltar fecha o painel e fica no Treinar; o 2º volta à Habilidade.
    */
+  const opening = useRef(false)
   const openNewProblem = async (skillId: string) => {
-    await navigate('/treinar')
-    await navigate(newProblemHref(skillId), { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
+    // uma vez por gesto: um 2º disparo antes de a abertura chegar (toque ou clique duplo, aparelho lento) não cria entradas
+    if (opening.current) return
+    opening.current = true
+    try {
+      await navigate('/treinar')
+      await navigate(newProblemHref(skillId), { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
+    } finally {
+      opening.current = false
+    }
   }
   const { skillId = '' } = useParams()
   const goBack = useGoBack('/aprender')
@@ -262,6 +270,8 @@ function SkillPageContent() {
                   // (o Voltar fecha o painel e fica no Treinar). Numa aba nova (ou com uma tecla), o endereço de sempre
                   if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
                   event.preventDefault()
+                  // o 2º clique de um clique (ou toque) duplo é o mesmo gesto
+                  if (event.detail > 1) return
                   void openNewProblem(skill.id)
                 }}
                 className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink"

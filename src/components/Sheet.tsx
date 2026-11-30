@@ -257,7 +257,15 @@ export function Sheet({ open, onClose, title, children, ownEntry = false }: Shee
       data-leaving={!open || undefined}
     >
       {open && !ownEntry && <CloseOnBack onClose={onClose} guard={backGuard} />}
-      <div className={cn('absolute inset-0 bg-black/70 backdrop-blur-[2px]', open ? 'animate-fade' : 'animate-fade-out')} onClick={() => requestClose.current()} aria-hidden />
+      <div
+        className={cn('absolute inset-0 bg-black/70 backdrop-blur-[2px]', open ? 'animate-fade' : 'animate-fade-out')}
+        onClick={(event) => {
+          // o 2º toque de um toque duplo que abriu o painel cai aqui, no fundo recém-aberto: é o mesmo gesto, não fecha
+          if (event.detail > 1) return
+          requestClose.current()
+        }}
+        aria-hidden
+      />
       <div
         ref={panel}
         role="dialog"

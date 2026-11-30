@@ -3,7 +3,7 @@ import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum/olympic'
 import { ArrowLeft, ArrowRight, ChevronDown, Plus, Search, SearchX, Trophy, X } from 'lucide-react'
-import { createContext, useContext, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { createContext, useContext, useDeferredValue, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { DifficultyDots, NewProblemSheet, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
@@ -288,8 +288,11 @@ function BankContent() {
     [previewsOpen],
   )
   // guarda ao sair (antes de a próxima tela levar a página ao topo) e ao recarregar ou fechar a aba
+  // a entrada da lista: a do Treinar de baixo, também com o painel de cadastro aberto por cima (na entrada própria dele).
+  // Saindo da tela pela entrada do painel (um salto de duas entradas no histórico), a lista fica guardada sob a entrada
+  // do Treinar, que é a que a volta consulta
   const entry = useRef({ key: location.key, search: location.search })
-  entry.current = { key: location.key, search: location.search }
+  if (!isNewProblemEntry(location.state)) entry.current = { key: location.key, search: location.search }
   useLayoutEffect(() => {
     const save = () =>
       rememberList(entry.current.key, {
@@ -342,13 +345,23 @@ function BankContent() {
   const navigate = useNavigate()
   const ownEntry = isNewProblemEntry(location.state)
   const creating = ownEntry || isNewProblemLink(params)
-  const openForm = () => {
-    if (creating) return
+  // abrir e fechar, uma vez por gesto: um 2º pedido antes de a navegação chegar (um toque ou clique duplo, um aparelho
+  // lento) não cria outra entrada nem recua outra. A marca vale para a entrada em que o pedido foi feito e sai quando a
+  // entrada muda: o painel reaberto pelo Avançar (na mesma chave de antes) fecha de novo
+  const opening = useRef<string | null>(null)
+  const closing = useRef<string | null>(null)
+  useEffect(() => {
+    opening.current = null
+    closing.current = null
+  }, [location.key])
+  const openForm = (event?: { detail?: number }) => {
+    // o 2º clique de um clique (ou toque) duplo é o mesmo gesto
+    if (creating || (event?.detail ?? 1) > 1 || opening.current === location.key) return
+    opening.current = location.key
     navigate({ search: location.search }, { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
   }
   // fechar sem o Voltar (o botão, Escape, o fundo, o envio) consome a entrada do painel, uma vez só: um 2º pedido
   // antes de o retorno chegar não recua outra entrada
-  const closing = useRef<string | null>(null)
   const closeForm = () => {
     if (ownEntry) {
       if (closing.current === location.key) return

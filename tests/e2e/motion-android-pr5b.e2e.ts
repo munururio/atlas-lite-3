@@ -1047,6 +1047,38 @@ test.describe('teclado virtual: a borda de 60 px com medida fracionária (12ª r
       }
     })
   }
+
+  for (const size of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) {
+    test(`14ª rodada, achado 3: 59,49 e 59,499 px cobertos alternando o zoom 100% → 125% → 200% → 125% → 100% (${size.width}×${size.height}): sempre fechado, sem oscilar`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await open(page, '/#/treinar', empty)
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const cdp = await page.context().newCDPSession(page)
+      const nav = bottomNav(page)
+      const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+      await search.tap()
+      for (const covered of [59.49, 59.499]) {
+        for (const zoom of [1, 1.25, 2, 1.25, 1]) {
+          await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: zoom })
+          await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeCloseTo(zoom, 5)
+          await at(page, size.width, size.height, size.height - covered)
+          await page.waitForTimeout(150)
+          await expect(search).toBeFocused()
+          await shown(nav, `${covered} px cobertos a ${zoom * 100}%: fechado`)
+          expect(await inset(page), `${covered} px a ${zoom * 100}%: o inset`).toBe('0px')
+        }
+      }
+      // e o mesmo valor do outro lado da borda, nos mesmos zooms: aberto
+      for (const zoom of [1, 1.25, 2]) {
+        await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: zoom })
+        await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeCloseTo(zoom, 5)
+        await at(page, size.width, size.height, size.height - 59.5)
+        await page.waitForTimeout(150)
+        await hidden(nav, `59,5 px cobertos a ${zoom * 100}%: aberto`)
+        expect(await inset(page)).toBe('60px')
+      }
+    })
+  }
 })
 
 test.describe('teclado virtual em tela larga com toque (11ª rodada, achado 2)', () => {
@@ -1484,6 +1516,145 @@ test.describe('painel e o Voltar do sistema', () => {
     await page.goBack()
     await expect(page, 'o Voltar seguinte: a Habilidade, um passo').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
     await expect(title(page, 'Frações e operações')).toBeVisible()
+  })
+
+  test.describe('um gesto, uma abertura; o painel reaberto fecha de novo (14ª rodada)', () => {
+    test.use({ hasTouch: true })
+    const idx = (page: Page) => page.evaluate(() => (history.state as { idx?: number } | null)?.idx ?? -1)
+    const length = (page: Page) => page.evaluate(() => history.length)
+    /** Dois toques no mesmo ponto, como um dedo: o 2º cai no que estiver ali (o mesmo controle, ou o painel recém-aberto). */
+    const doubleTap = async (page: Page, target: ReturnType<Page['locator']>) => {
+      await target.scrollIntoViewIfNeeded()
+      const box = (await target.boundingBox())!
+      const [x, y] = [box.x + box.width / 2, box.y + box.height / 2]
+      await page.touchscreen.tap(x, y)
+      await page.touchscreen.tap(x, y)
+    }
+
+    for (const gesture of ['clique duplo', 'toque duplo'] as const) {
+      test(`achado 1: ${gesture} no botão do Treinar, com a CPU 6×: uma entrada de painel só; o 1º Voltar fecha, o 2º volta ao Hoje`, async ({ page }) => {
+        await open(page, '/#/', empty)
+        await page.getByRole('heading', { level: 1 }).first().waitFor()
+        await tab(page, 'Treinar').click()
+        await expect(title(page, 'Banco olímpico')).toBeVisible()
+        const base = { idx: await idx(page), length: await length(page) }
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+        const button = page.getByRole('button', { name: 'Cadastrar desafio' }).first()
+        if (gesture === 'clique duplo') await button.dblclick()
+        else await doubleTap(page, button)
+        const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+        await expect(dialog, 'o painel abriu').toBeVisible({ timeout: 10_000 })
+        await page.waitForTimeout(1000)
+        await expect(dialog, 'e continua aberto (o 2º toque é o mesmo gesto)').toBeVisible()
+        expect(await idx(page), 'uma entrada de painel só').toBe(base.idx + 1)
+        expect(await length(page), 'uma entrada a mais no histórico, não duas').toBe(base.length + 1)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+        await page.goBack()
+        await expect(dialog, 'o 1º Voltar fecha o painel').toHaveCount(0)
+        await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+        await page.goBack()
+        await expect(page, 'o 2º Voltar volta ao Hoje').toHaveURL((url) => url.hash === '#/')
+      })
+
+      test(`achado 1: ${gesture} no link da Habilidade, com a CPU 6×: o Treinar e o painel, uma entrada cada; o 1º Voltar fecha, o 2º volta à Habilidade`, async ({ page }) => {
+        await toNewProblemFromSkill(page)
+        const base = { idx: await idx(page), length: await length(page) }
+        const cdp = await page.context().newCDPSession(page)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+        const link = main(page).getByRole('link', { name: 'Cadastrar um desafio' })
+        if (gesture === 'clique duplo') await link.dblclick()
+        else await doubleTap(page, link)
+        const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+        await expect(dialog, 'o painel abriu').toBeVisible({ timeout: 10_000 })
+        await page.waitForTimeout(1000)
+        expect(await idx(page), 'o Treinar e o painel: duas entradas acima da Habilidade, não quatro').toBe(base.idx + 2)
+        expect(await length(page)).toBe(base.length + 2)
+        await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+        await page.goBack()
+        await expect(dialog, 'o 1º Voltar fecha o painel').toHaveCount(0)
+        await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+        await page.goBack()
+        await expect(page, 'o 2º Voltar volta à Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+        await expect(title(page, 'Frações e operações')).toBeVisible()
+      })
+    }
+
+    for (const origin of ['botão', 'link'] as const) {
+      for (const how of ['Fechar', 'Escape'] as const) {
+        test(`achado 2: pelo ${origin}, ${how} → Avançar (reabre) → ${how}: o painel reaberto fecha de novo e consome a entrada dele`, async ({ page }) => {
+          if (origin === 'botão') {
+            await open(page, '/#/', empty)
+            await page.getByRole('heading', { level: 1 }).first().waitFor()
+            await tab(page, 'Treinar').click()
+            await expect(title(page, 'Banco olímpico')).toBeVisible()
+            await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+          } else {
+            await toNewProblemFromSkill(page)
+            await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+          }
+          const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+          await expect(dialog).toBeVisible()
+          const panel = await idx(page)
+          const close = async () => {
+            if (how === 'Fechar') await dialog.getByRole('button', { name: 'Fechar' }).click()
+            else await page.keyboard.press('Escape')
+          }
+          await close()
+          await expect(dialog, `${how}: fechou`).toHaveCount(0)
+          await expect.poll(() => idx(page)).toBe(panel - 1)
+          await page.goForward()
+          await expect(dialog, 'o Avançar reabriu o painel (a entrada dele)').toBeVisible()
+          expect(await idx(page)).toBe(panel)
+          await close()
+          await expect(dialog, `${how} de novo: o painel reaberto fecha`).toHaveCount(0)
+          await expect.poll(() => idx(page), { message: 'e consome a entrada dele de novo' }).toBe(panel - 1)
+          await page.goBack()
+          await expect(page, 'o Voltar seguinte: um passo').toHaveURL((url) => url.hash === (origin === 'botão' ? '#/' : '#/habilidade/fun.fracoes'))
+        })
+      }
+    }
+
+    test('achado 2: pelo link, Fechar → Avançar (reabre) → ENVIO: grava uma vez, fecha o painel e consome a entrada; o Voltar volta à Habilidade', async ({ page }) => {
+      await toNewProblemFromSkill(page)
+      await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+      await expect(dialog).toBeVisible()
+      const panel = await idx(page)
+      await dialog.getByRole('button', { name: 'Fechar' }).click()
+      await expect(dialog).toHaveCount(0)
+      await page.goForward()
+      await expect(dialog, 'o Avançar reabriu o painel').toBeVisible()
+      await dialog.getByRole('textbox', { name: 'Ano' }).fill('2019')
+      await dialog.getByRole('textbox', { name: 'Questão' }).fill('4')
+      await dialog.getByRole('textbox', { name: 'Link da prova (https)' }).fill('https://example.org/prova.pdf')
+      await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click()
+      await expect(page.getByText('Desafio cadastrado').first()).toBeVisible()
+      await expect(dialog, 'o envio fechou o painel reaberto').toHaveCount(0)
+      await expect.poll(() => idx(page), { message: 'e consumiu a entrada dele' }).toBe(panel - 1)
+      const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.state.v1'))) ?? '{}')
+      expect(saved.olympic.problems.length, 'gravado uma vez').toBe(1)
+      await page.goBack()
+      await expect(page, 'o Voltar seguinte: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    })
+
+    test('achado 4: um grupo aberto no Treinar, o painel aberto e um salto de duas entradas (history.go(-2)): na volta ao Treinar, o grupo continua aberto', async ({ page }) => {
+      await open(page, '/#/', empty)
+      await page.getByRole('heading', { level: 1 }).first().waitFor()
+      await tab(page, 'Treinar').click()
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const group = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details').filter({ has: page.locator(':scope > summary', { hasText: 'Princípio fundamental da contagem' }) }).first()
+      if (!(await group.evaluate((d) => (d as HTMLDetailsElement).open))) await group.locator(':scope > summary').click()
+      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'o grupo aberto' }).toBe(true)
+      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+      await expect(page.getByRole('dialog', { name: 'Cadastrar desafio' })).toBeVisible()
+      await page.evaluate(() => history.go(-2))
+      await expect(page, 'o salto: o Hoje').toHaveURL((url) => url.hash === '#/')
+      await page.goForward()
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'na volta, o grupo continua aberto' }).toBe(true)
+    })
   })
 
   for (const delay of [0, 18, 36, 60]) {

@@ -37,10 +37,17 @@ const KEYBOARD_MIN = 60
 const layoutHeight = () => Math.max(window.innerHeight, document.documentElement.clientHeight)
 
 /** Quanto da altura de layout a área visível não mostra (o teclado sobreposto), já descontado o zoom de pinça. */
+/**
+ * A área visível em pixels de layout, com precisão de milésimo de pixel. O Chromium guarda a altura da área visível em
+ * ponto flutuante de 32 bits: com zoom, ela volta com um erro de até alguns centésimos de milésimo (675,2 a 125% vira
+ * 675,2000122). O milésimo zera esse erro, e a mesma cobertura dá a mesma medida em qualquer zoom.
+ */
+const visibleLayoutHeight = (viewport: VisualViewport) => Math.round(viewport.height * viewport.scale * 1000) / 1000
+
 export function keyboardInset(): number {
   const viewport = window.visualViewport
   if (!viewport) return 0
-  return Math.max(0, layoutHeight() - viewport.height * viewport.scale)
+  return Math.max(0, layoutHeight() - visibleLayoutHeight(viewport))
 }
 
 const focusedField = () => touchFirst() && isEditable(document.activeElement)
@@ -49,12 +56,11 @@ let editing = false
 const listeners = new Set<() => void>()
 
 /**
- * A cobertura em pixels inteiros, metade para cima. Com zoom, a medida chega com erro de ponto flutuante (60 px cobertos
- * viram 59,99998; 59,5 vira 59,4999847 a 125% e 59,5 de novo a 200%): a folga absorve esse erro, para a mesma cobertura
- * dar o mesmo valor (e o mesmo estado) em qualquer zoom, sem trocar de estado ao ir e voltar entre eles.
+ * A cobertura em pixels inteiros (metade para cima), a partir da medida sem o erro do zoom (ver `visibleLayoutHeight`):
+ * a mesma cobertura dá o mesmo valor, e o mesmo estado, em qualquer zoom e em qualquer sentido da variação. O corte e o
+ * `--keyboard-inset` usam este mesmo valor.
  */
-const FLOAT_SLACK = 0.01
-const wholePixels = (inset: number) => Math.floor(inset + 0.5 + FLOAT_SLACK)
+const wholePixels = (inset: number) => Math.floor(Math.round(inset * 1000) / 1000 + 0.5)
 
 function update() {
   // o corte vale para o mesmo valor que vai para o `--keyboard-inset`
