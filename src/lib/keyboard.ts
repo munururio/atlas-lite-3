@@ -35,102 +35,134 @@ function orientation(): string {
 }
 
 /*
- * A altura cheia (sem teclado) de cada orientação. Girar a tela troca largura por altura: a altura cheia de uma orientação
- * acompanha a largura da outra, que o teclado não muda. Então cada orientação guarda uma âncora, a altura cheia medida
- * nela e a largura que a outra orientação tinha naquele momento. A referência de agora é essa altura mais quanto a largura
- * da outra mudou desde então, para mais ou para menos: a janela cresceu ou encolheu (tela dividida, dobrável, modo de
- * janela), inclusive com o teclado aberto. A diferença das barras do navegador e do sistema fica na âncora, medida.
+ * O teclado é uma máquina de três estados, decidida pela área visível e pelo foco:
+ * - `closed`: fechado. A área visível é a altura cheia da orientação: se ela encolhe longe de um gesto de teclado, foi a
+ *   janela (tela dividida, outro modo de janela), e a altura cheia acompanha. Perto de um gesto de teclado (o foco
+ *   entrando num campo, um toque no campo já focado, o teclado acabando de fechar com o foco), uma queda de mais de
+ *   `KEYBOARD_MIN` é o teclado abrindo: `open`. Uma queda menor, aí, é o teclado ainda subindo: a altura cheia não muda;
+ * - `open`: aberto. A área visível volta perto da altura cheia: `closed`. O campo perde o foco: `closing`;
+ * - `closing`: o campo perdeu o foco com o teclado aberto, e ele anima ao fechar. Só a área visível de volta perto da
+ *   altura cheia o dá por fechado (sem relógio): até lá, nada é medido como altura cheia, e o foco voltando a um campo
+ *   com a área ainda reduzida é o teclado aberto.
+ * Girar a tela não abre teclado: com ele fechado, uma queda na rotação é a janela.
+ *
+ * A altura cheia de cada orientação: medida nela com o teclado fechado (sobe na hora, quando a área visível passa dela;
+ * desce com o teclado fechado e longe de um gesto de teclado). Girar troca largura por altura: a largura de uma
+ * orientação, que o teclado não muda, mudando enquanto se está nela (a janela mudou, inclusive com o teclado aberto),
+ * muda a altura cheia da outra na mesma medida. Só a mudança vista dentro da orientação conta: a diferença de largura
+ * entre uma visita e outra já está na altura medida na outra orientação, e contá-la de novo seria aplicar duas vezes a
+ * mesma mudança de tamanho.
  */
-interface Anchor {
-  height: number
-  /** a largura da outra orientação quando a altura foi medida (indefinida enquanto a outra não foi vista) */
-  otherWidth?: number
-}
-// a largura atual de cada orientação já vista (o teclado não a muda) e a âncora da altura cheia de cada uma
+type Keyboard = 'closed' | 'open' | 'closing'
+let keyboard: Keyboard = 'closed'
+/** depois de um gesto de teclado, quanto tempo uma queda da área visível ainda conta como o teclado abrindo */
+const KEYBOARD_GESTURE_MS = 2000
+let gestureAt = -Infinity
+// a altura cheia e a largura atual de cada orientação já vista
+const full = new Map<string, number>()
 const widths = new Map<string, number>()
-const anchors = new Map<string, Anchor>()
-// o último estado do teclado, e a menor altura vista numa orientação ainda sem âncora, enquanto o teclado segue aberto
-// (ou fechando) nela: a primeira visita a ela, com o teclado aberto
-let lastOpen = false
-let unanchored: { key: string; floor: number } | null = null
+// a orientação da última largura registrada e a da última decisão (para reconhecer uma rotação)
+let widthKey: string | undefined
+let lastKey: string | undefined
+// a menor altura vista numa orientação ainda sem altura cheia, com o teclado aberto (ou fechando) nela
+let floor: { key: string; height: number } | null = null
 
 const otherOf = (key: string) => (key === 'portrait' ? 'landscape' : 'portrait')
-
-/** A altura cheia de agora numa orientação com âncora (ver acima). */
-function reference(key: string, anchor: Anchor): number {
-  const otherWidth = widths.get(otherOf(key))
-  return anchor.otherWidth === undefined || otherWidth === undefined ? anchor.height : anchor.height + otherWidth - anchor.otherWidth
+const viewportSize = () => ({
+  height: window.visualViewport?.height ?? window.innerHeight,
+  width: window.visualViewport?.width ?? window.innerWidth,
+})
+const focusedField = () => touchFirst() && isEditable(document.activeElement)
+const gesture = () => {
+  gestureAt = performance.now()
 }
 
-const anchorAt = (key: string, height: number) => anchors.set(key, { height, otherWidth: widths.get(otherOf(key)) })
+/**
+ * A folga para as barras do navegador e do sistema na primeira visita a uma orientação, quando a altura cheia é estimada
+ * pela largura da outra (as barras ainda não medidas). No lado curto (a altura em paisagem), as barras pesam bem mais:
+ * até um terço dele. Um teclado em paisagem cobre bem mais que isso.
+ */
+const allowance = (key: string, estimate: number) => Math.max(KEYBOARD_MIN, estimate * (key === 'landscape' ? 1 / 3 : 0.15))
 
-/** Registra a largura de agora; na primeira vez nesta orientação, ela completa a âncora da outra, se faltava. */
-function noteWidth(key: string, width: number) {
-  if (!widths.has(key)) {
-    const other = anchors.get(otherOf(key))
-    if (other && other.otherWidth === undefined) other.otherWidth = width
+/** A largura de agora; se mudou dentro da mesma orientação, a altura cheia da outra muda na mesma medida. */
+function trackWidth(key: string, width: number) {
+  const before = widths.get(key)
+  if (key === widthKey && before !== undefined && before !== width) {
+    const other = full.get(otherOf(key))
+    if (other !== undefined) full.set(otherOf(key), other + width - before)
   }
   widths.set(key, width)
+  widthKey = key
 }
 
-function keyboardOpen(): boolean {
-  const height = window.visualViewport?.height ?? window.innerHeight
+/** O teclado fechou; com o campo ainda focado, ele pode reabrir logo (um gesto de teclado). */
+function closed(focused: boolean): false {
+  keyboard = 'closed'
+  if (focused) gesture()
+  return false
+}
+
+/** Se o teclado está aberto (ou fechando), atualizando o estado e a altura cheia. */
+function keyboardOpen(focused: boolean): boolean {
+  const { height, width } = viewportSize()
   const key = orientation()
-  noteWidth(key, window.visualViewport?.width ?? window.innerWidth)
-  const anchor = anchors.get(key)
-  if (!anchor && lastOpen) {
-    // girou a tela com o teclado aberto (ou fechando), para uma orientação ainda sem âncora. Se a altura de agora já é a
-    // cheia esperada (a largura da outra orientação, com a folga para as barras), ela vira a âncora: o teclado fechou no
-    // mesmo passo da rotação. Senão, ela pode estar reduzida e não vira âncora: o teclado conta como aberto até a área
-    // visível crescer o bastante (aí ela vira a âncora) ou ficar estável sem campo focado (ver `settledUnfocused`)
-    const full = widths.get(otherOf(key))
-    const floor = unanchored?.key === key ? Math.min(unanchored.floor, height) : height
-    if ((full !== undefined && height >= full - KEYBOARD_MIN) || height - floor > KEYBOARD_MIN) {
-      anchorAt(key, height)
-      unanchored = null
-      return (lastOpen = false)
-    }
-    unanchored = { key, floor }
-    return (lastOpen = true)
-  }
-  unanchored = null
-  // uma área visível maior que a referência: a referência estava baixa, e a altura de agora é a cheia
-  if (!anchor || height > reference(key, anchor)) {
-    anchorAt(key, height)
-    return (lastOpen = false)
-  }
-  return (lastOpen = reference(key, anchor) - height > KEYBOARD_MIN)
-}
+  trackWidth(key, width)
+  const rotated = lastKey !== undefined && key !== lastKey
+  lastKey = key
+  const known = full.get(key)
 
-const focusedField = () => touchFirst() && isEditable(document.activeElement)
+  if (known === undefined) {
+    floor = floor?.key === key ? floor : null
+    if (keyboard === 'closed') {
+      full.set(key, height)
+      return false
+    }
+    // a primeira visita a esta orientação com o teclado aberto (ou fechando): a altura cheia esperada é a largura da
+    // outra orientação, com a folga para as barras. Chegando a ela, ou crescendo bastante desde a menor altura vista
+    // aqui, o teclado fechou e esta altura é a cheia; senão, o teclado continua aberto
+    const estimate = widths.get(otherOf(key))
+    const low = Math.min(floor?.height ?? height, height)
+    if ((estimate !== undefined && height >= estimate - allowance(key, estimate)) || height - low > KEYBOARD_MIN) {
+      full.set(key, height)
+      floor = null
+      return closed(focused)
+    }
+    floor = { key, height: low }
+    keyboard = focused ? 'open' : 'closing'
+    return true
+  }
+
+  floor = null
+  // uma área visível maior que a altura cheia: a altura cheia estava baixa (o teclado nunca aumenta a área)
+  const reference = Math.max(known, height)
+  if (height > known) full.set(key, height)
+  const drop = reference - height
+
+  if (keyboard === 'open' && !focused) keyboard = 'closing'
+  if (keyboard === 'closing') {
+    if (drop <= KEYBOARD_MIN) return closed(focused)
+    if (focused) keyboard = 'open'
+    return true
+  }
+  if (keyboard === 'open') return drop <= KEYBOARD_MIN ? closed(focused) : true
+
+  // fechado: uma queda grande perto de um gesto de teclado (e não numa rotação) é o teclado abrindo
+  const nearGesture = focused && performance.now() - gestureAt < KEYBOARD_GESTURE_MS
+  if (drop > KEYBOARD_MIN && nearGesture && !rotated) {
+    keyboard = 'open'
+    return true
+  }
+  // senão a área visível é a altura cheia: a janela encolheu (perto de um gesto, uma queda pequena é o teclado subindo)
+  if (drop > 0 && (!nearGesture || rotated)) full.set(key, height)
+  return false
+}
 
 function update() {
   const focused = focusedField()
-  const open = keyboardOpen()
-  const next = focused && open
-  window.clearTimeout(settling)
-  if (!focused) settling = window.setTimeout(settledUnfocused, SETTLED_MS)
+  const next = keyboardOpen(focused) && focused
   if (next === editing) return
   editing = next
   listeners.forEach((listener) => listener())
-}
-
-/** quanto a área visível fica sem mudar, sem campo focado, para valer como a altura cheia (o teclado já fechou) */
-const SETTLED_MS = 1000
-let settling = 0
-/**
- * Sem campo focado, o teclado fecha. Mas ele anima ao fechar: a área visível logo depois de o campo perder o foco ainda
- * é a reduzida, e não pode virar a altura cheia. Passado um instante sem mudança de tamanho e ainda sem campo focado, a
- * área visível é a cheia: vira a âncora desta orientação, para mais ou para menos (a janela pode ter encolhido desde a
- * última medida, e uma altura que a janela não tem mais não pode esconder a barra com o teclado fechado).
- */
-function settledUnfocused() {
-  if (focusedField()) return
-  const key = orientation()
-  noteWidth(key, window.visualViewport?.width ?? window.innerWidth)
-  anchorAt(key, window.visualViewport?.height ?? window.innerHeight)
-  if (unanchored?.key === key) unanchored = null
-  lastOpen = false
 }
 
 // a saída do foco chega antes da entrada no próximo campo: espera um instante para não piscar entre dois campos
@@ -140,26 +172,35 @@ const settle = () => {
   pending = window.setTimeout(update, 0)
 }
 
+/** O foco entrando num campo é um gesto de teclado (o teclado abre logo em seguida). */
+const onFocusIn = (event: FocusEvent) => {
+  if (touchFirst() && event.target instanceof Element && isEditable(event.target)) gesture()
+  settle()
+}
+/** Um toque no campo já focado também (reabre o teclado que a pessoa fechou sem tirar o foco). */
+const onPointerDown = (event: PointerEvent) => {
+  if (touchFirst() && event.target === document.activeElement && isEditable(document.activeElement)) gesture()
+}
+
 /**
- * Cada mudança de tamanho, na hora em que chega (o cálculo de "editando" espera um instante, e dois tamanhos seguidos
- * virariam um só): numa orientação já vista, a largura atual fica registrada, para uma rotação logo em seguida usar a
- * largura certa; e uma área visível acima da referência já vira a âncora.
+ * Cada mudança de tamanho, na hora em que chega (a decisão espera um instante, e dois tamanhos seguidos virariam um só):
+ * a largura de agora fica registrada (e, mudando dentro da orientação, muda a altura cheia da outra), e uma área visível
+ * acima da altura cheia já vira a altura cheia.
  */
 const onResize = () => {
   const key = orientation()
-  if (widths.has(key)) {
-    noteWidth(key, window.visualViewport?.width ?? window.innerWidth)
-    const anchor = anchors.get(key)
-    const height = window.visualViewport?.height ?? window.innerHeight
-    if (anchor && height > reference(key, anchor)) anchorAt(key, height)
-  }
+  const { height, width } = viewportSize()
+  trackWidth(key, width)
+  const known = full.get(key)
+  if (known !== undefined && height > known) full.set(key, height)
   settle()
 }
 
 function subscribe(listener: () => void) {
   if (!listeners.size) {
-    document.addEventListener('focusin', settle)
+    document.addEventListener('focusin', onFocusIn)
     document.addEventListener('focusout', settle)
+    document.addEventListener('pointerdown', onPointerDown, true)
     // o teclado abre e fecha mudando a área visível, com ou sem troca de foco
     window.visualViewport?.addEventListener('resize', onResize)
     window.addEventListener('resize', onResize)
@@ -169,11 +210,11 @@ function subscribe(listener: () => void) {
   return () => {
     listeners.delete(listener)
     if (!listeners.size) {
-      document.removeEventListener('focusin', settle)
+      document.removeEventListener('focusin', onFocusIn)
       document.removeEventListener('focusout', settle)
+      document.removeEventListener('pointerdown', onPointerDown, true)
       window.visualViewport?.removeEventListener('resize', onResize)
       window.removeEventListener('resize', onResize)
-      window.clearTimeout(settling)
     }
   }
 }

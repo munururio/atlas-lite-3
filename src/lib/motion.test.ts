@@ -40,6 +40,8 @@ describe('pageMotion', () => {
     // voltar não desloca nada (a devolução da rolagem mede posições)
     expect(PAGE_MOTION.back.keyframes.every((f) => !('transform' in f))).toBe(true)
     expect(PAGE_MOTION.tab.keyframes.every((f) => !('transform' in f))).toBe(true)
+    // nem abrir um detalhe (8ª rodada): um toque começado durante a entrada termina no mesmo alvo
+    expect(PAGE_MOTION.enter.keyframes.every((f) => !('transform' in f))).toBe(true)
   })
 })
 
