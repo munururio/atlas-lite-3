@@ -4,7 +4,7 @@ import { useBank } from '../state/bank'
 import { OLYMPIC_BANDS, PROBLEM_TYPES, SOLUTION_TECHNIQUES } from '../curriculum/olympic'
 import { ArrowLeft, ArrowRight, ChevronDown, Plus, Search, SearchX, Trophy, X } from 'lucide-react'
 import { createContext, useContext, useDeferredValue, useLayoutEffect, useMemo, useRef, useState } from 'react'
-import { useLocation, useNavigationType, useSearchParams } from 'react-router'
+import { useLocation, useNavigate, useNavigationType, useSearchParams } from 'react-router'
 import { DifficultyDots, NewProblemSheet, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { ProblemStatement } from '../components/ProblemText'
 import { MobileSecondaryNav } from '../components/SecondaryNav'
@@ -15,11 +15,11 @@ import { attemptLabel, problemLabel, readyForChallenges, type Attempt, type InPr
 import { AREAS, SKILLS, skillById } from '../curriculum/skills'
 import { BAND_LABEL } from '../curriculum/evidence'
 import type { SkillStatus } from '../curriculum/knowledge'
-import { useGoBack, whenOnEntry } from '../lib/nav'
+import { useGoBack } from '../lib/nav'
 import { problemHref } from '../lib/problemRoute'
 import { recallList, rememberList } from '../lib/listMemory'
 import { restoreListScroll } from '../lib/listRestore'
-import { EMPTY_FILTERS, hasFilters, isNewProblemLink, matchesSkill, readFilters, searchIndex, searchMatcher, writeFilters, type TreinarFilters } from '../lib/treinarFilters'
+import { EMPTY_FILTERS, hasFilters, isNewProblemEntry, isNewProblemLink, matchesSkill, NEW_PROBLEM_ENTRY, readFilters, searchIndex, searchMatcher, writeFilters, type TreinarFilters } from '../lib/treinarFilters'
 import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch } from '../state/store'
@@ -228,7 +228,14 @@ export default function BankPage() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const [visit, setVisit] = useState(location.key)
-  if (navigationType !== 'REPLACE' && visit !== location.key) setVisit(location.key)
+  // entrar na entrada própria do painel de cadastro, ou sair dela (o Voltar, o fechamento), é o painel abrindo e
+  // fechando por cima da mesma visita (13ª rodada): a tela de baixo continua como estava, sem recomeçar
+  const [last, setLast] = useState({ key: location.key, panel: isNewProblemEntry(location.state) })
+  if (last.key !== location.key) {
+    const panel = isNewProblemEntry(location.state)
+    setLast({ key: location.key, panel })
+    if (navigationType !== 'REPLACE' && !panel && !last.panel) setVisit(location.key)
+  }
   return <BankContent key={visit} />
 }
 
@@ -328,9 +335,34 @@ function BankContent() {
     const key = sourceKey(p.source.competition)
     if (!sourceOptions.has(key)) sourceOptions.set(key, p.source.competition.trim())
   }
-  // o formulário abre pelo botão do topo ou pelo link de cadastro (`nova=1`), também colado na aba já aberta
-  const [creatingByButton, setCreating] = useState(false)
-  const creating = creatingByButton || isNewProblemLink(params)
+  // o formulário de cadastro tem a própria entrada no histórico (13ª rodada, decisão de produto): aberto pelo
+  // botão do topo (a mesma URL, com a marca no estado da entrada) ou pelo link da Habilidade (`nova=1`, com a marca); o
+  // Voltar consome a entrada e fecha o painel, na mesma tela. Um `nova=1` sem a marca (colado, um atalho antigo) abre
+  // o formulário na entrada da própria tela, como antes
+  const navigate = useNavigate()
+  const ownEntry = isNewProblemEntry(location.state)
+  const creating = ownEntry || isNewProblemLink(params)
+  const openForm = () => {
+    if (creating) return
+    navigate({ search: location.search }, { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
+  }
+  // fechar sem o Voltar (o botão, Escape, o fundo, o envio) consome a entrada do painel, uma vez só: um 2º pedido
+  // antes de o retorno chegar não recua outra entrada
+  const closing = useRef<string | null>(null)
+  const closeForm = () => {
+    if (ownEntry) {
+      if (closing.current === location.key) return
+      closing.current = location.key
+      navigate(-1)
+      return
+    }
+    // sem entrada própria: o formulário fecha sem levar a busca e os filtros junto, trocando a URL no lugar
+    if (!params.has('nova')) return
+    const next = new URLSearchParams(params)
+    next.delete('nova')
+    if (isNewProblemLink(params)) next.delete('habilidade')
+    setParams(next, { replace: true, preventScrollReset: true })
+  }
   const atlas = filtered.filter((p) => p.origin === 'atlas')
   const personal = filtered.filter((p) => p.origin === 'pessoal')
   // agrupado pela habilidade principal: a área prioritária (combinatória) primeiro, depois as outras na ordem
@@ -366,7 +398,7 @@ function BankContent() {
           <ArrowLeft size={22} />
         </IconButton>
         <div className="flex items-center gap-2">
-          <IconButton label="Cadastrar desafio" onClick={() => setCreating(true)} className="border border-line">
+          <IconButton label="Cadastrar desafio" onClick={openForm} className="border border-line">
             <Plus size={20} />
           </IconButton>
           <MobileSecondaryNav />
@@ -475,7 +507,7 @@ function BankContent() {
               title="Nenhum desafio seu"
               text="Encontrou um bom problema numa prova? Cadastre a fonte, o link e as habilidades que ele treina."
               action={
-                <Button variant="secondary" onClick={() => setCreating(true)}>
+                <Button variant="secondary" onClick={openForm}>
                   <Plus size={18} aria-hidden />
                   Cadastrar desafio
                 </Button>
@@ -485,22 +517,7 @@ function BankContent() {
         </Section>
       )}
 
-      <NewProblemSheet
-        key={formSkill}
-        open={creating}
-        skillId={formSkill}
-        onClose={() => {
-          setCreating(false)
-          // o formulário aberto pelo link (`nova=1`, com a habilidade dele) fecha sem levar a busca e os filtros junto
-          if (params.has('nova')) {
-            const next = new URLSearchParams(params)
-            next.delete('nova')
-            if (isNewProblemLink(params)) next.delete('habilidade')
-            // só na entrada do Treinar: no meio de uma recomposição do histórico (PR5b), nunca na de outra tela
-            whenOnEntry(location.key, () => setParams(next, { replace: true, preventScrollReset: true }))
-          }
-        }}
-      />
+      <NewProblemSheet key={formSkill} open={creating} skillId={formSkill} ownEntry={ownEntry} onClose={closeForm} />
     </Page>
     </PreviewMemory.Provider>
   )

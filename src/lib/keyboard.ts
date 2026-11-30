@@ -48,10 +48,17 @@ const focusedField = () => touchFirst() && isEditable(document.activeElement)
 let editing = false
 const listeners = new Set<() => void>()
 
+/**
+ * A cobertura em pixels inteiros, metade para cima. Com zoom, a medida chega com erro de ponto flutuante (60 px cobertos
+ * viram 59,99998; 59,5 vira 59,4999847 a 125% e 59,5 de novo a 200%): a folga absorve esse erro, para a mesma cobertura
+ * dar o mesmo valor (e o mesmo estado) em qualquer zoom, sem trocar de estado ao ir e voltar entre eles.
+ */
+const FLOAT_SLACK = 0.01
+const wholePixels = (inset: number) => Math.floor(inset + 0.5 + FLOAT_SLACK)
+
 function update() {
-  // em pixels inteiros: com zoom, a medida chega fracionária (60 px cobertos podem vir como 59,99998); o corte vale para
-  // o mesmo valor que vai para o `--keyboard-inset`
-  const inset = Math.round(keyboardInset())
+  // o corte vale para o mesmo valor que vai para o `--keyboard-inset`
+  const inset = wholePixels(keyboardInset())
   const next = focusedField() && inset >= KEYBOARD_MIN
   // o espaço que o teclado cobre, para quem rola (a página, um painel) poder trazer o último campo para acima dele
   document.documentElement.style.setProperty('--keyboard-inset', next ? `${inset}px` : '0px')

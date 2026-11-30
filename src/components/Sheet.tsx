@@ -16,6 +16,11 @@ interface SheetProps {
   onClose: () => void
   title: string
   children: ReactNode
+  /**
+   * O painel tem a própria entrada no histórico (quem o abre a cria, e o fechamento a consome): o Voltar do sistema é
+   * um retorno comum, que fecha o painel por si; não há o que barrar.
+   */
+  ownEntry?: boolean
 }
 
 /** Um painel aberto, para o bloqueio do Voltar: a posição da entrada em que abriu e o que fazer quando o Voltar é barrado. */
@@ -165,7 +170,7 @@ const historyIndex = (): number | undefined => {
  * mesmo jeito, ao contrário (PR5b), já fora do caminho: sem foco, sem leitores de tela e sem receber toques enquanto
  * sai. Quem pediu menos movimento vê o painel sumir na hora.
  */
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open, onClose, title, children, ownEntry = false }: SheetProps) {
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const closeRef = useRef(onClose)
@@ -251,7 +256,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       inert={!open}
       data-leaving={!open || undefined}
     >
-      {open && <CloseOnBack onClose={onClose} guard={backGuard} />}
+      {open && !ownEntry && <CloseOnBack onClose={onClose} guard={backGuard} />}
       <div className={cn('absolute inset-0 bg-black/70 backdrop-blur-[2px]', open ? 'animate-fade' : 'animate-fade-out')} onClick={() => requestClose.current()} aria-hidden />
       <div
         ref={panel}

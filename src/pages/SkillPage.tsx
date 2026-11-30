@@ -3,7 +3,7 @@ import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { Link, useNavigate, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
 import { AttemptFollowUp, DifficultyDots, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
@@ -21,6 +21,7 @@ import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
+import { NEW_PROBLEM_ENTRY, newProblemHref } from '../lib/treinarFilters'
 
 const PRACTICE_PREVIEW = 6
 
@@ -53,6 +54,15 @@ export default function SkillPage() {
 }
 
 function SkillPageContent() {
+  const navigate = useNavigate()
+  /**
+   * O cadastro a partir da Habilidade: o Treinar entra no histórico e o painel abre na própria entrada, por cima dele
+   * (13ª rodada): o 1º Voltar fecha o painel e fica no Treinar; o 2º volta à Habilidade.
+   */
+  const openNewProblem = async (skillId: string) => {
+    await navigate('/treinar')
+    await navigate(newProblemHref(skillId), { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
+  }
   const { skillId = '' } = useParams()
   const goBack = useGoBack('/aprender')
   const catalog = useCatalog()
@@ -245,7 +255,17 @@ function SkillPageContent() {
               </Link>
             )}
             {readyForChallenges(status.stage) && gap !== undefined && (
-              <Link to={`/treinar?nova=1&habilidade=${skill.id}`} className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink">
+              <Link
+                to={newProblemHref(skill.id)}
+                onClick={(event) => {
+                  // aqui no app: o Treinar entra no histórico e o painel de cadastro ganha a entrada própria por cima dele
+                  // (o Voltar fecha o painel e fica no Treinar). Numa aba nova (ou com uma tecla), o endereço de sempre
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  void openNewProblem(skill.id)
+                }}
+                className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink"
+              >
                 Cadastrar um desafio
               </Link>
             )}

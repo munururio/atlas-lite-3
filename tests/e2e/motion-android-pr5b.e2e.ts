@@ -1019,6 +1019,34 @@ test.describe('teclado virtual: a borda de 60 px com medida fracionária (12ª r
     await at(page, 390, 844, 783)
     await hidden(nav, '61 px cobertos com zoom: aberto')
   })
+
+  for (const size of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) {
+    test(`13ª rodada, achado 2: 59,5 px cobertos alternando o zoom 100% → 125% → 200% → 125% → 100% (${size.width}×${size.height}): sempre aberto, inset 60; 59,4 px: sempre fechado`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await open(page, '/#/treinar', empty)
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const cdp = await page.context().newCDPSession(page)
+      const nav = bottomNav(page)
+      const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+      await search.tap()
+      for (const [covered, open_] of [[59.5, true], [59.4, false]] as const) {
+        for (const zoom of [1, 1.25, 2, 1.25, 1]) {
+          await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: zoom })
+          await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeCloseTo(zoom, 5)
+          await at(page, size.width, size.height, size.height - covered)
+          await page.waitForTimeout(150)
+          await expect(search).toBeFocused()
+          if (open_) {
+            await hidden(nav, `${covered} px cobertos a ${zoom * 100}%: aberto`)
+            expect(await inset(page), `${covered} px a ${zoom * 100}%: o inset`).toBe('60px')
+          } else {
+            await shown(nav, `${covered} px cobertos a ${zoom * 100}%: fechado`)
+            expect(await inset(page)).toBe('0px')
+          }
+        }
+      }
+    })
+  }
 })
 
 test.describe('teclado virtual em tela larga com toque (11ª rodada, achado 2)', () => {
@@ -1137,7 +1165,7 @@ test.describe('teclado virtual: a altura de layout separa o teclado da janela (9
 })
 
 test.describe('painel e o Voltar do sistema', () => {
-  test('com o painel aberto, Voltar fecha o painel e fica na tela; o próximo Voltar sai dela; sem entrada a mais no histórico', async ({ page }) => {
+  test('com o painel aberto, Voltar fecha o painel e fica na tela; o próximo Voltar sai dela; a entrada do painel é a única a mais', async ({ page }) => {
     await open(page, '/#/', empty)
     await page.getByRole('heading', { level: 1 }).first().waitFor()
     await tab(page, 'Treinar').click()
@@ -1146,13 +1174,15 @@ test.describe('painel e o Voltar do sistema', () => {
     await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
     const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
     await expect(dialog).toBeVisible()
-    expect(await page.evaluate(() => history.length), 'abrir o painel não cria entrada').toBe(length)
+    // 13ª rodada (substituição declarada; mudança de escopo): o painel de cadastro tem a
+    // própria entrada no histórico, e é a única a mais
+    expect(await page.evaluate(() => history.length), 'abrir o painel cria a entrada própria dele, uma só').toBe(length + 1)
 
     await page.goBack()
     await expect(dialog, 'o Voltar fechou o painel').toHaveCount(0)
     await expect(page).toHaveURL((url) => url.hash === '#/treinar')
     await expect(title(page, 'Banco olímpico')).toBeVisible()
-    expect(await page.evaluate(() => history.length)).toBe(length)
+    expect(await page.evaluate(() => history.length), 'o Voltar consumiu a entrada do painel (à frente, nenhuma outra)').toBe(length + 1)
     // o foco volta ao botão que abriu o painel
     await expect(page.getByRole('button', { name: 'Cadastrar desafio' }).first()).toBeFocused()
 
@@ -1174,7 +1204,7 @@ test.describe('painel e o Voltar do sistema', () => {
     await expect(dialog).toBeVisible()
     await expect(page).toHaveURL(/#\/treinar\?nova=1&habilidade=fun\.fracoes$/)
 
-    // 1º Voltar: fecha o painel; a URL do Treinar perde o pedido do formulário (no lugar, nesta mesma entrada)
+    // 1º Voltar: consome a entrada do painel e fecha o painel; fica o Treinar, sem o pedido do formulário
     await page.goBack()
     await expect(dialog).toHaveCount(0)
     await expect(page).toHaveURL((url) => url.hash === '#/treinar')
@@ -1188,7 +1218,7 @@ test.describe('painel e o Voltar do sistema', () => {
     await expect(title(page, 'Frações e operações')).toBeVisible()
   })
 
-  test('ponto 1: dois Voltar seguidos no cadastro aberto pela Habilidade não sobrescrevem nenhuma entrada do histórico', async ({ page }) => {
+  test('ponto 1: dois Voltar seguidos no cadastro aberto pela Habilidade fecham o painel e dão um passo, sem sobrescrever nenhuma entrada', async ({ page }) => {
     await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
     await page.getByRole('heading', { level: 1 }).first().waitFor()
     await tab(page, 'Aprender').click()
@@ -1200,30 +1230,34 @@ test.describe('painel e o Voltar do sistema', () => {
     const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
     await expect(dialog).toBeVisible()
 
-    // dois Voltar de uma vez, antes de o roteador recompor o histórico do primeiro
+    // dois Voltar de uma vez
     await page.evaluate(() => {
       history.back()
       history.back()
     })
-    // assentado: o painel fechou e a limpeza (tirar nova=1) ficou na entrada do Treinar
+    // 13ª rodada (substituição declarada): o 1º Voltar consome a entrada do painel (fecha o painel, fica o Treinar), o 2º
+    // dá um passo de verdade: a Habilidade. Antes, os dois paravam no Treinar
     await expect(dialog).toHaveCount(0)
-    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    await expect(page, 'fecha o painel e dá um passo: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
     await page.waitForTimeout(600)
-    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
-    await page.reload()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-    await expect(page.getByRole('dialog'), 'recarregar não reabre o painel').toHaveCount(0)
-    // as entradas anteriores, intactas: a Habilidade e o Aprender em Habilidades
-    await page.goBack()
     await expect(page).toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await expect(title(page, 'Frações e operações'), 'a tela acompanha a URL').toBeVisible()
+    await page.reload()
     await expect(title(page, 'Frações e operações')).toBeVisible()
+    // as entradas, intactas: atrás, o Aprender em Habilidades; à frente, o Treinar (sem o painel)
     await page.goBack()
     await expect(page).toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
     await expect(title(page, 'Aprender')).toBeVisible()
+    await page.goForward()
+    await expect(page).toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await page.goForward()
+    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await expect(page.getByRole('dialog'), 'o Treinar, sem o painel').toHaveCount(0)
   })
 
   for (const [how, delay] of [['Escape', 18], ['Fechar', 36], ['Escape', 60], ['Fundo', 25]] as const) {
-    test(`3ª rodada, ponto 1: dois Voltar e ${how} ${delay} ms depois do 2º retorno — nenhuma entrada sobrescrita`, async ({ page }) => {
+    test(`3ª rodada, ponto 1: dois Voltar e ${how} ${delay} ms depois do 2º retorno — fecha o painel, um passo, nenhuma entrada sobrescrita`, async ({ page }) => {
       await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
       await page.getByRole('heading', { level: 1 }).first().waitFor()
       await tab(page, 'Aprender').click()
@@ -1252,23 +1286,26 @@ test.describe('painel e o Voltar do sistema', () => {
         history.back()
       }, { how, delay })
 
+      // 13ª rodada (substituição declarada): o 1º Voltar fechou o painel, o 2º deu um passo; o fechamento pedido depois
+      // não tem mais painel para fechar e não mexe no histórico. Antes, os dois paravam no Treinar
       await expect(dialog).toHaveCount(0)
-      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect(page, 'fecha o painel e dá um passo: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       await page.waitForTimeout(600)
-      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect(page).toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       await page.reload()
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      await expect(page.getByRole('dialog'), 'recarregar não reabre o painel').toHaveCount(0)
-      await page.goBack()
-      await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       await expect(title(page, 'Frações e operações')).toBeVisible()
       await page.goBack()
-      await expect(page, '2º Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+      await expect(page, 'Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
       await expect(title(page, 'Aprender')).toBeVisible()
+      await page.goForward()
+      await expect(page, 'Avançar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+      await page.goForward()
+      await expect(page, 'Avançar: o Treinar, intacto e sem o painel').toHaveURL((url) => url.hash === '#/treinar')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
     })
   }
 
-  test('11ª rodada, achado 4: dois Voltar no primeiro instante do painel, com a CPU 6× mais lenta: o painel fecha e a tela fica, sem saltar entradas', async ({ page }) => {
+  test('11ª rodada, achado 4: dois Voltar no primeiro instante do painel, com a CPU 6× mais lenta: fecha o painel e dá um passo, sem saltar entradas', async ({ page }) => {
     await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
     await page.getByRole('heading', { level: 1 }).first().waitFor()
     await tab(page, 'Aprender').click()
@@ -1290,19 +1327,167 @@ test.describe('painel e o Voltar do sistema', () => {
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
     await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
     const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    // 13ª rodada, achado 3 (substituição declarada): fecha o painel e dá um passo, a Habilidade; nunca duas entradas
+    // (o Aprender), nunca a URL longe da tela. Antes, a expectativa era ficar no Treinar
     await expect(dialog, 'o painel fechou').toHaveCount(0, { timeout: 10_000 })
-    await expect(page, 'e a tela ficou: o Treinar, sem saltar para a Habilidade nem para o Aprender').toHaveURL((url) => url.hash === '#/treinar', { timeout: 10_000 })
+    await expect(page, 'fecha o painel e dá um passo: a Habilidade, sem saltar para o Aprender').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes', { timeout: 10_000 })
     await page.waitForTimeout(600)
-    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    expect(await page.evaluate(() => location.hash), 'assentado, na Habilidade').toBe('#/habilidade/fun.fracoes')
+    await expect(title(page, 'Frações e operações'), 'a tela acompanha a URL').toBeVisible()
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     await page.goBack()
-    await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await expect(page, 'Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+    await page.goForward()
+    await page.goForward()
+    await expect(page, 'à frente, o Treinar, intacto').toHaveURL((url) => url.hash === '#/treinar')
+  })
+
+  /** Do Hoje ao cadastro aberto pela Habilidade: Aprender em Habilidades → Frações e operações → "Cadastrar um desafio". */
+  const toNewProblemFromSkill = async (page: Page) => {
+    await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    await tab(page, 'Aprender').click()
+    await main(page).getByRole('button', { name: 'Habilidades', exact: true }).click()
+    await expect(page).toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+    await main(page).getByRole('link', { name: /^Frações e operações/ }).click()
+    await expect(title(page, 'Frações e operações')).toBeVisible()
+  }
+
+  for (const [when, label] of [['montagem', 'na montagem'], ['primeiro quadro', 'no primeiro quadro'], ['retorno à entrada', 'no retorno à entrada']] as const) {
+    test(`13ª rodada, achado 1: dois Voltar rápidos ${label} do painel, com a CPU 6×: fecha o painel e dá um passo, nunca duas entradas, URL e tela juntas`, async ({ page }) => {
+      await toNewProblemFromSkill(page)
+      // os dois Voltar: na montagem (o painel acabou de entrar na página), no primeiro quadro dele, ou o 2º no instante em
+      // que o 1º chega (o histórico de volta à entrada de baixo do painel)
+      await page.evaluate((when) => {
+        const w = window as unknown as { __opened?: number }
+        const observer = new MutationObserver(() => {
+          if (!document.querySelector('[role="dialog"]')) return
+          observer.disconnect()
+          w.__opened = (history.state as { idx?: number } | null)?.idx
+          if (when === 'montagem') {
+            history.back()
+            history.back()
+          } else if (when === 'primeiro quadro') {
+            requestAnimationFrame(() => {
+              history.back()
+              history.back()
+            })
+          } else {
+            window.addEventListener('popstate', () => history.back(), { once: true })
+            history.back()
+          }
+        })
+        observer.observe(document.body, { childList: true, subtree: true })
+      }, when)
+      const cdp = await page.context().newCDPSession(page)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+      await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+      await expect(dialog, 'o painel fechou').toHaveCount(0, { timeout: 10_000 })
+      await expect(page, 'fecha o painel e dá um passo: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes', { timeout: 10_000 })
+      // assentado (mais de um segundo depois), a URL, a entrada e a tela continuam juntas, na Habilidade
+      await page.waitForTimeout(1500)
+      const settled = await page.evaluate(() => ({
+        hash: location.hash,
+        idx: (history.state as { idx?: number } | null)?.idx,
+        opened: (window as unknown as { __opened?: number }).__opened,
+      }))
+      expect(settled.hash, 'a URL, assentada').toBe('#/habilidade/fun.fracoes')
+      expect(settled.idx, 'duas entradas abaixo da do painel (a dele e a do Treinar), nunca três').toBe(settled.opened! - 2)
+      await expect(title(page, 'Frações e operações'), 'a tela é a da URL').toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+      await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+      await page.reload()
+      await expect(title(page, 'Frações e operações'), 'recarregar mostra a mesma tela').toBeVisible()
+      await page.goBack()
+      await expect(page, 'atrás, o Aprender em Habilidades').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+      await page.goForward()
+      await page.goForward()
+      await expect(page, 'à frente, o Treinar, sem o painel').toHaveURL((url) => url.hash === '#/treinar')
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      await expect(page.getByRole('dialog')).toHaveCount(0)
+    })
+  }
+
+  test('13ª rodada, achado 1: aberto pelo botão do Treinar, dois Voltar na montagem com a CPU 6×: fecha o painel e volta ao Hoje, um passo', async ({ page }) => {
+    await open(page, '/#/', empty)
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    await tab(page, 'Treinar').click()
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await page.evaluate(() => {
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[role="dialog"]')) return
+        observer.disconnect()
+        history.back()
+        history.back()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+    await expect(page.getByRole('dialog'), 'o painel fechou').toHaveCount(0, { timeout: 10_000 })
+    await expect(page, 'fecha o painel e dá um passo: o Hoje').toHaveURL((url) => url.hash === '#/', { timeout: 10_000 })
+    await page.waitForTimeout(1500)
+    expect(await page.evaluate(() => location.hash), 'assentado, no Hoje').toBe('#/')
+    await expect(page.getByRole('navigation', { name: 'Principal' }).first()).toBeVisible()
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await page.goForward()
+    await expect(page, 'à frente, o Treinar').toHaveURL((url) => url.hash === '#/treinar')
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+  })
+
+  for (const how of ['Fechar', 'Escape', 'Fundo', 'Fechar duas vezes'] as const) {
+    test(`13ª rodada, órfã: fechar o painel sem o Voltar (${how}) consome a entrada dele; o Voltar seguinte dá um passo só`, async ({ page }) => {
+      await open(page, '/#/', empty)
+      await page.getByRole('heading', { level: 1 }).first().waitFor()
+      await tab(page, 'Treinar').click()
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const base = await page.evaluate(() => ({ idx: (history.state as { idx?: number }).idx!, length: history.length }))
+      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+      await expect(dialog).toBeVisible()
+      expect(await page.evaluate(() => (history.state as { idx?: number }).idx), 'abrir criou a entrada do painel').toBe(base.idx + 1)
+      if (how === 'Fechar') await dialog.getByRole('button', { name: 'Fechar' }).click()
+      else if (how === 'Escape') await page.keyboard.press('Escape')
+      else if (how === 'Fundo') await page.evaluate(() => document.querySelector<HTMLElement>('[role="dialog"]')?.previousElementSibling?.dispatchEvent(new MouseEvent('click', { bubbles: true })))
+      else
+        await page.evaluate(() => {
+          const close = document.querySelector<HTMLButtonElement>('[role="dialog"] button[aria-label="Fechar"]')!
+          close.click()
+          close.click()
+        })
+      await expect(dialog, 'o painel fechou').toHaveCount(0)
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect.poll(() => page.evaluate(() => (history.state as { idx?: number }).idx), { message: 'fechar consumiu a entrada do painel: de volta à do Treinar' }).toBe(base.idx)
+      await page.waitForTimeout(300)
+      expect(await page.evaluate(() => (history.state as { idx?: number }).idx), 'uma entrada só, também com dois pedidos de fechar').toBe(base.idx)
+      await page.goBack()
+      await expect(page, 'o Voltar seguinte: o Hoje, um passo (nem preso no Treinar, nem dois passos)').toHaveURL((url) => url.hash === '#/')
+    })
+  }
+
+  test('13ª rodada, órfã: o cadastro aberto pela Habilidade e ENVIADO consome a entrada do painel; o Voltar seguinte volta à Habilidade', async ({ page }) => {
+    await toNewProblemFromSkill(page)
+    await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog).toBeVisible()
+    const opened = await page.evaluate(() => (history.state as { idx?: number }).idx!)
+    await dialog.getByRole('textbox', { name: 'Ano' }).fill('2019')
+    await dialog.getByRole('textbox', { name: 'Questão' }).fill('4')
+    await dialog.getByRole('textbox', { name: 'Link da prova (https)' }).fill('https://example.org/prova.pdf')
+    await dialog.getByRole('button', { name: 'Cadastrar', exact: true }).click()
+    await expect(page.getByText('Desafio cadastrado').first()).toBeVisible()
+    await expect(dialog, 'o envio fechou o painel').toHaveCount(0)
+    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    await expect.poll(() => page.evaluate(() => (history.state as { idx?: number }).idx), { message: 'o envio consumiu a entrada do painel' }).toBe(opened - 1)
     await page.goBack()
-    await expect(page, '2º Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+    await expect(page, 'o Voltar seguinte: a Habilidade, um passo').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await expect(title(page, 'Frações e operações')).toBeVisible()
   })
 
   for (const delay of [0, 18, 36, 60]) {
-    test(`4ª rodada, ponto 1: sessão iniciada direto no Aprender, dois Voltar e o ENVIO do cadastro ${delay} ms depois do 2º retorno`, async ({ page }) => {
+    test(`4ª rodada, ponto 1: sessão iniciada direto no Aprender, dois Voltar e o ENVIO do cadastro ${delay} ms depois do 2º retorno — fecha o painel, um passo, nada salvo, nada sobrescrito`, async ({ page }) => {
       // a primeira entrada da sessão é o Aprender em Habilidades (só índice 0, sem chave do roteador)
       const errors = await open(page, '/#/aprender?ver=habilidades', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
       await expect(title(page, 'Aprender')).toBeVisible()
@@ -1329,21 +1514,23 @@ test.describe('painel e o Voltar do sistema', () => {
         history.back()
       }, delay)
 
+      // 13ª rodada (substituição declarada): o 1º Voltar fechou o painel e o 2º deu um passo; o envio pedido depois não tem
+      // mais formulário: nada salvo, nada gravado no histórico. Antes, o envio no meio da recomposição salvava uma vez
       await expect(dialog).toHaveCount(0)
-      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect(page, 'fecha o painel e dá um passo: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       await page.waitForTimeout(600)
-      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect(page).toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.state.v1'))) ?? '{}')
-      expect(saved.olympic.problems.length, 'o desafio foi salvo uma vez').toBe(1)
+      expect(saved.olympic?.problems?.length ?? 0, 'nada foi salvo (o formulário já tinha fechado), e nunca duas vezes').toBe(0)
       await page.reload()
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      await expect(page.getByRole('dialog'), 'recarregar não reabre o painel').toHaveCount(0)
-      await page.goBack()
-      await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       await expect(title(page, 'Frações e operações')).toBeVisible()
       await page.goBack()
-      await expect(page, '2º Voltar: a entrada inicial, o Aprender em Habilidades, intacta').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+      await expect(page, 'Voltar: a entrada inicial, o Aprender em Habilidades, intacta').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
       await expect(title(page, 'Aprender')).toBeVisible()
+      await page.goForward()
+      await page.goForward()
+      await expect(page, 'à frente, o Treinar, intacto e sem o painel').toHaveURL((url) => url.hash === '#/treinar')
+      await expect(page.getByRole('dialog')).toHaveCount(0)
       expect(errors).toEqual([])
     })
   }
@@ -1366,21 +1553,25 @@ test.describe('painel e o Voltar do sistema', () => {
     await expect(title(page, 'Banco olímpico')).toBeVisible()
   })
 
-  test('achado 2: com o painel aberto, o Avançar do navegador avança (não é interceptado)', async ({ page }) => {
+  test('achado 2: o Avançar do navegador não é interceptado: depois de o Voltar fechar o painel, o Avançar segue o histórico e o reabre', async ({ page }) => {
     await open(page, '/#/', empty)
     await page.getByRole('heading', { level: 1 }).first().waitFor()
     await tab(page, 'Treinar').click()
     await expect(title(page, 'Banco olímpico')).toBeVisible()
-    await tab(page, 'Evolução').click()
-    await expect(title(page, 'Progresso')).toBeVisible()
-    await page.goBack()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    // 13ª rodada (substituição declarada): abrir o painel é uma navegação (a entrada própria dele), que descarta as
+    // entradas à frente, como qualquer outra; antes, com o painel sem entrada, o Avançar ia à Evolução. O que o teste
+    // garante continua: o Avançar não é interceptado
     await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
-    await expect(page.getByRole('dialog', { name: 'Cadastrar desafio' })).toBeVisible()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog).toBeVisible()
+    await page.goBack()
+    await expect(dialog, 'o Voltar fechou o painel').toHaveCount(0)
     await page.goForward()
-    await expect(page).toHaveURL((url) => url.hash === '#/evolucao')
-    await expect(title(page, 'Progresso')).toBeVisible()
-    await expect(page.getByRole('dialog')).toHaveCount(0)
+    await expect(dialog, 'o Avançar seguiu o histórico: a entrada do painel, aberto').toBeVisible()
+    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    await page.goBack()
+    await expect(dialog).toHaveCount(0)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
   })
 
   test('teclado → painel → tela: com um campo do painel focado, Voltar fecha o painel; o seguinte sai da tela', async ({ page }) => {

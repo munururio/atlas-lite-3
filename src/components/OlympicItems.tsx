@@ -511,7 +511,18 @@ function SkillChecklist({ label, selected, onToggle, exclude = [] }: { label: st
 }
 
 /** Cadastrar um desafio: fonte, link e habilidades. Nada é inventado: sem link https, não entra. */
-export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onClose: () => void; skillId?: string }) {
+export function NewProblemSheet({
+  open,
+  onClose,
+  skillId,
+  ownEntry = false,
+}: {
+  open: boolean
+  onClose: () => void
+  skillId?: string
+  /** o painel está na própria entrada do histórico (ver `NEW_PROBLEM_ENTRY`) */
+  ownEntry?: boolean
+}) {
   const empty = { competition: 'Olimpíada', year: '', level: '', phase: '', number: '', url: '', techniques: '' }
   const [fields, setFields] = useState(empty)
   const [skills, setSkills] = useState<string[]>(skillId ? [skillId] : [])
@@ -556,7 +567,7 @@ export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onC
   }
 
   return (
-    <Sheet open={open} onClose={close} title="Cadastrar desafio">
+    <Sheet open={open} onClose={close} title="Cadastrar desafio" ownEntry={ownEntry}>
       <form onSubmit={submit} className="space-y-5">
         <p className="text-body-sm leading-relaxed text-faint">
           Cadastre a referência e o link da prova para consultar o enunciado.
