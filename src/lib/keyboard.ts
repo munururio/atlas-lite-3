@@ -34,9 +34,9 @@ function orientation(): string {
   return (window.screen?.width ?? 0) <= (window.screen?.height ?? 0) ? 'portrait' : 'landscape'
 }
 
-// a maior altura visível já vista em cada orientação (a referência de "teclado fechado") e a largura medida junto com
-// ela. Mudar só a largura (com o teclado aberto, por exemplo) não reancora a referência na altura reduzida; girar a
-// tela usa a da outra orientação
+// a maior altura visível já vista em cada orientação (a referência de "teclado fechado") e a largura atual dela. Mudar
+// só a largura (com o teclado aberto, por exemplo) não reancora a referência na altura reduzida, mas atualiza a largura,
+// que o teclado não muda e que estima a altura cheia da outra orientação; girar a tela usa a da outra orientação
 const base = new Map<string, { height: number; width: number }>()
 // o último estado do teclado, e a menor altura vista numa orientação ainda sem referência, enquanto o teclado segue
 // aberto nela (a primeira visita a ela, com o teclado aberto)
@@ -73,7 +73,9 @@ function keyboardOpen(focused: boolean): boolean {
     return (lastOpen = true)
   }
   unanchored = null
-  if (!known || height >= known.height) base.set(key, { height, width })
+  // a altura de referência só sobe (uma altura menor é o teclado); a largura acompanha sempre a atual, com ou sem
+  // teclado aberto, para a estimativa de altura cheia numa rotação não usar uma largura que já mudou
+  base.set(key, { height: Math.max(known?.height ?? 0, height), width })
   return (lastOpen = (known?.height ?? height) - height > KEYBOARD_MIN)
 }
 
@@ -93,13 +95,28 @@ const settle = () => {
   pending = window.setTimeout(update, 0)
 }
 
+/**
+ * Cada mudança de tamanho, na hora em que chega (o cálculo de "editando" espera um instante, e dois tamanhos seguidos
+ * virariam um só): a largura atual da orientação já conhecida fica registrada, para uma rotação logo em seguida estimar
+ * a altura cheia pela largura certa. A altura de referência só sobe, como no cálculo.
+ */
+const onResize = () => {
+  const known = base.get(orientation())
+  if (known) {
+    const height = window.visualViewport?.height ?? window.innerHeight
+    const width = window.visualViewport?.width ?? window.innerWidth
+    base.set(orientation(), { height: Math.max(known.height, height), width })
+  }
+  settle()
+}
+
 function subscribe(listener: () => void) {
   if (!listeners.size) {
     document.addEventListener('focusin', settle)
     document.addEventListener('focusout', settle)
     // o teclado abre e fecha mudando a área visível, com ou sem troca de foco
-    window.visualViewport?.addEventListener('resize', settle)
-    window.addEventListener('resize', settle)
+    window.visualViewport?.addEventListener('resize', onResize)
+    window.addEventListener('resize', onResize)
   }
   listeners.add(listener)
   update()
@@ -108,8 +125,8 @@ function subscribe(listener: () => void) {
     if (!listeners.size) {
       document.removeEventListener('focusin', settle)
       document.removeEventListener('focusout', settle)
-      window.visualViewport?.removeEventListener('resize', settle)
-      window.removeEventListener('resize', settle)
+      window.visualViewport?.removeEventListener('resize', onResize)
+      window.removeEventListener('resize', onResize)
     }
   }
 }
