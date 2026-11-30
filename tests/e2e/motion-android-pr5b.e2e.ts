@@ -347,6 +347,35 @@ test.describe('teclado virtual na emulação móvel (rotação)', () => {
   })
 })
 
+test.describe('teclado virtual na emulação móvel (rotação fechando o teclado)', () => {
+  test.use({ hasTouch: true, isMobile: true })
+
+  for (const [from, open_, to] of [
+    [{ width: 390, height: 844 }, { width: 390, height: 470 }, { width: 740, height: 390 }],
+    [{ width: 740, height: 390 }, { width: 740, height: 220 }, { width: 390, height: 844 }],
+  ] as const) {
+    test(`4ª rodada, ponto 2: teclado aberto (${open_.width}×${open_.height}) → girar e fechar o teclado no mesmo passo (${to.width}×${to.height}): a barra volta`, async ({ page }) => {
+      await page.setViewportSize(from)
+      await open(page, '/#/treinar', empty)
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const nav = page.locator('nav.fixed[aria-label="Principal"]')
+      const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+      const orientation = () => page.evaluate(() => screen.orientation.type.split('-')[0])
+      const start = await orientation()
+      await search.tap()
+      await page.setViewportSize(open_)
+      await expect(nav).toHaveAttribute('data-editing', 'true')
+      // a primeira rotação e o teclado fechando juntos, com o foco mantido
+      await page.setViewportSize(to)
+      expect(await orientation(), 'a emulação girou de fato').not.toBe(start)
+      await expect(search).toBeFocused()
+      await expect(nav, 'a barra volta').not.toHaveAttribute('data-editing', 'true')
+      await expect.poll(() => nav.evaluate((el) => getComputedStyle(el).opacity)).toBe('1')
+      expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false)
+    })
+  }
+})
+
 test.describe('painel e o Voltar do sistema', () => {
   test('com o painel aberto, Voltar fecha o painel e fica na tela; o próximo Voltar sai dela; sem entrada a mais no histórico', async ({ page }) => {
     await open(page, '/#/', empty)
@@ -476,6 +505,53 @@ test.describe('painel e o Voltar do sistema', () => {
       await page.goBack()
       await expect(page, '2º Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
       await expect(title(page, 'Aprender')).toBeVisible()
+    })
+  }
+
+  for (const delay of [0, 18, 36, 60]) {
+    test(`4ª rodada, ponto 1: sessão iniciada direto no Aprender, dois Voltar e o ENVIO do cadastro ${delay} ms depois do 2º retorno`, async ({ page }) => {
+      // a primeira entrada da sessão é o Aprender em Habilidades (só índice 0, sem chave do roteador)
+      const errors = await open(page, '/#/aprender?ver=habilidades', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
+      await expect(title(page, 'Aprender')).toBeVisible()
+      expect(await page.evaluate(() => history.state as unknown)).toEqual({ idx: 0 })
+      await main(page).getByRole('link', { name: /^Frações e operações/ }).click()
+      await expect(title(page, 'Frações e operações')).toBeVisible()
+      await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+      await expect(dialog).toBeVisible()
+      await dialog.getByRole('textbox', { name: 'Ano' }).fill('2019')
+      await dialog.getByRole('textbox', { name: 'Questão' }).fill('4')
+      await dialog.getByRole('textbox', { name: 'Link da prova (https)' }).fill('https://example.org/prova.pdf')
+
+      // dois Voltar de uma vez e, no meio da recomposição (contado do 2º popstate), o envio do formulário válido
+      await page.evaluate((delay) => {
+        let pops = 0
+        const onPop = () => {
+          if (++pops !== 2) return
+          window.removeEventListener('popstate', onPop)
+          window.setTimeout(() => document.querySelector<HTMLFormElement>('[role="dialog"] form')?.requestSubmit(), delay)
+        }
+        window.addEventListener('popstate', onPop)
+        history.back()
+        history.back()
+      }, delay)
+
+      await expect(dialog).toHaveCount(0)
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await page.waitForTimeout(600)
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      const saved = JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.state.v1'))) ?? '{}')
+      expect(saved.olympic.problems.length, 'o desafio foi salvo uma vez').toBe(1)
+      await page.reload()
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      await expect(page.getByRole('dialog'), 'recarregar não reabre o painel').toHaveCount(0)
+      await page.goBack()
+      await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+      await expect(title(page, 'Frações e operações')).toBeVisible()
+      await page.goBack()
+      await expect(page, '2º Voltar: a entrada inicial, o Aprender em Habilidades, intacta').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+      await expect(title(page, 'Aprender')).toBeVisible()
+      expect(errors).toEqual([])
     })
   }
 
