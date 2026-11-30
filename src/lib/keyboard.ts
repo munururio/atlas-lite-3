@@ -49,10 +49,12 @@ let editing = false
 const listeners = new Set<() => void>()
 
 function update() {
-  const inset = keyboardInset()
+  // em pixels inteiros: com zoom, a medida chega fracionária (60 px cobertos podem vir como 59,99998); o corte vale para
+  // o mesmo valor que vai para o `--keyboard-inset`
+  const inset = Math.round(keyboardInset())
   const next = focusedField() && inset >= KEYBOARD_MIN
   // o espaço que o teclado cobre, para quem rola (a página, um painel) poder trazer o último campo para acima dele
-  document.documentElement.style.setProperty('--keyboard-inset', next ? `${Math.round(inset)}px` : '0px')
+  document.documentElement.style.setProperty('--keyboard-inset', next ? `${inset}px` : '0px')
   if (next === editing) return
   editing = next
   listeners.forEach((listener) => listener())

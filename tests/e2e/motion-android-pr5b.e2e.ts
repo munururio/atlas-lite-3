@@ -278,7 +278,8 @@ const overlayKeyboard = () => {
   if (!viewport) return
   const real = Object.getOwnPropertyDescriptor(VisualViewport.prototype, 'height')!.get!
   let covered = 0
-  Object.defineProperty(viewport, 'height', { configurable: true, get: () => Math.max(0, real.call(viewport) - covered) })
+  // a cobertura em pixels de layout; com zoom (escala da página), a área visível a mede dividida pela escala
+  Object.defineProperty(viewport, 'height', { configurable: true, get: () => Math.max(0, real.call(viewport) - covered / viewport.scale) })
   // `silent`: só prepara a cobertura, para o próximo `resize` de verdade (a janela mudando, girando) entregá-la no mesmo
   // evento, como o teclado abrindo no mesmo passo da rotação
   ;(window as unknown as { __keyboard: (px: number, silent?: boolean) => void }).__keyboard = (px: number, silent = false) => {
@@ -971,6 +972,55 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
   })
 })
 
+test.describe('teclado virtual: a borda de 60 px com medida fracionária (12ª rodada, achado 1)', () => {
+  test.use({ hasTouch: true, isMobile: true })
+  test.beforeEach(({ page }) => page.addInitScript(overlayKeyboard))
+  const inset = (page: Page) => page.evaluate(() => getComputedStyle(document.documentElement).getPropertyValue('--keyboard-inset').trim())
+
+  test('60,0 e 59,99998 px cobertos contam como teclado aberto (o inset acompanha, 60 px); 59,4 e 59, como fechado', async ({ page }) => {
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    const nav = bottomNav(page)
+    const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+    await search.tap()
+    for (const covered of [60, 59.99998]) {
+      await at(page, 390, 844, 844 - covered)
+      await page.waitForTimeout(150)
+      await expect(search).toBeFocused()
+      await hidden(nav, `${covered} px cobertos: teclado aberto`)
+      expect(await inset(page), `${covered} px cobertos: o inset acompanha`).toBe('60px')
+    }
+    for (const covered of [59.4, 59]) {
+      await at(page, 390, 844, 844 - covered)
+      await page.waitForTimeout(150)
+      await shown(nav, `${covered} px cobertos: teclado fechado`)
+      expect(await inset(page)).toBe('0px')
+    }
+    await at(page, 390, 844, 784)
+    await hidden(nav, '60 px de novo: aberto')
+  })
+
+  test('com a página em 125% de zoom, 60 px cobertos ainda contam como teclado aberto', async ({ page }) => {
+    await open(page, '/#/treinar', empty)
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1.25 })
+    await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeCloseTo(1.25, 5)
+    const nav = bottomNav(page)
+    const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+    await search.tap()
+    await at(page, 390, 844, 784)
+    await page.waitForTimeout(150)
+    await expect(search).toBeFocused()
+    await hidden(nav, '60 px cobertos com zoom: teclado aberto')
+    expect(await inset(page)).toBe('60px')
+    await at(page, 390, 844, 785)
+    await shown(nav, '59 px cobertos com zoom: teclado fechado')
+    await at(page, 390, 844, 783)
+    await hidden(nav, '61 px cobertos com zoom: aberto')
+  })
+})
+
 test.describe('teclado virtual em tela larga com toque (11ª rodada, achado 2)', () => {
   test.use({ hasTouch: true })
   test.beforeEach(({ page }) => page.addInitScript(overlayKeyboard))
@@ -1244,6 +1294,55 @@ test.describe('painel e o Voltar do sistema', () => {
     await expect(page, 'e a tela ficou: o Treinar, sem saltar para a Habilidade nem para o Aprender').toHaveURL((url) => url.hash === '#/treinar', { timeout: 10_000 })
     await page.waitForTimeout(600)
     await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
+    await page.goBack()
+    await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    await page.goBack()
+    await expect(page, '2º Voltar: o Aprender em Habilidades, intacto').toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+  })
+
+  test('12ª rodada, achado 2: o 2º Voltar chega enquanto o painel volta à sua entrada (3 → 2 → 3 → 2), com a CPU 6×: o painel fecha e a tela fica', async ({ page }) => {
+    await open(page, '/#/', { ...empty, knowledge: { ...knowledge, declared: { ...knowledge.declared, 'fun.fracoes': { level: 'domino', at: BEFORE } } } })
+    await page.getByRole('heading', { level: 1 }).first().waitFor()
+    await tab(page, 'Aprender').click()
+    await main(page).getByRole('button', { name: 'Habilidades', exact: true }).click()
+    await expect(page).toHaveURL((url) => url.hash === '#/aprender?ver=habilidades')
+    await main(page).getByRole('link', { name: /^Frações e operações/ }).click()
+    await expect(title(page, 'Frações e operações')).toBeVisible()
+    // um Voltar assim que o painel aparece; o 2º, no instante em que o histórico volta à entrada dele (o painel ainda na tela)
+    await page.evaluate(() => {
+      const w = window as unknown as { __trail: number[] }
+      w.__trail = []
+      let opened: number | undefined
+      let second = false
+      window.addEventListener('popstate', () => {
+        const idx = (history.state as { idx?: number } | null)?.idx ?? -1
+        w.__trail.push(idx)
+        if (!second && opened !== undefined && idx === opened) {
+          second = true
+          history.back()
+        }
+      })
+      const observer = new MutationObserver(() => {
+        if (!document.querySelector('[role="dialog"]')) return
+        observer.disconnect()
+        opened = (history.state as { idx?: number } | null)?.idx
+        w.__trail.push(opened ?? -1)
+        history.back()
+      })
+      observer.observe(document.body, { childList: true, subtree: true })
+    })
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Emulation.setCPUThrottlingRate', { rate: 6 })
+    await main(page).getByRole('link', { name: 'Cadastrar um desafio' }).click()
+    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+    await expect(dialog, 'o painel fechou').toHaveCount(0, { timeout: 10_000 })
+    await expect(page, 'e a tela ficou no Treinar').toHaveURL((url) => url.hash === '#/treinar', { timeout: 10_000 })
+    await page.waitForTimeout(600)
+    await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+    const trail = await page.evaluate(() => (window as unknown as { __trail: number[] }).__trail)
+    // o caminho do revisor aconteceu de fato: a entrada do painel, uma antes, a entrada de novo (aí o 2º Voltar), uma antes
+    expect(trail.slice(0, 4), `o histórico passou por 3 → 2 → 3 → 2 (${trail.join(' → ')})`).toEqual([trail[0], trail[0] - 1, trail[0], trail[0] - 1])
     await cdp.send('Emulation.setCPUThrottlingRate', { rate: 1 })
     await page.goBack()
     await expect(page, '1º Voltar: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')

@@ -26,12 +26,28 @@ interface OpenPanel {
 /** os painéis abertos, o de cima por último (o Voltar fecha o de cima) */
 const openPanels: OpenPanel[] = []
 
-/** O Voltar do sistema é barrado quando há um painel aberto e o destino é anterior à entrada em que ele abriu. */
+/**
+ * A rajada de Voltar: o painel fechou pela recomposição do histórico (um Voltar barrado, ou um fechamento no meio dela),
+ * mas a pessoa já tinha apertado Voltar de novo enquanto ele estava na tela, e esse Voltar só chega agora (num aparelho
+ * lento, bem depois da decisão de fechar). Ele também é barrado (o roteador desfaz o passo): a tela fica, como o painel
+ * prometia. A rajada vale enquanto o painel está na tela e por `BURST_AFTER_CLOSE_MS` depois de ele sumir dela (contados
+ * da desmontagem, não da decisão, que num aparelho lento vem bem antes): um Voltar depois disso sai da tela como sempre.
+ */
+let burst: { opened: number; until: number } | null = null
+const BURST_AFTER_CLOSE_MS = 400
+/** teto, caso o painel nunca chegue a sumir da tela (quem o abriu não o fechou) */
+const BURST_CEILING_MS = 3000
+// o fim da rajada é um instante, comparado na hora de cada Voltar: num aparelho lento, um temporizador atrasaria
+const inBurst = () => burst !== null && performance.now() < burst.until
+
+/** O Voltar do sistema é barrado quando há um painel aberto (ou uma rajada dele) e o destino é anterior à entrada dele. */
 function shouldBlockBack({ historyAction }: { historyAction: string }): boolean {
+  if (historyAction !== 'POP') return false
   const top = openPanels[openPanels.length - 1]
-  if (!top || historyAction !== 'POP' || top.opened === undefined) return false
+  const opened = top ? top.opened : inBurst() ? burst!.opened : undefined
+  if (opened === undefined) return false
   const next = historyIndex()
-  return next !== undefined && next < top.opened && !takeAppBack()
+  return next !== undefined && next < opened && !takeAppBack()
 }
 
 /**
@@ -58,9 +74,26 @@ export function SheetBackGuard() {
  * (lib/nav) passa direto. Limites: a primeira tela aberta (sem tela do app antes) não tem para onde voltar dentro do app,
  * e o Voltar do sistema sai dele; numa entrada colada ou editada à mão, o Voltar também segue normal.
  */
-function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRefObject<(() => void) | null> }) {
+function CloseOnBack({
+  onClose,
+  onDismiss,
+  guard,
+}: {
+  onClose: () => void
+  /** o painel some da tela na hora em que o fechamento é decidido */
+  onDismiss: () => void
+  guard: MutableRefObject<(() => void) | null>
+}) {
+  const dismiss = useRef(onDismiss)
+  dismiss.current = onDismiss
+  // fechar: sai da lista de abertos e some da tela no mesmo instante, e avisa quem o abriu
   const close = useRef(onClose)
   close.current = onClose
+  const closeNow = () => {
+    release()
+    dismiss.current()
+    close.current()
+  }
   // a posição da entrada em que o painel abriu. O roteador só consegue desfazer o passo quando as duas entradas do
   // histórico são dele (têm índice); numa entrada colada ou editada à mão, desfazer viraria recarregar a página: aí o
   // Voltar segue normal. E só um destino antes desta entrada é um Voltar (depois dela, é o Avançar)
@@ -95,8 +128,10 @@ function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRe
     const finish = () => {
       if (done) return
       stop()
-      release()
-      close.current()
+      // um Voltar apertado enquanto o painel estava na tela pode chegar logo depois: ainda é desta rajada (até o painel
+      // sumir da tela, na desmontagem)
+      if (opened.current !== undefined) burst = { opened: opened.current, until: performance.now() + BURST_CEILING_MS }
+      closeNow()
     }
     const walkBack = () => {
       const now = historyIndex()
@@ -127,7 +162,11 @@ function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRe
   useLayoutEffect(() => {
     panel.current = { opened: opened.current, onBlocked: () => blocked.current() }
     openPanels.push(panel.current)
-    return release
+    return () => {
+      release()
+      // o painel saiu da tela: a rajada de Voltar dele termina logo depois
+      if (burst) burst.until = Math.min(burst.until, performance.now() + BURST_AFTER_CLOSE_MS)
+    }
     // release só lê refs
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
@@ -136,10 +175,7 @@ function CloseOnBack({ onClose, guard }: { onClose: () => void; guard: MutableRe
   // (o caso de sempre) ou numa entrada sem índice do roteador, fecha na hora
   guard.current = () => {
     if (pending.current) return
-    if (opened.current === undefined || entry.current === undefined || onPanelEntry()) {
-      release()
-      return close.current()
-    }
+    if (opened.current === undefined || entry.current === undefined || onPanelEntry()) return closeNow()
     closeOnEntry(true)
   }
   useEffect(() => () => {
@@ -165,7 +201,12 @@ const historyIndex = (): number | undefined => {
  * mesmo jeito, ao contrário (PR5b), já fora do caminho: sem foco, sem leitores de tela e sem receber toques enquanto
  * sai. Quem pediu menos movimento vê o painel sumir na hora.
  */
-export function Sheet({ open, onClose, title, children }: SheetProps) {
+export function Sheet({ open: requested, onClose, title, children }: SheetProps) {
+  // fechado pela guarda do Voltar: some na hora, sem esperar quem o abriu fechá-lo (isso pode levar uma renderização de
+  // transição, como a limpeza do `nova=1` na URL). Quando quem o abriu fecha de fato, volta a poder abrir
+  const [dismissed, setDismissed] = useState(false)
+  if (dismissed && !requested) setDismissed(false)
+  const open = requested && !dismissed
   const panel = useRef<HTMLDivElement>(null)
   const titleId = useId()
   const closeRef = useRef(onClose)
@@ -251,7 +292,7 @@ export function Sheet({ open, onClose, title, children }: SheetProps) {
       inert={!open}
       data-leaving={!open || undefined}
     >
-      {open && <CloseOnBack onClose={onClose} guard={backGuard} />}
+      {open && <CloseOnBack onClose={onClose} onDismiss={() => setDismissed(true)} guard={backGuard} />}
       <div className={cn('absolute inset-0 bg-black/70 backdrop-blur-[2px]', open ? 'animate-fade' : 'animate-fade-out')} onClick={() => requestClose.current()} aria-hidden />
       <div
         ref={panel}
