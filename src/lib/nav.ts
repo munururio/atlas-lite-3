@@ -62,14 +62,24 @@ export function settleAppBack(locationKey: string) {
 }
 
 /**
- * Roda `write` (um `replace` na URL) só quando a entrada atual do navegador é a da tela que o pede (`key`, a chave que o
- * roteador grava no histórico). No meio de uma recomposição do histórico (o Voltar desfeito pelo roteador, PR5b), o
- * navegador pode estar em outra entrada, e o `replace` a apagaria: espera a entrada voltar a ser a atual, com teto; não
- * voltando, não grava. Numa entrada sem chave do roteador (colada ou editada à mão), grava como sempre.
+ * A chave da entrada atual do navegador, como o roteador a chama: a que ele grava no histórico, ou `default` numa
+ * entrada sem chave (a primeira da sessão, com só o índice, ou uma colada ou editada à mão).
+ */
+const entryKey = (): string => {
+  const key = (window.history.state as { key?: unknown } | null)?.key
+  return typeof key === 'string' ? key : 'default'
+}
+
+/**
+ * Roda `write` (um `replace` na URL) só quando a entrada atual do navegador é a da tela que o pede (`key`, a
+ * `location.key` dela). No meio de uma recomposição do histórico (o Voltar desfeito pelo roteador, PR5b), o navegador
+ * pode estar em outra entrada, inclusive a primeira da sessão, sem chave, e o `replace` a apagaria: espera a entrada da
+ * tela voltar a ser a atual, com teto; não voltando, não grava. Uma tela aberta numa entrada sem chave (colada ou
+ * editada à mão) tem `key` igual a `default` e grava como sempre, na própria entrada.
  */
 export function whenOnEntry(key: string, write: () => void) {
-  const current = () => (window.history.state as { key?: unknown } | null)?.key
-  if (typeof current() !== 'string' || current() === key) return write()
+  const current = entryKey
+  if (current() === key) return write()
   const onPop = () => {
     if (current() !== key) return
     stop()

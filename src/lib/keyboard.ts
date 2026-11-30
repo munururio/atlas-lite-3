@@ -34,25 +34,38 @@ function orientation(): string {
   return (window.screen?.width ?? 0) <= (window.screen?.height ?? 0) ? 'portrait' : 'landscape'
 }
 
-// a maior altura visível já vista em cada orientação: a referência de "teclado fechado". Mudar só a largura (com o
-// teclado aberto, por exemplo) não reancora a referência na altura reduzida; girar a tela usa a da outra orientação
-const baseHeight = new Map<string, number>()
+// a maior altura visível já vista em cada orientação (a referência de "teclado fechado") e a largura medida junto com
+// ela. Mudar só a largura (com o teclado aberto, por exemplo) não reancora a referência na altura reduzida; girar a
+// tela usa a da outra orientação
+const base = new Map<string, { height: number; width: number }>()
 // o último estado do teclado, e a menor altura vista numa orientação ainda sem referência, enquanto o teclado segue
 // aberto nela (a primeira visita a ela, com o teclado aberto)
 let lastOpen = false
 let unanchored: { key: string; floor: number } | null = null
 
+/**
+ * A altura cheia (sem teclado) esperada numa orientação ainda não vista: a largura da tela na outra orientação, que o
+ * teclado não muda (girar troca largura por altura; a diferença das barras do navegador cabe na folga de `KEYBOARD_MIN`).
+ */
+function expectedFull(key: string): number | undefined {
+  for (const [other, seen] of base) if (other !== key) return seen.width
+  return undefined
+}
+
 function keyboardOpen(focused: boolean): boolean {
   const height = window.visualViewport?.height ?? window.innerHeight
+  const width = window.visualViewport?.width ?? window.innerWidth
   const key = orientation()
-  const known = baseHeight.get(key)
+  const known = base.get(key)
   if (known === undefined && focused && lastOpen) {
-    // girou a tela com o teclado aberto, para uma orientação nunca vista: a altura de agora já está reduzida e não pode
-    // virar a referência de "teclado fechado". O teclado continua aberto até a área visível crescer o bastante (ele
-    // fechou: aí sim, essa altura vira a referência) ou o campo perder o foco
+    // girou a tela com o teclado aberto, para uma orientação nunca vista. Se a altura de agora já é a cheia (o teclado
+    // fechou no mesmo passo da rotação), ela vira a referência e o teclado está fechado. Senão, ela está reduzida e não
+    // pode virar a referência: o teclado continua aberto até a área visível crescer o bastante (ele fechou: aí sim,
+    // essa altura vira a referência) ou o campo perder o foco
+    const full = expectedFull(key)
     const floor = unanchored?.key === key ? Math.min(unanchored.floor, height) : height
-    if (height - floor > KEYBOARD_MIN) {
-      baseHeight.set(key, height)
+    if ((full !== undefined && height >= full - KEYBOARD_MIN) || height - floor > KEYBOARD_MIN) {
+      base.set(key, { height, width })
       unanchored = null
       return (lastOpen = false)
     }
@@ -60,9 +73,8 @@ function keyboardOpen(focused: boolean): boolean {
     return (lastOpen = true)
   }
   unanchored = null
-  const base = Math.max(known ?? 0, height)
-  baseHeight.set(key, base)
-  return (lastOpen = base - height > KEYBOARD_MIN)
+  if (!known || height >= known.height) base.set(key, { height, width })
+  return (lastOpen = (known?.height ?? height) - height > KEYBOARD_MIN)
 }
 
 function update() {
