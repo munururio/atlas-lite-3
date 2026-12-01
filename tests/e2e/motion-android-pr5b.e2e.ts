@@ -1699,6 +1699,54 @@ test.describe('painel e o Voltar do sistema', () => {
       })
     }
 
+    for (const [gesture, back] of [['toque', 'dois Voltar'], ['clique', 'dois Voltar'], ['toque', 'history.go(-2)'], ['clique', 'history.go(-2)']] as const) {
+      test(`16ª rodada: ${gesture} no link, ${back} com o Treinar ainda carregando, a tela liberada e um novo ${gesture}: o painel abre`, async ({ page }) => {
+        await toNewProblemFromSkill(page)
+        let release!: () => void
+        const held = new Promise<void>((resolve) => (release = resolve))
+        await page.route(/\/assets\/BankPage-[\w-]+\.js$/, async (route) => {
+          await held
+          await route.continue()
+        })
+        const base = { idx: await idx(page), length: await length(page) }
+        const link = main(page).getByRole('link', { name: 'Cadastrar um desafio' })
+        const hit = () => (gesture === 'toque' ? link.tap() : link.click())
+        await hit()
+        // as duas entradas (o Treinar e o painel) já no histórico, a tela do Treinar ainda pendente
+        await expect.poll(() => idx(page)).toBe(base.idx + 2)
+        // de volta à Habilidade antes de o Treinar chegar
+        const popped = () => page.evaluate(() => new Promise<void>((resolve) => window.addEventListener('popstate', () => resolve(), { once: true })))
+        if (back === 'dois Voltar') {
+          for (let i = 0; i < 2; i++) {
+            const done = popped()
+            await page.evaluate(() => history.back())
+            await done
+          }
+        } else {
+          const done = popped()
+          await page.evaluate(() => history.go(-2))
+          await done
+        }
+        await expect.poll(() => idx(page), { message: 'de volta à entrada da Habilidade' }).toBe(base.idx)
+        await expect(page).toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+        release()
+        await page.waitForTimeout(500)
+        await expect(title(page, 'Frações e operações'), 'a Habilidade na tela').toBeVisible()
+        // o link responde de novo: o painel abre, com uma entrada para o Treinar e uma para o painel
+        await hit()
+        const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+        await expect(dialog, 'o painel abre').toBeVisible({ timeout: 10_000 })
+        await page.waitForTimeout(500)
+        expect(await idx(page), 'o Treinar e o painel, duas entradas acima da Habilidade').toBe(base.idx + 2)
+        expect(await length(page), 'as entradas canceladas foram substituídas, não somadas').toBe(base.length + 2)
+        await page.goBack()
+        await expect(dialog, 'o 1º Voltar fecha o painel').toHaveCount(0)
+        await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+        await page.goBack()
+        await expect(page, 'o 2º Voltar volta à Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+      })
+    }
+
     test('15ª rodada, achado 2: um grupo aberto no Treinar, o painel aberto, RECARREGAR e Voltar uma vez: o grupo continua aberto', async ({ page }) => {
       await open(page, '/#/', empty)
       await page.getByRole('heading', { level: 1 }).first().waitFor()

@@ -2,7 +2,7 @@ import { BankBoundary } from '../components/BankBoundary'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
-import { useRef, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
 import { AttemptFollowUp, DifficultyDots, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
@@ -53,6 +53,12 @@ export default function SkillPage() {
   return <BankBoundary fullPage><SkillPageContent key={skillId} /></BankBoundary>
 }
 
+/** A posição da entrada atual no histórico (a primeira da sessão, sem índice do roteador, conta como 0). */
+const historyIndex = () => {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  return typeof idx === 'number' ? idx : 0
+}
+
 function SkillPageContent() {
   const navigate = useNavigate()
   /**
@@ -60,17 +66,34 @@ function SkillPageContent() {
    * (13ª rodada): o 1º Voltar fecha o painel e fica no Treinar; o 2º volta à Habilidade.
    */
   const opening = useRef(false)
+  const cancelWatch = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelWatch.current?.(), [])
   const openNewProblem = async (skillId: string) => {
     // uma vez só: o 2º disparo (toque ou clique duplo, aparelho lento, o Treinar ainda carregando) não cria entradas. A
     // marca não sai quando o roteador conclui as navegações, mas só com esta tela (que sai quando o Treinar, com o
-    // painel, a substitui): enquanto o link estiver aqui, ele não abre de novo. Só um erro na navegação a libera
+    // painel, a substitui): enquanto o link estiver aqui, ele não abre de novo. Ela sai também se a abertura for
+    // desfeita antes de o Treinar chegar: um Voltar (ou um salto no histórico) que traga de volta a entrada desta tela
+    // (16ª rodada). E com um erro na navegação
     if (opening.current) return
     opening.current = true
+    const origin = historyIndex()
+    const release = () => {
+      opening.current = false
+      cancelWatch.current?.()
+    }
+    const onPop = () => {
+      if (historyIndex() <= origin) release()
+    }
+    window.addEventListener('popstate', onPop)
+    cancelWatch.current = () => {
+      window.removeEventListener('popstate', onPop)
+      cancelWatch.current = null
+    }
     try {
       await navigate('/treinar')
       await navigate(newProblemHref(skillId), { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
     } catch (error) {
-      opening.current = false
+      release()
       throw error
     }
   }
