@@ -38,16 +38,23 @@ const layoutHeight = () => Math.max(window.innerHeight, document.documentElement
 
 /** Quanto da altura de layout a área visível não mostra (o teclado sobreposto), já descontado o zoom de pinça. */
 /**
- * A área visível em pixels de layout, com precisão de milésimo de pixel. O Chromium guarda a altura da área visível em
- * ponto flutuante de 32 bits: com zoom, ela volta com um erro de até alguns centésimos de milésimo (675,2 a 125% vira
- * 675,2000122). O milésimo zera esse erro, e a mesma cobertura dá a mesma medida em qualquer zoom.
+ * A altura cheia da área visível (sem teclado) como o Chromium a calcula: a altura de layout vezes o inverso da escala,
+ * em ponto flutuante de 32 bits. Com zoom, ela tem um erro de alguns centésimos de milésimo (932 a 125% dá 745,6000366,
+ * não 745,6): a altura visível que o navegador devolve tem o mesmo erro, e a diferença entre as duas fica exata.
+ * Conferido em 390×844 e 430×932, a 100, 125, 150, 175 e 200%. Num motor que calcule de outro jeito, sobra um erro da
+ * ordem de 10⁻⁵ px.
  */
-const visibleLayoutHeight = (viewport: VisualViewport) => Math.round(viewport.height * viewport.scale * 1000) / 1000
+const fullVisibleHeight = (scale: number) => Math.fround(layoutHeight() * Math.fround(1 / scale))
 
+/**
+ * Quanto da altura de layout a área visível não mostra (o teclado sobreposto), em pixels de layout, já descontado o zoom
+ * de pinça (a escala). Em vez de arredondar a medida (o que só muda de lugar a borda em que ela oscila), o erro do zoom é
+ * cancelado na origem (ver `fullVisibleHeight`): a mesma cobertura dá a mesma medida em qualquer zoom.
+ */
 export function keyboardInset(): number {
   const viewport = window.visualViewport
   if (!viewport) return 0
-  return Math.max(0, layoutHeight() - visibleLayoutHeight(viewport))
+  return Math.max(0, (fullVisibleHeight(viewport.scale) - viewport.height) * viewport.scale)
 }
 
 const focusedField = () => touchFirst() && isEditable(document.activeElement)
@@ -56,11 +63,11 @@ let editing = false
 const listeners = new Set<() => void>()
 
 /**
- * A cobertura em pixels inteiros (metade para cima), a partir da medida sem o erro do zoom (ver `visibleLayoutHeight`):
- * a mesma cobertura dá o mesmo valor, e o mesmo estado, em qualquer zoom e em qualquer sentido da variação. O corte e o
- * `--keyboard-inset` usam este mesmo valor.
+ * A cobertura em pixels inteiros, metade para cima. A medida (ver `keyboardInset`) chega igual em qualquer zoom, a
+ * menos de resíduos de cálculo da ordem de 10⁻¹³ px: o milionésimo de pixel os absorve. O corte e o `--keyboard-inset`
+ * usam este mesmo valor.
  */
-const wholePixels = (inset: number) => Math.floor(Math.round(inset * 1000) / 1000 + 0.5)
+const wholePixels = (inset: number) => Math.floor(Math.round(inset * 1e6) / 1e6 + 0.5)
 
 function update() {
   // o corte vale para o mesmo valor que vai para o `--keyboard-inset`

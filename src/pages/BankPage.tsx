@@ -228,13 +228,17 @@ export default function BankPage() {
   const location = useLocation()
   const navigationType = useNavigationType()
   const [visit, setVisit] = useState(location.key)
-  // entrar na entrada própria do painel de cadastro, ou sair dela (o Voltar, o fechamento), é o painel abrindo e
-  // fechando por cima da mesma visita (13ª rodada): a tela de baixo continua como estava, sem recomeçar
-  const [last, setLast] = useState({ key: location.key, panel: isNewProblemEntry(location.state) })
+  // entrar na entrada própria do painel de cadastro, e sair dela de volta à entrada sobre a qual ele abriu, é o painel
+  // abrindo e fechando por cima da mesma visita (13ª rodada): a tela de baixo continua como estava, sem recomeçar. A
+  // entrada de baixo vale só nesta montagem: aberta já na entrada do painel (uma recarga com o painel aberto), a tela não
+  // a conhece, e o Voltar até ela recomeça a tela, que lê a memória da lista dessa entrada (15ª rodada)
+  const [last, setLast] = useState({ key: location.key, panel: isNewProblemEntry(location.state), under: null as string | null })
   if (last.key !== location.key) {
     const panel = isNewProblemEntry(location.state)
-    setLast({ key: location.key, panel })
-    if (navigationType !== 'REPLACE' && !panel && !last.panel) setVisit(location.key)
+    const opening = panel && !last.panel
+    const closingToUnder = !panel && last.panel && last.under === location.key
+    setLast({ key: location.key, panel, under: opening ? last.key : panel ? last.under : null })
+    if (navigationType !== 'REPLACE' && !opening && !closingToUnder) setVisit(location.key)
   }
   return <BankContent key={visit} />
 }

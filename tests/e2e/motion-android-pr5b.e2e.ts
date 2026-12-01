@@ -1079,6 +1079,35 @@ test.describe('teclado virtual: a borda de 60 px com medida fracionária (12ª r
       }
     })
   }
+
+  for (const size of [{ width: 390, height: 844 }, { width: 430, height: 932 }]) {
+    test(`15ª rodada, achado 3: em torno de 59,5 px (59,4995 a 59,50001, incluindo 59,49951), o estado não muda com o zoom em 100/125/200/125/150/175/100% (${size.width}×${size.height})`, async ({ page }) => {
+      await page.setViewportSize(size)
+      await open(page, '/#/treinar', empty)
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const cdp = await page.context().newCDPSession(page)
+      const nav = bottomNav(page)
+      const search = page.getByRole('searchbox', { name: 'Buscar problema' })
+      await search.tap()
+      for (const covered of [59.49951, 59.4995, 59.4999, 59.49999, 59.5, 59.50001]) {
+        const open_ = covered >= 59.5
+        for (const zoom of [1, 1.25, 2, 1.25, 1.5, 1.75, 1]) {
+          await cdp.send('Emulation.setPageScaleFactor', { pageScaleFactor: zoom })
+          await expect.poll(() => page.evaluate(() => window.visualViewport!.scale)).toBeCloseTo(zoom, 5)
+          await at(page, size.width, size.height, size.height - covered)
+          await page.waitForTimeout(120)
+          await expect(search).toBeFocused()
+          if (open_) {
+            await hidden(nav, `${covered} px a ${zoom * 100}%: aberto`)
+            expect(await inset(page), `${covered} px a ${zoom * 100}%: o inset`).toBe('60px')
+          } else {
+            await shown(nav, `${covered} px a ${zoom * 100}%: fechado`)
+            expect(await inset(page), `${covered} px a ${zoom * 100}%: o inset`).toBe('0px')
+          }
+        }
+      }
+    })
+  }
 })
 
 test.describe('teclado virtual em tela larga com toque (11ª rodada, achado 2)', () => {
@@ -1636,6 +1665,66 @@ test.describe('painel e o Voltar do sistema', () => {
       expect(saved.olympic.problems.length, 'gravado uma vez').toBe(1)
       await page.goBack()
       await expect(page, 'o Voltar seguinte: a Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+    })
+
+    for (const gesture of ['toque', 'clique'] as const) {
+      test(`15ª rodada, achado 1: com a tela do Treinar ainda carregando, um 2º ${gesture} no link 750 ms depois não cria outras entradas`, async ({ page }) => {
+        await toNewProblemFromSkill(page)
+        // só a tela do Treinar chega devagar: o link continua na tela até ela montar
+        let release!: () => void
+        const held = new Promise<void>((resolve) => (release = resolve))
+        await page.route(/\/assets\/BankPage-[\w-]+\.js$/, async (route) => {
+          await held
+          await route.continue()
+        })
+        const base = { idx: await idx(page), length: await length(page) }
+        const link = main(page).getByRole('link', { name: 'Cadastrar um desafio' })
+        const hit = () => (gesture === 'toque' ? link.tap() : link.click())
+        await hit()
+        await page.waitForTimeout(750)
+        await expect(link, 'o link ainda na tela (o Treinar carregando)').toBeVisible()
+        await hit()
+        release()
+        const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+        await expect(dialog, 'o painel abriu').toBeVisible({ timeout: 10_000 })
+        await page.waitForTimeout(800)
+        expect(await idx(page), 'o Treinar e o painel: duas entradas acima da Habilidade, não quatro').toBe(base.idx + 2)
+        expect(await length(page)).toBe(base.length + 2)
+        await page.goBack()
+        await expect(dialog, 'o 1º Voltar fecha o painel').toHaveCount(0)
+        await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+        await page.goBack()
+        await expect(page, 'o 2º Voltar volta à Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
+        await expect(title(page, 'Frações e operações')).toBeVisible()
+      })
+    }
+
+    test('15ª rodada, achado 2: um grupo aberto no Treinar, o painel aberto, RECARREGAR e Voltar uma vez: o grupo continua aberto', async ({ page }) => {
+      await open(page, '/#/', empty)
+      await page.getByRole('heading', { level: 1 }).first().waitFor()
+      await tab(page, 'Treinar').click()
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      const group = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details').filter({ has: page.locator(':scope > summary', { hasText: 'Princípio fundamental da contagem' }) }).first()
+      if (!(await group.evaluate((d) => (d as HTMLDetailsElement).open))) await group.locator(':scope > summary').click()
+      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'o grupo aberto' }).toBe(true)
+      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
+      await expect(dialog).toBeVisible()
+      await page.reload()
+      await expect(dialog, 'recarregado na entrada do painel: o painel aberto').toBeVisible()
+      await page.goBack()
+      await expect(dialog, 'o Voltar fecha o painel').toHaveCount(0)
+      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'o grupo continua aberto' }).toBe(true)
+      // e o salto da 14ª rodada continua valendo depois disso: painel aberto, duas entradas de uma vez, Avançar
+      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
+      await expect(dialog).toBeVisible()
+      await page.evaluate(() => history.go(-2))
+      await expect(page).toHaveURL((url) => url.hash === '#/')
+      await page.goForward()
+      await expect(title(page, 'Banco olímpico')).toBeVisible()
+      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'depois do salto, o grupo continua aberto' }).toBe(true)
     })
 
     test('achado 4: um grupo aberto no Treinar, o painel aberto e um salto de duas entradas (history.go(-2)): na volta ao Treinar, o grupo continua aberto', async ({ page }) => {

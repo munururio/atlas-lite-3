@@ -61,14 +61,17 @@ function SkillPageContent() {
    */
   const opening = useRef(false)
   const openNewProblem = async (skillId: string) => {
-    // uma vez por gesto: um 2º disparo antes de a abertura chegar (toque ou clique duplo, aparelho lento) não cria entradas
+    // uma vez só: o 2º disparo (toque ou clique duplo, aparelho lento, o Treinar ainda carregando) não cria entradas. A
+    // marca não sai quando o roteador conclui as navegações, mas só com esta tela (que sai quando o Treinar, com o
+    // painel, a substitui): enquanto o link estiver aqui, ele não abre de novo. Só um erro na navegação a libera
     if (opening.current) return
     opening.current = true
     try {
       await navigate('/treinar')
       await navigate(newProblemHref(skillId), { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
-    } finally {
+    } catch (error) {
       opening.current = false
+      throw error
     }
   }
   const { skillId = '' } = useParams()
