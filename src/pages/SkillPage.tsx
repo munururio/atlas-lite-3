@@ -2,8 +2,8 @@ import { BankBoundary } from '../components/BankBoundary'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowLeft, ArrowRight, ChevronRight } from 'lucide-react'
-import type { ReactNode } from 'react'
-import { Link, useParams } from 'react-router'
+import { useEffect, useRef, type ReactNode } from 'react'
+import { Link, useNavigate, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
 import { AttemptFollowUp, DifficultyDots, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
 import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
@@ -21,6 +21,7 @@ import { useOlympic } from '../state/olympic'
 import { useSkills } from '../state/skills'
 import { dispatch, useAtlasState } from '../state/store'
 import NotFoundPage from './NotFoundPage'
+import { NEW_PROBLEM_ENTRY, newProblemHref } from '../lib/treinarFilters'
 
 const PRACTICE_PREVIEW = 6
 
@@ -52,7 +53,50 @@ export default function SkillPage() {
   return <BankBoundary fullPage><SkillPageContent key={skillId} /></BankBoundary>
 }
 
+/** A posição da entrada atual no histórico (a primeira da sessão, sem índice do roteador, conta como 0). */
+const historyIndex = () => {
+  const idx = (window.history.state as { idx?: unknown } | null)?.idx
+  return typeof idx === 'number' ? idx : 0
+}
+
 function SkillPageContent() {
+  const navigate = useNavigate()
+  /**
+   * O cadastro a partir da Habilidade: o Treinar entra no histórico e o painel abre na própria entrada, por cima dele
+   * (13ª rodada): o 1º Voltar fecha o painel e fica no Treinar; o 2º volta à Habilidade.
+   */
+  const opening = useRef(false)
+  const cancelWatch = useRef<(() => void) | null>(null)
+  useEffect(() => () => cancelWatch.current?.(), [])
+  const openNewProblem = async (skillId: string) => {
+    // uma vez só: o 2º disparo (toque ou clique duplo, aparelho lento, o Treinar ainda carregando) não cria entradas. A
+    // marca não sai quando o roteador conclui as navegações, mas só com esta tela (que sai quando o Treinar, com o
+    // painel, a substitui): enquanto o link estiver aqui, ele não abre de novo. Ela sai também se a abertura for
+    // desfeita antes de o Treinar chegar: um Voltar (ou um salto no histórico) que traga de volta a entrada desta tela
+    // (16ª rodada). E com um erro na navegação
+    if (opening.current) return
+    opening.current = true
+    const origin = historyIndex()
+    const release = () => {
+      opening.current = false
+      cancelWatch.current?.()
+    }
+    const onPop = () => {
+      if (historyIndex() <= origin) release()
+    }
+    window.addEventListener('popstate', onPop)
+    cancelWatch.current = () => {
+      window.removeEventListener('popstate', onPop)
+      cancelWatch.current = null
+    }
+    try {
+      await navigate('/treinar')
+      await navigate(newProblemHref(skillId), { state: NEW_PROBLEM_ENTRY, preventScrollReset: true })
+    } catch (error) {
+      release()
+      throw error
+    }
+  }
   const { skillId = '' } = useParams()
   const goBack = useGoBack('/aprender')
   const catalog = useCatalog()
@@ -245,7 +289,19 @@ function SkillPageContent() {
               </Link>
             )}
             {readyForChallenges(status.stage) && gap !== undefined && (
-              <Link to={`/treinar?nova=1&habilidade=${skill.id}`} className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink">
+              <Link
+                to={newProblemHref(skill.id)}
+                onClick={(event) => {
+                  // aqui no app: o Treinar entra no histórico e o painel de cadastro ganha a entrada própria por cima dele
+                  // (o Voltar fecha o painel e fica no Treinar). Numa aba nova (ou com uma tecla), o endereço de sempre
+                  if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return
+                  event.preventDefault()
+                  // o 2º clique de um clique (ou toque) duplo é o mesmo gesto
+                  if (event.detail > 1) return
+                  void openNewProblem(skill.id)
+                }}
+                className="mt-2 block text-body-sm text-mute underline underline-offset-2 hover:text-ink"
+              >
                 Cadastrar um desafio
               </Link>
             )}

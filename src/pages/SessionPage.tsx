@@ -11,6 +11,7 @@ import type { PracticeResult } from '../data/types'
 import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
 import { courseLinkFor, type CourseLink } from '../lib/courseLink'
+import { useEditing } from '../lib/keyboard'
 import { useGoBack } from '../lib/nav'
 import { nextPendingIn, useCatalog } from '../state/catalog'
 import { useSkills } from '../state/skills'
@@ -76,6 +77,8 @@ function StudySession({ itemId }: { itemId: string }) {
   const review = state.reviews.find((r) => r.itemId === itemId)
   const storedNotes = record?.notes ?? ''
   const [notes, setNotes] = useState(storedNotes)
+  // escrevendo a nota num aparelho de toque, o rodapé fixo sai da frente do campo (volta ao terminar)
+  const editing = useEditing()
   const doneHeading = useRef<HTMLParagraphElement>(null)
   const justCompleted = useRef(false)
 
@@ -154,7 +157,10 @@ function StudySession({ itemId }: { itemId: string }) {
 
   return (
     <Page>
-      <div className="flex min-h-[calc(100dvh-env(safe-area-inset-top)-18px)] flex-col md:min-h-0">
+      {/* a tela inteira, sem sobra para rolar: o topo do AppShell (inset + respiro) fica de fora da altura mínima, e a
+          coluna ocupa a reserva do fim da página (margem negativa na própria coluna: uma margem no rodapé, dentro dela,
+          não reduziria a altura mínima). O rodapé fixo encosta no fim da tela (PR5b) */}
+      <div className="-mb-[calc(env(safe-area-inset-bottom)+var(--spacing-page-end))] flex min-h-[calc(100dvh-env(safe-area-inset-top)-var(--spacing-safe-inset))] flex-col md:mb-0 md:min-h-0">
         <div className="flex h-12 items-center justify-between">
           <IconButton label="Voltar" onClick={goBack} className="-ml-3">
             <ArrowLeft size={22} />
@@ -298,7 +304,11 @@ function StudySession({ itemId }: { itemId: string }) {
         <div className="min-h-8 flex-1" />
 
         <div
+          inert={editing}
+          data-editing={editing || undefined}
           className={cn(
+            'transition-[transform,translate,scale,opacity] duration-200 ease-out',
+            editing && 'pointer-events-none translate-y-full opacity-0',
             'sticky bottom-0 -mx-5 bg-[linear-gradient(to_top,var(--color-bg)_72%,transparent)] px-5 pb-[calc(env(safe-area-inset-bottom)+var(--spacing-safe-inset))] pt-6',
             'md:static md:mx-0 md:bg-none md:px-0 md:pb-0',
           )}

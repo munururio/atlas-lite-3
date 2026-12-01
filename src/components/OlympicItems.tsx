@@ -172,7 +172,7 @@ const subscribeFollowUp = (l: () => void) => {
 const useLastRecorded = () => useSyncExternalStore(subscribeFollowUp, () => lastRecorded)
 
 const optionClass =
-  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-colors hover:border-violet/60 hover:bg-raised'
+  'min-h-12 rounded-2xl border border-border-control/60 bg-surface px-3.5 py-2.5 text-left text-body-sm leading-tight text-ink transition-[transform,translate,scale,background-color,border-color] duration-150 hover:border-violet/60 hover:bg-raised active:scale-[0.98]'
 /** D3: com toda a conferência batendo, "Resolvi sozinho" fica em destaque, sem ser escolhido por você. */
 const highlightedClass = 'border-violet bg-violet/15 font-semibold ring-1 ring-violet/40'
 
@@ -380,9 +380,12 @@ function IdeaHelp({ attempt, problem }: { attempt: Attempt; problem: OlympicProb
   )
 }
 
-/** O retorno do registro, curto e sem animação: o que ficou gravado, e de qual problema. */
+/**
+ * O retorno do registro, curto: o que ficou gravado, e de qual problema. Só um esmaecer rápido ao aparecer (PR5b), sem
+ * deslocamento nem rolagem animada.
+ */
 const FollowUpHeader = ({ attempt, problem }: { attempt: Attempt; problem: OlympicProblem }) => (
-  <div className="flex items-start gap-2">
+  <div key={attempt.id} className="flex animate-feedback items-start gap-2">
     <CircleCheck size={18} className="mt-px shrink-0 text-success" aria-hidden />
     <p className="min-w-0 text-body-sm leading-snug">
       <span className="font-semibold text-ink">Registrado: {attemptLabel(attempt)}</span>
@@ -508,7 +511,18 @@ function SkillChecklist({ label, selected, onToggle, exclude = [] }: { label: st
 }
 
 /** Cadastrar um desafio: fonte, link e habilidades. Nada é inventado: sem link https, não entra. */
-export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onClose: () => void; skillId?: string }) {
+export function NewProblemSheet({
+  open,
+  onClose,
+  skillId,
+  ownEntry = false,
+}: {
+  open: boolean
+  onClose: () => void
+  skillId?: string
+  /** o painel está na própria entrada do histórico (ver `NEW_PROBLEM_ENTRY`) */
+  ownEntry?: boolean
+}) {
   const empty = { competition: 'Olimpíada', year: '', level: '', phase: '', number: '', url: '', techniques: '' }
   const [fields, setFields] = useState(empty)
   const [skills, setSkills] = useState<string[]>(skillId ? [skillId] : [])
@@ -553,7 +567,7 @@ export function NewProblemSheet({ open, onClose, skillId }: { open: boolean; onC
   }
 
   return (
-    <Sheet open={open} onClose={close} title="Cadastrar desafio">
+    <Sheet open={open} onClose={close} title="Cadastrar desafio" ownEntry={ownEntry}>
       <form onSubmit={submit} className="space-y-5">
         <p className="text-body-sm leading-relaxed text-faint">
           Cadastre a referência e o link da prova para consultar o enunciado.

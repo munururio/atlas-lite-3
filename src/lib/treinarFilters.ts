@@ -28,6 +28,17 @@ const KEYS = Object.keys(EMPTY_FILTERS) as (keyof TreinarFilters)[]
  */
 export const isNewProblemLink = (params: URLSearchParams) => params.get('nova') === '1'
 
+/**
+ * O painel de cadastro tem a própria entrada no histórico (PR5b, 13ª rodada, decisão de produto): abrir cria a
+ * entrada, o Voltar a consome (fecha o painel e fica na tela), e fechar de outro jeito também a consome. Esta é a marca
+ * dela, no estado da entrada (`location.state`): sem a marca (um `?nova=1` colado, um atalho antigo redirecionado), o
+ * painel abre na entrada da própria tela, como antes.
+ */
+export const NEW_PROBLEM_ENTRY = { cadastro: true } as const
+export const isNewProblemEntry = (state: unknown) => (state as { cadastro?: unknown } | null)?.cadastro === true
+/** O endereço do link de cadastro que vem da Habilidade (também o que abre numa aba nova). */
+export const newProblemHref = (skillId: string) => `/treinar?nova=1&habilidade=${skillId}`
+
 export function readFilters(params: URLSearchParams): TreinarFilters {
   const filters = { ...EMPTY_FILTERS }
   for (const key of KEYS) filters[key] = params.get(key) ?? ''

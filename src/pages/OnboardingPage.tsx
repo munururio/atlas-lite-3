@@ -6,6 +6,7 @@ import { Button, Card, Eyebrow, IconButton, Page, ScreenHeader } from '../compon
 import type { DeclaredLevel } from '../curriculum/knowledge'
 import { ONBOARDING_GROUPS, unansweredGroups, type OnboardingGroup } from '../curriculum/onboarding'
 import { cn } from '../lib/cn'
+import { scrollBehavior } from '../lib/motion'
 import { useGoBack } from '../lib/nav'
 import { useCatalog } from '../state/catalog'
 import { useSkills } from '../state/skills'
@@ -135,7 +136,7 @@ export default function OnboardingPage() {
     if (missing.length) {
       // sem resposta não é "não sei": o Atlas não conclui supondo
       setTried(true)
-      cards.current.get(missing[0].id)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+      cards.current.get(missing[0].id)?.scrollIntoView({ behavior: scrollBehavior(), block: 'center' }) // suave só sem `reduce`
       return
     }
     dispatch({ type: 'completeOnboarding' })
