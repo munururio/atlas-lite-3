@@ -27,6 +27,8 @@ npm run test:watch # Vitest em modo contínuo
 
 O `dist/` funciona em qualquer hospedagem estática (usa hash router e caminhos relativos). Ele precisa ser servido por um servidor, porque abrir o `index.html` direto do disco não funciona.
 
+**APK Android:** o mesmo `dist/` empacotado com o Capacitor roda offline no celular. Os passos estão em [`README-apk.md`](./README-apk.md). A pasta `android/` é gerada na sua máquina (`npx cap add android`) e não vai para o repositório.
+
 ## O que está pronto
 
 - **Hoje** (v0.4): o card principal é a **sessão do plano**, a de hoje ou a próxima:
