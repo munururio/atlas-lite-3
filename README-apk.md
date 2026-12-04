@@ -10,7 +10,7 @@ A pasta `android/` **não fica no repositório** (está no `.gitignore`). Ela é
 - **Git**: <https://git-scm.com/download/win>
 - **Android Studio** (a versão estável mais recente): <https://developer.android.com/studio>. Na primeira abertura, siga o assistente com as opções padrão: ele instala o Android SDK. O Android Studio já traz o JDK de que o Gradle precisa, então não é preciso instalar Java à parte.
 
-> Sem Android Studio: dá para usar o JDK 21 com o Android SDK pelo `cmdline-tools` (`sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"`) e gerar o APK com `android\gradlew.bat assembleDebug`. O caminho pelo Android Studio é mais simples.
+> Sem Android Studio: dá para usar o JDK 21 com o Android SDK pelo `cmdline-tools` (`sdkmanager "platforms;android-36" "build-tools;36.0.0" "platform-tools"`) e gerar o APK no PowerShell, a partir da raiz do repositório, com `.\android\gradlew.bat -p android assembleDebug`. O `-p android` é necessário: o Gradle procura o projeto na pasta atual, e o projeto Android fica em `android/`. O caminho pelo Android Studio é mais simples.
 
 ## 2. Preparar o projeto
 
