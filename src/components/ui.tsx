@@ -5,13 +5,15 @@ import { cn } from '../lib/cn'
 type Variant = 'primary' | 'secondary' | 'ghost'
 type Size = 'md' | 'lg'
 
+// pressão: afunda na hora (75 ms, a 0,97) e volta suave (150 ms); a cor também responde, para o toque se ver mesmo num
+// botão largo, onde a escala sozinha é sutil
 const base =
-  'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,translate,scale,background-color,color,border-color,opacity] duration-150 active:scale-[0.98] disabled:pointer-events-none disabled:opacity-40'
+  'inline-flex select-none items-center justify-center gap-2 rounded-full font-semibold transition-[transform,translate,scale,background-color,color,border-color,opacity,filter] duration-150 active:scale-[0.97] active:duration-75 disabled:pointer-events-none disabled:opacity-40'
 
 const variants: Record<Variant, string> = {
-  primary: 'bg-(image:--gradient-cta) font-bold text-on-cta shadow-cta hover:brightness-105',
-  secondary: 'border border-border-control bg-raised text-ink hover:bg-raised-hover',
-  ghost: 'text-mute hover:bg-white/[0.04] hover:text-ink',
+  primary: 'bg-(image:--gradient-cta) font-bold text-on-cta shadow-cta hover:brightness-105 active:brightness-90',
+  secondary: 'border border-border-control bg-raised text-ink hover:bg-raised-hover active:bg-raised-hover',
+  ghost: 'text-mute hover:bg-white/[0.04] hover:text-ink active:bg-white/[0.07]',
 }
 
 const sizes: Record<Size, string> = {

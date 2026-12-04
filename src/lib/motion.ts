@@ -47,3 +47,46 @@ export function pageMotion(from: string | null, to: string, navigationType: stri
   if (navigationType === 'POP') return 'back'
   return tabRoots.includes(samePage(to)) ? 'tab' : 'enter'
 }
+
+/**
+ * A saída de Hoje para dentro da aula (o "Começar"): a tela segue o caminho da entrada escalonada (que sobe 8 px
+ * esmaecendo) — sobe mais um pouco e esmaece, curta. A aula entra pelo palco, só esmaecendo (`enter`). Fica parada no fim
+ * (`fill`) até a tela nova substituí-la, para não piscar de volta enquanto a aula chega.
+ */
+export const EXIT_MOTION = {
+  keyframes: [
+    { opacity: 1, transform: 'none' },
+    { opacity: 0, transform: 'translateY(-6px)' },
+  ] as Keyframe[],
+  duration: 140,
+}
+
+/** Quanto a saída espera a tela nova antes de desistir e devolver a tela como estava (a navegação não aconteceu). */
+const EXIT_GIVE_UP = 1500
+
+/**
+ * Toca a saída em `element` e, terminada, chama `go` (a navegação). Sem elemento, sem Web Animations ou com menos
+ * movimento, navega na hora. Devolve um cancelamento, para a tela que sai limpar o que deixou agendado.
+ */
+export function exitThen(element: HTMLElement | null, go: () => void): () => void {
+  if (!element || typeof element.animate !== 'function' || reducedMotion()) {
+    go()
+    return () => {}
+  }
+  const animation = element.animate(EXIT_MOTION.keyframes, { duration: EXIT_MOTION.duration, easing: 'ease-in', fill: 'forwards' })
+  let giveUp: ReturnType<typeof setTimeout> | undefined
+  let cancelled = false
+  animation.finished.then(
+    () => {
+      if (cancelled) return
+      go()
+      // a tela continua aqui (a navegação foi recusada ou não mudou de tela): volta ao normal em vez de ficar invisível
+      giveUp = setTimeout(() => animation.cancel(), EXIT_GIVE_UP)
+    },
+    () => undefined,
+  )
+  return () => {
+    cancelled = true
+    clearTimeout(giveUp)
+  }
+}
