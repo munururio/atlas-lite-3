@@ -116,11 +116,16 @@ async function serveSite(options: SiteOptions = {}) {
   const renamed = [assetNamed('index-'), assetNamed('WeekPage-')]
   const rename = (source: string, v: string) => renamed.reduce((text, file) => text.replaceAll(file, file.replace(/\.js$/, `-${v}.js`)), source)
 
+  // pedidos por caminho (relativo à pasta), para esperar uma revalidação em segundo plano
+  const hits = new Map<string, number>()
+  // a pasta mais específica primeiro (/atlas/:lab/ antes de /atlas/)
+  const byDepth = [...mounts].sort((a, b) => b.length - a.length)
   const server: Server = createServer(async (req, res) => {
     const pathname = decodeURIComponent(new URL(req.url ?? '/', 'http://x').pathname)
-    const mount = mounts.find((m) => pathname.startsWith(m))
+    const mount = byDepth.find((m) => pathname.startsWith(m))
     if (!mount) return void res.writeHead(404).end()
     const rel = pathname.slice(mount.length)
+    hits.set(rel, (hits.get(rel) ?? 0) + 1)
     const v = options.version?.(mount) ?? null
     const forged = options.forge?.(rel, mount)
     if (forged?.body !== undefined) {
@@ -151,7 +156,13 @@ async function serveSite(options: SiteOptions = {}) {
   })
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve))
   const origin = `http://localhost:${(server.address() as AddressInfo).port}`
-  return { origin, url: (mount = '/') => `${origin}${mount}#/`, entry: renamed[0], close: () => new Promise((resolve) => server.close(resolve)) }
+  return {
+    origin,
+    url: (mount = '/') => `${origin}${mount}#/`,
+    entry: renamed[0],
+    hits: (rel: string) => hits.get(rel) ?? 0,
+    close: () => new Promise((resolve) => server.close(resolve)),
+  }
 }
 
 test('offline: com a rede desligada o app abre inteiro, inclusive as telas carregadas sob demanda', async ({ context, page }) => {
@@ -238,39 +249,46 @@ test('atualização: aviso ignorado, a versão em espera assume na próxima aber
   }
 })
 
-test('pré-cache: o HTML da SPA com 200 no lugar de um JS derruba a instalação, e a versão corrigida entra inteira', async ({ page }) => {
-  let next: string | null = null
-  let poisoned = false
-  const errors: string[] = []
-  page.on('pageerror', (error) => errors.push(error.message))
-  const site = await serveSite({
-    version: () => next,
-    // servidor de SPA mal configurado: devolve o index.html, com 200, no URL do JS de entrada da versão nova
-    forge: (rel) => (poisoned && next && rel === site.entry.replace(/\.js$/, `-${next}.js`) ? { headers: { 'content-type': 'text/html; charset=utf-8' }, body: '<!doctype html><html></html>' } : undefined),
+// o HTML da SPA no URL do JS de entrada da versão nova, com 200: com o tipo de HTML e com um tipo que só parece JS
+// ("text/javascript+html", que o navegador recusa para módulos). Com max-age, para a resposta recusada ficar no cache
+// HTTP: a tentativa seguinte tem de consultar o servidor de novo
+for (const contentType of ['text/html; charset=utf-8', 'text/javascript+html']) {
+  test(`pré-cache: HTML com 200 e "${contentType}" no lugar de um JS derruba a instalação; corrigido, a versão entra inteira`, async ({ page }) => {
+    let next: string | null = null
+    let poisoned = false
+    const errors: string[] = []
+    page.on('pageerror', (error) => errors.push(error.message))
+    const site = await serveSite({
+      version: () => next,
+      forge: (rel) =>
+        poisoned && next && rel === site.entry.replace(/\.js$/, `-${next}.js`)
+          ? { headers: { 'content-type': contentType, 'cache-control': 'public, max-age=3600' }, body: '<!doctype html><html></html>' }
+          : undefined,
+    })
+    try {
+      const build = await openControlled(page, site.url())
+
+      next = 'badc0debadc0'
+      poisoned = true
+      expect(await checkForUpdate(page), 'a instalação com o JS trocado por HTML é recusada').toBe('none')
+      await expect(updateToast(page)).toHaveCount(0)
+      expect(await cacheNames(page), 'instalação recusada não deixa cache pela metade').not.toContain(shellCache('/', next))
+      expect(await controllerVersion(page)).toBe(build)
+
+      // servidor corrigido: a mesma versão instala (sem reaproveitar a resposta recusada) e entra com o JS certo
+      poisoned = false
+      expect(await checkForUpdate(page)).toBe('waiting')
+      await acceptUpdate(page)
+      expect(await controllerVersion(page)).toBe(next)
+      expect(await documentBuild(page)).toBe(next)
+      await page.evaluate(() => (location.hash = '#/configuracoes'))
+      await expect(heading(page, /.+/)).toBeVisible()
+      expect(errors).toEqual([])
+    } finally {
+      await site.close()
+    }
   })
-  try {
-    const build = await openControlled(page, site.url())
-
-    next = 'badc0debadc0'
-    poisoned = true
-    expect(await checkForUpdate(page), 'a instalação com o JS trocado por HTML é recusada').toBe('none')
-    await expect(updateToast(page)).toHaveCount(0)
-    expect(await cacheNames(page), 'instalação recusada não deixa cache pela metade').not.toContain(shellCache('/', next))
-    expect(await controllerVersion(page)).toBe(build)
-
-    // servidor corrigido: a mesma versão instala e entra com o JS certo
-    poisoned = false
-    expect(await checkForUpdate(page)).toBe('waiting')
-    await acceptUpdate(page)
-    expect(await controllerVersion(page)).toBe(next)
-    expect(await documentBuild(page)).toBe(next)
-    await page.evaluate(() => (location.hash = '#/configuracoes'))
-    await expect(heading(page, /.+/)).toBeVisible()
-    expect(errors).toEqual([])
-  } finally {
-    await site.close()
-  }
-})
+}
 
 test('aba antiga: depois de duas versões ativadas por outra aba, a tela sob demanda ainda abre offline', async ({ context, page }) => {
   let next: string | null = null
@@ -376,6 +394,114 @@ test('autorreparo: com o cache da versão apagado, abrir online repõe o pré-ca
     await page.evaluate(() => (location.hash = '#/configuracoes'))
     await expect(heading(page, /.+/)).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Falha ao carregar a tela' })).toHaveCount(0)
+  } finally {
+    await site.close()
+  }
+})
+
+test('figuras: a vista online numa versão abre offline depois que a versão nova assume', async ({ context, page }) => {
+  const figure = 'figuras/modelo/p-23.png'
+  const loadFigure = () =>
+    page.evaluate(async (url) => {
+      try {
+        const res = await fetch(url)
+        return res.status
+      } catch {
+        return 0
+      }
+    }, figure)
+  let next: string | null = null
+  const site = await serveSite({ version: () => next })
+  try {
+    await openControlled(page, site.url())
+    expect(await loadFigure(), 'figura vista online (guardada no cache desta versão)').toBe(200)
+
+    next = 'f1f1f1f1f1f1'
+    expect(await checkForUpdate(page)).toBe('waiting')
+    await acceptUpdate(page)
+    expect(await controllerVersion(page)).toBe(next)
+
+    await context.setOffline(true)
+    expect(await loadFigure(), 'offline, a figura sai do cache da versão anterior').toBe(200)
+  } finally {
+    await site.close()
+  }
+})
+
+test('index.html: um GET comum que traz o documento de outro deploy não entra no cache desta versão', async ({ context, page }) => {
+  let next: string | null = null
+  const site = await serveSite({ version: () => next })
+  try {
+    const build = await openControlled(page, site.url())
+    // deploy novo publicado, ainda sem a versão nova instalada: a página pede o index.html por fetch
+    next = '1dc1dc1dc1dc'
+    const before = site.hits('index.html')
+    await page.evaluate(() => fetch('index.html').then((res) => res.text()))
+    // espera a revalidação em segundo plano chegar ao servidor (e a gravação, se houvesse, terminar)
+    await expect.poll(() => site.hits('index.html')).toBeGreaterThan(before)
+    await page.waitForTimeout(500)
+    const cachedBuild = await page.evaluate(async (name) => {
+      const res = await (await caches.open(name)).match('index.html')
+      return (await res?.text())?.match(/name="atlas-build" content="([0-9a-f]+)"/)?.[1] ?? null
+    }, shellCache('/', build))
+    expect(cachedBuild, 'o cache da versão guarda só o documento dela').toBe(build)
+
+    await openOffline(context, page)
+    await heading(page, /.+/).waitFor()
+    expect(await documentBuild(page)).toBe(build)
+  } finally {
+    await site.close()
+  }
+})
+
+test('rollback recusado: reinstalar a versão de uma aba antiga e falhar não apaga o cache que ela usa', async ({ context, page }) => {
+  let next: string | null = null
+  let poisonManifest = false
+  const site = await serveSite({
+    version: () => next,
+    forge: (rel) => (poisonManifest && rel === 'manifest.webmanifest' ? { headers: { 'content-type': 'text/html; charset=utf-8' }, body: '<!doctype html><html></html>' } : undefined),
+  })
+  try {
+    // aba A na versão do build; outra aba ativa a versão B
+    const build = await openControlled(page, site.url())
+    const other = await context.newPage()
+    await openControlled(other, site.url())
+    next = 'b2b2b2b2b2b2'
+    expect(await checkForUpdate(other)).toBe('waiting')
+    await acceptUpdate(other)
+    expect(await controllerVersion(other)).toBe(next)
+
+    // falta um arquivo no cache de A, e o servidor volta para A (rollback) mas responde HTML no URL do manifest
+    expect(await page.evaluate((n) => caches.open(n).then((cache) => cache.delete('manifest.webmanifest')), shellCache('/', build))).toBe(true)
+    next = null
+    poisonManifest = true
+    expect(await checkForUpdate(other), 'a reinstalação de A com o manifest trocado por HTML é recusada').toBe('none')
+    expect(await cacheNames(page), 'o cache que a aba A usa continua lá').toContain(shellCache('/', build))
+
+    await context.setOffline(true)
+    await page.evaluate(() => (location.hash = '#/semana'))
+    await expect(heading(page, 'Semana')).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Falha ao carregar a tela' })).toHaveCount(0)
+  } finally {
+    await site.close()
+  }
+})
+
+test('escopo: a pasta /atlas/:lab/ não perde o cache quando a versão de /atlas/ ativa', async ({ context, page }) => {
+  const site = await serveSite({ mounts: ['/atlas/:lab/', '/atlas/'], version: (mount) => (mount === '/atlas/:lab/' ? 'aaaabbbbcccc' : null) })
+  try {
+    await openControlled(page, site.url('/atlas/:lab/'))
+    expect(await cacheNames(page)).toContain(shellCache('/atlas/:lab/', 'aaaabbbbcccc'))
+    const atlas = await context.newPage()
+    const build = await openControlled(atlas, site.url('/atlas/'))
+    const names = await cacheNames(page)
+    expect(names).toContain(shellCache('/atlas/', build))
+    expect(names, 'a ativação em /atlas/ não apaga o cache de /atlas/:lab/').toContain(shellCache('/atlas/:lab/', 'aaaabbbbcccc'))
+
+    await openOffline(context, page)
+    await heading(page, /.+/).waitFor()
+    await page.evaluate(() => (location.hash = '#/configuracoes'))
+    await expect(heading(page, /.+/)).toBeVisible()
   } finally {
     await site.close()
   }

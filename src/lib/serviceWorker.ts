@@ -96,7 +96,6 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
     return
   }
 
-  let hadController = !!container.controller
   // a troca de versão foi pedida por esta aba (aviso ou abertura do app): recarrega se o documento ficou velho
   let applying = false
   let reloading = false
@@ -134,14 +133,12 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
 
   container.addEventListener('controllerchange', () => {
     announce()
-    // primeira visita: o service worker acabou de assumir a página que ele mesmo não serviu; nada muda
-    if (!hadController) {
-      hadController = true
-      return
-    }
+    // compara sempre, inclusive na primeira visita: se um deploy acontece enquanto a página abre, o service worker que
+    // assume pode ser de outra versão (e ter guardado só os arquivos dela)
     void askVersion(container.controller).then((version) => {
       if (!version || version === build) return
-      // outra aba trocou a versão: esta continua funcionando (o cache que ela usa fica) e só recebe o aviso
+      // pedida por esta aba: recarrega já na versão nova. Primeira visita ou outra aba: esta continua funcionando
+      // (o cache que ela usa fica) e recebe o aviso
       if (applying) reload()
       else hooks.onUpdateReady(reload)
     })

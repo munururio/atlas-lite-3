@@ -215,6 +215,18 @@ describe('fluxo de atualização', () => {
     expect(worker.skipped).toBe(false)
   })
 
+  it('primeira visita durante um deploy: o service worker que assume é de outra versão e a página avisa', async () => {
+    const t = setup({ build: 'v1' })
+    t.start()
+    await settle()
+    t.sw!.changeController(new FakeWorker('v2', 'activated'))
+    await settle()
+    expect(t.env.reload).not.toHaveBeenCalled()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+    t.onUpdateReady.mock.calls[0][0]()
+    expect(t.env.reload).toHaveBeenCalledTimes(1)
+  })
+
   it('versão nova com o app aberto: aviso; tocar em Atualizar troca a versão e recarrega', async () => {
     const sw = new FakeContainer(new FakeRegistration())
     sw.controller = new FakeWorker('v1', 'activated')

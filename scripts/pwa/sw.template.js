@@ -12,7 +12,9 @@
  *   - documento (navegação para a raiz): rede primeiro, com prazo curto; sem rede, o index.html do cache. Depois de
  *     uma navegação online, repõe o que faltar no pré-cache (ex.: cache apagado à mão);
  *   - JS, CSS e fontes de assets/ (hash no nome, conteúdo imutável): cache primeiro, em qualquer versão deste escopo;
- *   - ícones, manifest e figuras (sem hash): cache desta versão, atualizado em segundo plano;
+ *   - figuras: guardadas quando aparecem; servidas desta versão ou de uma anterior retida, atualizadas em segundo plano;
+ *   - ícones, manifest e index.html (sem hash): só do cache desta versão, atualizados em segundo plano;
+ *   - cada gravação confere o tipo de conteúdo exato, e o index.html, a marca da versão;
  *   - todo o resto (outros domínios, POST, APIs) passa direto: dados não entram no service worker.
  *
  * Atualização: a versão nova instala e fica em espera; só assume quando o app manda SKIP_WAITING
@@ -24,9 +26,12 @@
 /* global BUILD_ID, PRECACHE */
 
 const scope = new URL(self.registration.scope)
+const BUILD_PATTERN = /^[0-9a-f]{12}$/
 // o escopo entra no nome: cópias do Atlas em pastas diferentes da mesma origem (/atlas/, /preview/) não se apagam
 const SHELL_PREFIX = `atlas-shell:${scope.pathname}:`
 const CACHE = SHELL_PREFIX + BUILD_ID
+// é deste escopo só o nome exato "<prefixo><hash>": a pasta /atlas/:lab/ também começa com "atlas-shell:/atlas/:"
+const ownsCache = (name) => name.startsWith(SHELL_PREFIX) && BUILD_PATTERN.test(name.slice(SHELL_PREFIX.length))
 // registro do service worker: versão ativa, ordem de instalação das versões e versão de cada aba aberta
 const META = `atlas-meta:${scope.pathname}`
 // rede lenta: depois deste prazo, o documento sai do cache (a rede segue em segundo plano)
@@ -38,7 +43,7 @@ const PRECACHE_URLS = PRECACHE.map(at)
 const PRECACHED = new Set(PRECACHE_URLS)
 const ASSETS_PREFIX = at('assets/')
 const FIGURES_PREFIX = at('figuras/')
-const BUILD_PATTERN = /^[0-9a-f]{12}$/
+const BUILD_MARK = `<meta name="atlas-build" content="${BUILD_ID}"`
 
 const metaKey = (kind, id) => new URL(`__atlas-meta/${kind}/${encodeURIComponent(id)}`, scope).href
 const META_ACTIVE = metaKey('active', 'shell')
@@ -46,48 +51,61 @@ const CLIENT_PREFIX = metaKey('client', '')
 const VERSION_PREFIX = metaKey('version', '')
 
 /*
- * Tipo de conteúdo esperado por extensão. Um servidor de SPA pode responder 200 com o index.html no lugar de um
- * arquivo que não existe; guardado como "módulo", isso deixaria a tela em branco até a próxima versão.
+ * Tipo de conteúdo esperado por extensão, comparado por igualdade com o tipo sem parâmetros (o que vem antes do ";").
+ * Um servidor de SPA pode responder 200 com o index.html no lugar de um arquivo que não existe; guardado como
+ * "módulo", isso deixaria a tela em branco até a próxima versão. Nada de casar prefixo: "text/javascript+html" não é JS.
  */
 const EXPECTED_TYPES = [
-  [/\.m?js$/, /^(text|application)\/(javascript|ecmascript|x-javascript)\b/],
-  [/\.css$/, /^text\/css\b/],
-  [/(\.html|\/)$/, /^text\/html\b/],
-  [/\.woff2$/, /^(font\/woff2|application\/(font-woff2|x-font-woff2|octet-stream))\b/],
-  [/\.png$/, /^image\/png\b/],
-  [/\.svg$/, /^image\/svg\+xml\b/],
-  [/\.webmanifest$/, /^application\/(manifest\+json|json)\b/],
+  [/\.m?js$/, ['text/javascript', 'application/javascript', 'application/x-javascript', 'text/ecmascript', 'application/ecmascript']],
+  [/\.css$/, ['text/css']],
+  [/(\.html|\/)$/, ['text/html']],
+  [/\.woff2$/, ['font/woff2', 'application/font-woff2', 'application/x-font-woff2', 'application/octet-stream']],
+  [/\.png$/, ['image/png']],
+  [/\.jpe?g$/, ['image/jpeg']],
+  [/\.gif$/, ['image/gif']],
+  [/\.webp$/, ['image/webp']],
+  [/\.svg$/, ['image/svg+xml']],
+  [/\.webmanifest$/, ['application/manifest+json', 'application/json']],
 ]
 
+const mediaType = (res) => (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+
 function typeMatches(url, res) {
-  const type = (res.headers.get('content-type') || '').trim().toLowerCase()
+  const type = mediaType(res)
   const path = new URL(url).pathname
-  for (const [extension, expected] of EXPECTED_TYPES) if (extension.test(path)) return expected.test(type)
-  // extensão sem regra (ex.: figuras .jpg): só recusa o HTML da SPA no lugar do arquivo
-  return !type.startsWith('text/html')
+  for (const [extension, accepted] of EXPECTED_TYPES) if (extension.test(path)) return accepted.includes(type)
+  // extensão sem regra: só recusa HTML (o da SPA) no lugar do arquivo
+  return !!type && !type.includes('html')
 }
 
 /** Só guarda resposta completa do próprio site, do tipo certo: nada de redirecionamento (login expirado), erro ou opaca. */
 const cacheable = (url, res) =>
   !!res && res.ok && res.status === 200 && res.type === 'basic' && !res.redirected && typeMatches(url, res)
 
+/** Para o index.html, além do tipo: tem de ser o documento desta versão (marca do build). */
+async function validEntry(url, res) {
+  if (!cacheable(url, res)) return false
+  return url !== SHELL_URL || (await res.clone().text()).includes(BUILD_MARK)
+}
+
 async function fetchForCache(url) {
-  // os de assets/ têm hash no nome: o cache HTTP serve; o resto revalida (index.html, ícones, manifest)
-  const res = await fetch(url, { cache: url.startsWith(ASSETS_PREFIX) ? 'default' : 'no-cache', credentials: 'same-origin' })
-  if (!cacheable(url, res)) {
-    throw new Error(`pré-cache: resposta inválida para ${url} (${res.status}, ${res.headers.get('content-type')})`)
-  }
+  // sempre revalida com o servidor: uma resposta recusada que ficou no cache HTTP (ex.: HTML com max-age no lugar de
+  // um JS) não pode ser reaproveitada na próxima tentativa
+  const res = await fetch(url, { cache: 'no-cache', credentials: 'same-origin' })
   // um deploy no meio da instalação traria o index.html de outra versão: a instalação falha e tenta de novo depois
-  if (url === SHELL_URL && !(await res.clone().text()).includes(`<meta name="atlas-build" content="${BUILD_ID}"`)) {
-    throw new Error(`pré-cache: index.html não é da versão ${BUILD_ID}`)
+  if (!(await validEntry(url, res))) {
+    throw new Error(`pré-cache: resposta inválida para ${url} (${res.status}, ${res.headers.get('content-type')})`)
   }
   return res
 }
 
-const shellCaches = async () => (await caches.keys()).filter((name) => name.startsWith(SHELL_PREFIX))
+const shellCaches = async () => (await caches.keys()).filter(ownsCache)
 
-/** Arquivo com hash no nome: o desta versão ou o de outra versão deste escopo (o conteúdo é o mesmo). */
-async function matchHashed(url) {
+/**
+ * O desta versão ou, sem ele, o de outra versão retida deste escopo: arquivos com hash no nome (o conteúdo é o mesmo)
+ * e figuras, que não entram no pré-cache (a guardada numa versão anterior serve offline até a desta chegar).
+ */
+async function matchRetained(url) {
   const own = await (await caches.open(CACHE)).match(url, { ignoreVary: true })
   if (own) return own
   for (const name of await shellCaches()) {
@@ -100,11 +118,11 @@ async function matchHashed(url) {
 
 async function precacheOne(cache, url) {
   const existing = await cache.match(url)
-  if (existing && cacheable(url, existing)) return
+  if (existing && (await validEntry(url, existing))) return
   // pedaço com hash que outra versão já tem (ex.: o do React): copia em vez de baixar de novo
   if (url.startsWith(ASSETS_PREFIX)) {
-    const old = await matchHashed(url)
-    if (old) return cache.put(url, old)
+    const old = await matchRetained(url)
+    if (old && cacheable(url, old)) return cache.put(url, old)
   }
   await cache.put(url, await fetchForCache(url))
 }
@@ -114,13 +132,21 @@ self.addEventListener('install', (event) => {
     (async () => {
       // ordem de instalação: a ativação de uma versão nunca apaga o cache de uma versão mais nova em espera
       const meta = await caches.open(META)
-      await meta.put(metaKey('version', BUILD_ID), new Response(String(Date.now())))
+      const versionKey = metaKey('version', BUILD_ID)
+      const installedBefore = await readText(meta, versionKey)
+      await meta.put(versionKey, new Response(String(Date.now())))
+      // reinstalar uma versão (ex.: rollback) reabre o cache que uma aba antiga ainda usa: esse não pode sumir
+      const existed = await caches.has(CACHE)
       const cache = await caches.open(CACHE)
       try {
         await Promise.all(PRECACHE_URLS.map((url) => precacheOne(cache, url)))
       } catch (error) {
-        // instalação incompleta não deixa resto: a próxima tentativa começa do zero
-        await caches.delete(CACHE)
+        // instalação incompleta não deixa resto, mas só apaga o cache que ela mesma criou (o que ela gravou num cache
+        // que já existia passou pelas mesmas conferências e pode ficar)
+        if (!existed) await caches.delete(CACHE)
+        // e a ordem de instalação volta ao que era (uma reinstalação recusada não passa a contar como a mais nova)
+        if (installedBefore) await meta.put(versionKey, new Response(installedBefore))
+        else await meta.delete(versionKey)
         throw error
       }
       // sem skipWaiting aqui: a versão nova espera o app pedir (mensagem SKIP_WAITING)
@@ -193,8 +219,10 @@ async function shellFromCache() {
 async function repair() {
   const cache = await caches.open(CACHE)
   const have = new Set((await cache.keys()).map((request) => request.url))
-  const missing = PRECACHE_URLS.filter((url) => !have.has(url))
-  if (missing.length) await Promise.allSettled(missing.map((url) => precacheOne(cache, url)))
+  // o que falta, e o index.html se o guardado não for desta versão
+  const broken = PRECACHE_URLS.filter((url) => !have.has(url))
+  if (have.has(SHELL_URL) && !(await validEntry(SHELL_URL, await cache.match(SHELL_URL)))) broken.push(SHELL_URL)
+  if (broken.length) await Promise.allSettled(broken.map((url) => precacheOne(cache, url)))
 }
 
 async function navigate(event) {
@@ -221,18 +249,24 @@ function keepAlive(event, promise) {
   }
 }
 
-async function cacheFirst(event, { hashed }) {
+async function cacheFirst(event, { retained }) {
   const { request } = event
-  // com hash: qualquer versão deste escopo serve (uma aba na versão anterior acha os pedaços dela);
-  // sem hash: só o cache desta versão (o manifest da versão nova não pode sair do cache da antiga)
-  const cached = hashed ? await matchHashed(request.url) : await (await caches.open(CACHE)).match(request, { ignoreVary: true })
-  if (cached && hashed) return cached
+  const url = request.url
+  // com hash e figuras: desta versão ou de outra retida deste escopo (uma aba na versão anterior acha os pedaços
+  // dela; uma figura vista na versão anterior abre offline). Ícones, manifest e index.html: só desta versão (o
+  // manifest da versão nova não pode sair do cache da antiga)
+  const cached = retained ? await matchRetained(url) : await (await caches.open(CACHE)).match(request, { ignoreVary: true })
+  if (cached && url.startsWith(ASSETS_PREFIX)) return cached
   const refresh = fetch(request).then((res) => {
-    // a resposta vai para a página já; a gravação no cache é em segundo plano e pode falhar sem afetar o pedido
-    if (cacheable(request.url, res)) {
-      const copy = res.clone()
-      keepAlive(event, caches.open(CACHE).then((cache) => cache.put(request, copy)))
-    }
+    // a resposta vai para a página já; a gravação no cache é em segundo plano e pode falhar sem afetar o pedido.
+    // O index.html só é gravado se for desta versão (um GET comum pode trazer o documento de um deploy novo)
+    const copy = res.clone()
+    keepAlive(
+      event,
+      validEntry(url, copy).then(async (valid) => {
+        if (valid) await (await caches.open(CACHE)).put(request, copy)
+      }),
+    )
     return res
   })
   if (!cached) return refresh
@@ -259,9 +293,12 @@ self.addEventListener('fetch', (event) => {
   const href = url.href
   if (href.startsWith(ASSETS_PREFIX)) {
     // nome com hash: o conteúdo nunca muda (inclui as fontes que não entram no pré-cache)
-    event.respondWith(cacheFirst(event, { hashed: true }))
-  } else if (PRECACHED.has(href) || href.startsWith(FIGURES_PREFIX)) {
-    // sem hash no nome (ícones, manifest, figuras): serve o guardado e atualiza em segundo plano
-    event.respondWith(cacheFirst(event, { hashed: false }))
+    event.respondWith(cacheFirst(event, { retained: true }))
+  } else if (href.startsWith(FIGURES_PREFIX)) {
+    // figuras: serve a guardada (desta versão ou de uma anterior retida) e atualiza em segundo plano
+    event.respondWith(cacheFirst(event, { retained: true }))
+  } else if (PRECACHED.has(href)) {
+    // sem hash no nome (ícones, manifest, index.html): só o desta versão, atualizado em segundo plano
+    event.respondWith(cacheFirst(event, { retained: false }))
   }
 })
