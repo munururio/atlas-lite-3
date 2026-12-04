@@ -15,11 +15,28 @@
 //                                        com o anel, de uma cor só, sem rosto)
 //   mipmap-anydpi-v26/ic_launcher*.xml   liga as três camadas acima
 //   values/ic_launcher_background.xml    cor de fundo do ícone (noite)
-//   drawable-*/splash_icon.png           ícone do splash do Android 12+, 288 dp
-//   drawable*/splash.png                 splash cheio do Android 11 para trás (retrato/paisagem),
-//                                        no fundo noite do app para não piscar na troca
+//   drawable-*/splash_icon.png           ícone do splash, 288 dp (Android 12+ e, pelo compat do
+//                                        AndroidX, Android 7 a 11: o mesmo desenho nos dois)
+//   drawable*/splash.png                 imagem cheia (retrato/paisagem) que o plugin
+//                                        @capacitor/splash-screen só usa no caminho de reserva;
+//                                        substitui a do template, que tem o logo do Capacitor
 //   values/atlas_splash.xml              cor do splash (noite)
-//   values/styles.xml                    o tema de abertura passa a usar a cor e o ícone acima
+//   values/styles.xml                    o tema de abertura passa a usar a cor e o ícone acima e
+//                                        perde o android:background do template (abaixo)
+//
+// Como o splash aparece (Capacitor 8.6.3, plugin 8.0.2, androidx core-splashscreen 1.2.0):
+// - Android 12+: o sistema desenha windowSplashScreenBackground com o ícone de 288 dp
+//   recortado no círculo de 192 dp.
+// - Android 7 a 11: o Theme.SplashScreen põe como android:windowBackground o
+//   compat_splash_screen_no_icon_background do AndroidX (drawable-v23): a cor de fundo, o ícone
+//   de 288 dp no centro e um anel na cor de fundo que esconde o que passa do círculo de 192 dp.
+//   No fim, o plugin chama installSplashScreen, e o compat põe por cima uma view com a mesma cor
+//   e o mesmo ícone (MaskedDrawable de 192 dp), que some no fade.
+// O template do Capacitor também põe <item name="android:background">@drawable/splash</item> no
+// tema de abertura. Um android:background no tema vira o fundo de toda view sem fundo próprio,
+// inclusive as da janela de abertura do Android 7 a 11, e cobriria esse windowBackground com o
+// splash.png esticado. Por isso o patchStyles tira esse item: assim o Android 7 a 11 mostra o
+// mesmo mascote, no mesmo tamanho e sobre a mesma noite do Android 12+.
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -77,10 +94,14 @@ const SPLASH_ITEMS = [
   ['windowSplashScreenAnimatedIcon', '@drawable/splash_icon'],
 ]
 
+// itens do template que saem do tema de abertura (ver o comentário no topo)
+const REMOVED_ITEMS = ['android:background']
+
 /**
  * Põe a cor e o ícone do splash no tema de abertura (AppTheme.NoActionBarLaunch, filho de
- * Theme.SplashScreen no template do Capacitor). Os atributos sem "android:" são os da
- * biblioteca androidx core-splashscreen, que os repassa à API de splash do Android 12+.
+ * Theme.SplashScreen no template do Capacitor) e tira dele o android:background do template.
+ * Os atributos sem "android:" são os da biblioteca androidx core-splashscreen, que os repassa à
+ * API de splash do Android 12+ e os usa no compat do Android 7 a 11.
  * Idempotente: tira os itens antigos desses atributos antes de pôr os novos.
  */
 export function patchStyles(xml) {
@@ -88,7 +109,7 @@ export function patchStyles(xml) {
   const m = xml.match(re)
   if (!m) throw new Error('styles.xml sem o tema AppTheme.NoActionBarLaunch: a pasta android/ é do template do Capacitor?')
   let body = m[2]
-  for (const [name] of SPLASH_ITEMS) {
+  for (const name of [...REMOVED_ITEMS, ...SPLASH_ITEMS.map(([n]) => n)]) {
     body = body.replace(new RegExp(`\\n?[ \\t]*<item\\s+name="${name}"[^>]*>[^<]*</item>`, 'g'), '')
   }
   const indent = (body.match(/\n([ \t]+)<item/) || [, '        '])[1]

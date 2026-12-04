@@ -49,7 +49,11 @@ Isso é o mesmo que `npm run build`, depois `npx cap sync android` e por fim `np
 O `npm run apk:assets` desenha o ícone do launcher e o splash de abertura com o mascote da home (o planeta laranja com rostinho e anel lilás, de `scripts/pwa/mascote.mjs`) e grava em `android/app/src/main/res/`:
 
 - **Ícone:** o adaptive (mascote na frente, noite índigo atrás), o temático do Android 13+ (silhueta do planeta com o anel, de uma cor só, que segue as cores do tema) e os legados quadrado e redondo, em todas as densidades (`mipmap-mdpi` até `mipmap-xxxhdpi`).
-- **Splash:** no Android 12+, noite índigo com o mascote no centro (o tema de abertura em `values/styles.xml` passa a apontar para a cor e o ícone novos). No Android 11 para trás, a imagem cheia `splash.png` em retrato e paisagem.
+- **Splash:** a tela inteira na noite índigo (`#17142a`) com o mascote no centro, igual em todas as versões, do Android 7 ao 16. O tema de abertura em `values/styles.xml` passa a apontar para a cor e para o ícone `splash_icon` (288 dp, com o desenho dentro do círculo central de 192 dp, que é o que o Android mostra).
+  - No **Android 12+**, quem desenha é o próprio sistema.
+  - No **Android 7 a 11**, quem desenha é a biblioteca de compatibilidade do AndroidX (`core-splashscreen`), com a mesma cor, o mesmo ícone e o mesmo recorte de 192 dp. O mascote sai no mesmo tamanho e no mesmo lugar. Para isso, o `apk:assets` tira do tema de abertura o `android:background` que o template do Capacitor traz. Esse item poria a imagem `splash.png` esticada por cima, no lugar do mascote centrado.
+  - **Diferença que sobra:** no Android 7 a 11, o recorte de 192 dp não é um recorte de verdade. É um anel pintado na cor do fundo por cima das bordas do ícone. Como o desenho fica todo dentro do círculo (até 90 dp do centro, contra 96 dp) e o anel tem a mesma cor do fundo, o resultado na tela é igual. Em qualquer versão, quem decide quando mostrar a tela de abertura é o sistema. Por exemplo, ela não aparece quando você volta para o app que ficou aberto em segundo plano.
+  - Também é gravada uma imagem cheia `splash.png` (retrato e paisagem, com o mascote no mesmo tamanho), no lugar da do template, que tem o logo do Capacitor. O plugin `@capacitor/splash-screen` só a usa num caminho de reserva, se a API de splash do AndroidX falhar. Na abertura normal ela não aparece.
 
 Como o `apk:sync` já roda no fim, você normalmente não precisa chamá-lo à parte. Rode sozinho se recriar a pasta `android/` ou se só quiser atualizar o ícone:
 
@@ -59,7 +63,7 @@ npm run apk:assets
 
 Ele pode rodar quantas vezes quiser: sobrescreve os mesmos arquivos e não repete o ajuste do `styles.xml`. Se a pasta `android/` ainda não existir, ele avisa e para: rode o passo 3 antes.
 
-Ao abrir o app, o splash fica 0,4 s na tela e some num fade de 0,25 s, sem spinner. Isso é configurado em `capacitor.config.ts` (`plugins.SplashScreen`), pelo plugin `@capacitor/splash-screen`, que o `npx cap sync` instala no projeto Android sozinho.
+Ao abrir o app, o splash fica 0,4 s na tela e some num fade de 0,25 s, sem spinner. Isso é configurado em `capacitor.config.ts` (`plugins.SplashScreen`), pelo plugin `@capacitor/splash-screen`, que o `npx cap sync` instala no projeto Android sozinho. O `androidScaleType` de lá só vale para a imagem de reserva `splash.png`.
 
 > Depois de instalar por cima, o launcher pode continuar mostrando o ícone antigo por um tempo (cache do launcher). Reiniciar o celular resolve.
 
@@ -97,6 +101,21 @@ Se o comando não achar o Android Studio, abra-o e use **File > Open** na pasta 
 3. Instale por cima. Os dados ficam.
 
 Opcional: aumente `versionCode` e `versionName` em `android\app\build.gradle` para o Android mostrar a versão nova.
+
+## O Atlas pelo navegador (PWA)
+
+A versão web também pode ser instalada como app, sem APK. No Chrome ou no Edge, abra o Atlas e use **Instalar app** (no celular, menu ⋮ > **Adicionar à tela inicial** ou **Instalar app**). Para atualizar, não é preciso fazer nada: o app instalado abre sempre a versão publicada do site.
+
+### Transição para quem já instalou
+
+A partir desta versão, o `manifest.webmanifest` não tem mais o campo `"id"`. Cada endereço onde o Atlas é publicado (`/`, `/a/`, `/b/`…) passa a ser um app próprio, com o id tirado do seu `start_url`. Antes, todos tinham o id `/atlas`.
+
+Por isso, o navegador trata o app instalado antes desta versão (id `/atlas`) como um app **diferente** do atual. Se você instalar de novo, ficam **duas entradas** do Atlas no celular ou no computador. Quem já tinha instalado o Atlas pelo navegador deve:
+
+1. **Desinstalar o atalho/app antigo** do Atlas: no celular, segure o ícone e escolha **Desinstalar** ou **Remover**; no computador, abra o app e use o menu ⋮ > **Desinstalar**. Se aparecer a opção de apagar também os dados do site, **deixe desmarcada**: o progresso fica guardado no site, não no atalho.
+2. **Instalar de novo**, como acima.
+
+Isso só precisa ser feito uma vez. O APK não é afetado: ele não usa o manifest do PWA.
 
 ## Bom saber
 
