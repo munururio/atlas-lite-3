@@ -167,6 +167,8 @@ test('abas: cada uma vem do lado em que está na barra, com um deslize curto e s
 test('abrir um detalhe vem da direita; Voltar (do sistema e do app) volta da esquerda; Avançar vai de novo para a direita', async ({ page }) => {
   const errors = await open(page, '/#/aprender')
   await expect(title(page, 'Aprender')).toBeVisible()
+  // a abertura do app (`first`) termina antes de gravar: só contam as transições das navegações abaixo
+  await settled(page)
   await record(page)
   const library = main(page).getByRole('link', { name: 'Biblioteca' })
 
@@ -218,7 +220,7 @@ test('abrir um detalhe vem da direita; Voltar (do sistema e do app) volta da esq
 test('Voltar sem tela anterior no histórico (o app aberto direto no detalhe) também volta da esquerda', async ({ page }) => {
   await open(page, '/#/aprender/biblioteca')
   await expect(main(page).getByRole('button', { name: 'Voltar', exact: true })).toBeVisible()
-  await page.waitForTimeout(300)
+  await settled(page)
   await record(page)
   const back = await motionsOf(page, async () => {
     await main(page).getByRole('button', { name: 'Voltar', exact: true }).click()
@@ -236,6 +238,7 @@ test('a questão aberta pelo cartão do Treinar cresce dele até o cabeçalho; o
   const link = cards.nth(1)
   await link.evaluate((el) => el.scrollIntoView({ block: 'center' }))
   await page.waitForTimeout(300)
+  await settled(page)
   const card = link.locator('xpath=ancestor::*[@data-morph-source][1]')
   const from = (await card.boundingBox())!
   const label = (await link.getAttribute('aria-label'))!.replace(/^Resolver: /, '')
@@ -273,6 +276,7 @@ test('"Começar" no Hoje: a tela sobe esmaecendo e a aula entra continuando a su
   await expect(start).toBeVisible()
   // a entrada escalonada do Hoje termina antes do toque
   await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished)))
+  await settled(page)
   await record(page)
   const motions = await motionsOf(page, () => start.click(), /^#\/(treinar|estudar)\//)
   expect(motions).toHaveLength(1)
