@@ -75,7 +75,7 @@ export function TogglePill({ pressed, onClick, children }: { pressed: boolean; o
       aria-pressed={pressed}
       onClick={onClick}
       className={cn(
-        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-body-sm transition-colors',
+        'inline-flex h-9 items-center gap-1.5 rounded-full border px-3 text-body-sm transition-[transform,translate,scale,background-color,color,border-color] duration-150 active:scale-[0.97] active:duration-75',
         pressed ? 'border-blue bg-blue/15 text-ink' : 'border-border-control text-mute hover:text-ink',
       )}
     >

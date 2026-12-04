@@ -402,6 +402,54 @@ details[open]::details-content {
   }
 }
 
+/*
+ * Hoje, entrada da visita: os blocos da coluna e da lateral chegam em sequência (esmaecer + subida de 8 px), e o mascote
+ * pousa no cartão logo depois de ele chegar. Só na primeira montagem de uma visita (TodayPage): Hoje ⇄ Semana e a volta
+ * de um problema não repetem nada. Curto de propósito: o último bloco começa em 210 ms e tudo termina antes de ~0,6 s;
+ * só o atraso preenche (`backwards`), nada fica aplicado depois. O mascote, depois do pulo, flutua devagar (3 px) para
+ * cima e volta: nunca desce sobre o texto do cartão. Nada disso para quem pediu menos movimento.
+ */
+@media (prefers-reduced-motion: no-preference) {
+  .today-stagger > * {
+    animation: today-in 340ms var(--ease-out-soft) backwards;
+    animation-delay: var(--stagger-base, 0ms);
+  }
+  .today-stagger > :nth-child(2) {
+    animation-delay: calc(var(--stagger-base, 0ms) + 70ms);
+  }
+  .today-stagger > :nth-child(3) {
+    animation-delay: calc(var(--stagger-base, 0ms) + 140ms);
+  }
+  .today-stagger > :nth-child(n + 4) {
+    animation-delay: calc(var(--stagger-base, 0ms) + 210ms);
+  }
+  .today-stagger .mascot-hop {
+    animation-delay: 120ms;
+  }
+  .mascot-float {
+    animation: mascot-float 5.2s ease-in-out 1s infinite;
+  }
+}
+@keyframes today-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+@keyframes mascot-float {
+  0%,
+  100% {
+    transform: none;
+  }
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   ::before,

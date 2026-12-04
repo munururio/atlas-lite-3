@@ -1,7 +1,7 @@
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
 import { ArrowRight, ChevronDown, ChevronRight, Compass, Info } from 'lucide-react'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Mascot } from '../components/Mascot'
 import { AttemptFollowUp } from '../components/OlympicItems'
@@ -23,6 +23,7 @@ import { daysBetween, formatDay, toDateKey, untilLabel } from '../lib/dateKey'
 import { emptyStateAction, nextAction } from '../lib/nextAction'
 import { etapaContext, etapasOf, type Etapa } from '../lib/roteiro'
 import { presentPlannerMessage } from '../lib/plannerText'
+import { exitThen } from '../lib/motion'
 import { listPt } from '../lib/text'
 import { problemHref } from '../lib/problemRoute'
 import { useRemembered } from '../lib/viewMemory'
@@ -46,7 +47,7 @@ function SecondarySection({ id, title, link, children }: { id: string; title: st
       action={
         <Link
           to={link.to}
-          className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-body-sm text-mute transition-colors hover:text-ink"
+          className="-mr-2 inline-flex h-10 items-center gap-0.5 rounded-full px-2 text-body-sm text-mute transition-colors hover:text-ink active:bg-white/[0.06] active:text-ink"
         >
           {link.label}
           <ChevronRight size={15} aria-hidden />
@@ -163,7 +164,7 @@ function SkillFocus() {
     <SecondarySection id="focus-heading" title="Habilidade em foco" link={{ to: `/habilidade/${focus.skill.id}`, label: 'Ver' }}>
       <Link
         to={`/habilidade/${focus.skill.id}`}
-        className="mt-1 flex items-center gap-4 rounded-card px-1 py-1 transition-colors hover:bg-white/[0.02]"
+        className="mt-1 flex items-center gap-4 rounded-card px-1 py-1 transition-colors hover:bg-white/[0.02] active:bg-white/[0.05] active:duration-75"
         aria-label={`${focus.skill.name}, ${STAGE_LABEL[status.stage]}: ${progress.done} de ${progress.total} atividades do curso concluídas`}
       >
         <OrbitRing
@@ -292,6 +293,22 @@ function PlanCard({ plans }: { plans: Plans }) {
   const action = nextAction(plans)
   /** o problema abre na tela própria (decisão D2), com "Voltar à sessão" e "Próximo da sessão" */
   const openProblem = (problemId: string) => navigate(problemHref(problemId, { from: 'hoje' }))
+  // a saída de Hoje para dentro da aula (o botão principal): a tela sobe um pouco esmaecendo e só então navega
+  // (lib/motion); um segundo toque durante a saída não navega de novo
+  const leaving = useRef(false)
+  const cancelExit = useRef<() => void>(undefined)
+  useEffect(() => () => cancelExit.current?.(), [])
+  const leaveTo = (event: MouseEvent<HTMLElement>, go: () => void) => {
+    event.preventDefault()
+    if (leaving.current) return
+    leaving.current = true
+    cancelExit.current = exitThen(event.currentTarget.closest<HTMLElement>('[data-today-root]'), () => {
+      leaving.current = false
+      go()
+    })
+  }
+  /** clique comum (sem tecla modificadora, botão principal): o resto segue o link como sempre (nova aba etc.) */
+  const plainClick = (event: MouseEvent) => !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
   // em dia de prova a escola vem antes deste cartão; o mascote só aparece quando o cartão abre a tela
   const mascot = !plans.current.blockedDays.some((d) => d.date === plans.today)
 
@@ -352,8 +369,11 @@ function PlanCard({ plans }: { plans: Plans }) {
   const unPending = pending.some((t) => t.kind !== 'desafio' && t.source !== 'review')
   const now = first && describeTask(first)
   const opensHere = first?.kind === 'desafio' && first.source !== 'review'
-  const openFirst = () => {
-    if (first) openProblem(problemIdOf(first))
+  const openFirst = (event: MouseEvent<HTMLElement>) => {
+    if (first) leaveTo(event, () => openProblem(problemIdOf(first)))
+  }
+  const startFirst = (event: MouseEvent<HTMLElement>) => {
+    if (first && plainClick(event)) leaveTo(event, () => navigate(taskHref(first)))
   }
   const ongoing = first?.problem?.role === 'andamento'
 
@@ -387,7 +407,7 @@ function PlanCard({ plans }: { plans: Plans }) {
                 <ArrowRight size={18} aria-hidden />
               </Button>
             ) : (
-              <ButtonLink to={taskHref(first)} variant="primary" size="lg" className="mt-4 w-full" aria-label={`${label}: ${first.title}`}>
+              <ButtonLink to={taskHref(first)} onClick={startFirst} variant="primary" size="lg" className="mt-4 w-full" aria-label={`${label}: ${first.title}`}>
                 {label}
                 <ArrowRight size={18} aria-hidden />
               </ButtonLink>
@@ -490,7 +510,7 @@ function PlanCard({ plans }: { plans: Plans }) {
                   onClick={toggleRoteiro}
                   aria-expanded={expanded}
                   aria-controls="roteiro-lista"
-                  className="mt-4 flex h-11 w-full items-center justify-between gap-2 rounded-full border border-border-control bg-raised px-4 text-body font-semibold text-ink transition-colors hover:bg-raised-hover"
+                  className="mt-4 flex h-11 w-full items-center justify-between gap-2 rounded-full border border-border-control bg-raised px-4 text-body font-semibold text-ink transition-[transform,translate,scale,background-color,color] duration-150 hover:bg-raised-hover active:scale-[0.98] active:bg-raised-hover active:duration-75"
                 >
                   {expanded ? 'Recolher o roteiro' : `Ver o roteiro (${pending.length})`}
                   <ChevronDown size={18} className={cn('shrink-0 transition-transform', expanded && 'rotate-180')} aria-hidden />
@@ -637,7 +657,7 @@ function EtapaBlock({
         aria-expanded={open}
         aria-controls={id}
         aria-label={`${meta.plural}${context ? ` de ${context},` : ''} ${etapa.tasks.length} atividades · ${minutesLabel(minutes)}`}
-        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/[0.025]"
+        className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 text-left transition-colors hover:bg-white/[0.025] active:bg-white/[0.06] active:duration-75"
       >
         <span className="flex size-8 shrink-0 items-center justify-center text-violet-soft" aria-hidden>
           <Icon size={18} strokeWidth={1.8} />
@@ -723,7 +743,7 @@ function PlanNotices({ plans }: { plans: Plans }) {
         onClick={() => setOpen((v) => !v)}
         aria-expanded={open}
         aria-controls="avisos-do-plano"
-        className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line px-4 text-left text-body text-mute transition-colors hover:text-ink"
+        className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line px-4 text-left text-body text-mute transition-[transform,translate,scale,background-color,color] duration-150 hover:text-ink active:scale-[0.98] active:bg-white/[0.04] active:text-ink active:duration-75"
       >
         <Info size={18} className="shrink-0 text-violet-soft" aria-hidden />
         <span id="notices-heading" className="min-w-0 flex-1">
@@ -800,6 +820,21 @@ export default function TodayPage() {
   const [seed] = useState(() => greetingSeed(plans.today))
   const greeting = greetingFor(situationFrom(plans), seed)
   const schoolFirst = plans.current.blockedDays.some((d) => d.date === plans.today)
+  // a entrada escalonada (index.css) só na primeira montagem de uma visita a Hoje: entrar pela barra, por um link ou abrir
+  // o app. Hoje ⇄ Semana e a volta de um problema continuam a visita e já mostram tudo no lugar. A classe sai depois que
+  // a entrada termina, para o que abrir depois (o roteiro do dia sem sessão) aparecer só esmaecendo, como sempre
+  const [entered, setEntered] = useRemembered('hoje.entrada', false, 'visit')
+  const [stagger, setStagger] = useState(!entered)
+  useEffect(() => {
+    if (!entered) setEntered(true)
+  }, [entered, setEntered])
+  // o plano espera o banco: a entrada dos cartões conta a partir dele, não do esqueleto
+  const ready = bank.status !== 'loading'
+  useEffect(() => {
+    if (!stagger || !ready) return
+    const done = setTimeout(() => setStagger(false), 1000)
+    return () => clearTimeout(done)
+  }, [stagger, ready])
   const plan =
     bank.status === 'ready' ? (
       <PlanCard plans={plans} />
@@ -818,11 +853,11 @@ export default function TodayPage() {
 
   return (
     <Page width="wide">
-      <div className={TODAY_FRAME}>
+      <div className={TODAY_FRAME} data-today-root="">
         <TodayHeader date={formatToday()} title={bank.status === 'ready' ? greeting : 'Seu treino de hoje'} compact={greeting.length > 32} stable />
 
         <div className={cn(TODAY_COLUMNS, 'mt-3')}>
-          <div className="flex flex-col gap-5">
+          <div className={cn('flex flex-col gap-5', stagger && 'today-stagger')}>
             {/* véspera ou dia de prova: a escola vem antes da matemática */}
             {schoolFirst ? (
               <>
@@ -844,7 +879,7 @@ export default function TodayPage() {
             {bank.status === 'ready' && <PlanNotices plans={plans} />}
           </div>
 
-          <aside className="mt-8 space-y-7 empty:hidden lg:mt-6">
+          <aside className={cn('mt-8 space-y-7 empty:hidden lg:mt-6', stagger && 'today-stagger [--stagger-base:140ms]')}>
             <UpcomingExams />
             <Reviews />
             {bank.status === 'ready' && <SkillFocus />}
