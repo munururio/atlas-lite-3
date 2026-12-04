@@ -16,7 +16,8 @@
     "bank:links": "node scripts/bank/links.mjs",
     "bank:test": "node --test scripts/bank/*.check.mjs",
     "pwa:icons": "node scripts/pwa/icons.mjs",
-    "apk:sync": "npm run build && cap sync android",
+    "apk:sync": "npm run build && cap sync android && npm run apk:assets",
+    "apk:assets": "node scripts/apk/res.mjs",
     "apk:open": "cap open android"
   },
   "dependencies": {
@@ -31,6 +32,7 @@
     "@capacitor/android": "8.6.3",
     "@capacitor/cli": "8.6.3",
     "@capacitor/core": "8.6.3",
+    "@capacitor/splash-screen": "8.0.2",
     "@firebase/rules-unit-testing": "6.0.0",
     "@playwright/test": "1.64.1",
     "@tailwindcss/vite": "^4.3.3",

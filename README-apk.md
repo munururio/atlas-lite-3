@@ -42,7 +42,26 @@ Se um dia você apagar a pasta `android/`, rode este comando de novo.
 npm run apk:sync
 ```
 
-Isso é o mesmo que `npm run build` seguido de `npx cap sync android`.
+Isso é o mesmo que `npm run build`, depois `npx cap sync android` e por fim `npm run apk:assets` (o ícone e o splash, abaixo).
+
+### Ícone e splash (o mascote)
+
+O `npm run apk:assets` desenha o ícone do launcher e o splash de abertura com o mascote da home (o planeta laranja com rostinho e anel lilás, de `scripts/pwa/mascote.mjs`) e grava em `android/app/src/main/res/`:
+
+- **Ícone:** o adaptive (mascote na frente, noite índigo atrás), o temático do Android 13+ (silhueta do planeta com o anel, de uma cor só, que segue as cores do tema) e os legados quadrado e redondo, em todas as densidades (`mipmap-mdpi` até `mipmap-xxxhdpi`).
+- **Splash:** no Android 12+, noite índigo com o mascote no centro (o tema de abertura em `values/styles.xml` passa a apontar para a cor e o ícone novos). No Android 11 para trás, a imagem cheia `splash.png` em retrato e paisagem.
+
+Como o `apk:sync` já roda no fim, você normalmente não precisa chamá-lo à parte. Rode sozinho se recriar a pasta `android/` ou se só quiser atualizar o ícone:
+
+```bash
+npm run apk:assets
+```
+
+Ele pode rodar quantas vezes quiser: sobrescreve os mesmos arquivos e não repete o ajuste do `styles.xml`. Se a pasta `android/` ainda não existir, ele avisa e para: rode o passo 3 antes.
+
+Ao abrir o app, o splash fica 0,4 s na tela e some num fade de 0,25 s, sem spinner. Isso é configurado em `capacitor.config.ts` (`plugins.SplashScreen`), pelo plugin `@capacitor/splash-screen`, que o `npx cap sync` instala no projeto Android sozinho.
+
+> Depois de instalar por cima, o launcher pode continuar mostrando o ícone antigo por um tempo (cache do launcher). Reiniciar o celular resolve.
 
 ## 5. Abrir no Android Studio
 
@@ -83,14 +102,13 @@ Opcional: aumente `versionCode` e `versionName` em `android\app\build.gradle` pa
 
 - Os dados do Atlas no APK ficam no armazenamento do próprio app, separados da versão web. **Não há sincronização** entre os dois.
 - Desinstalar o app apaga os dados dele.
-- Os scripts `apk:*` e o `capacitor.config.ts` são as únicas peças do Capacitor no repositório. Os ícones do manifest (`public/icons/`) são gerados por `npm run pwa:icons`, sem dependências.
+- Os scripts `apk:*` e o `capacitor.config.ts` são as únicas peças do Capacitor no repositório, junto com o plugin `@capacitor/splash-screen`.
+- O desenho do ícone fica em `scripts/pwa/mascote.mjs`: são as formas do mascote da home (`src/assets/mascote.svg`) sem braços, lápis e brilhinhos, com o anel um pouco mais justo para o planeta ficar grande no ícone. O `npm run pwa:icons` gera, sem dependências, os ícones do PWA (`public/icons/`), o `public/favicon.svg` e as artes-mestre em `assets/` (`icon-only`, `icon-foreground`, `icon-background` e `splash`, no formato do `@capacitor/assets`). Rode de novo só se o desenho ou as cores mudarem, e depois o `npm run apk:assets` para levar ao Android.
 
 ## O que falta pra ficar nativo de verdade (próximos PRs)
 
-Este PR é só a base: o APK abre e funciona offline. Ainda faltam:
+O APK abre, funciona offline e já tem o ícone e o splash com o mascote. Ainda faltam:
 
-- **Ícone adaptive do launcher:** hoje o ícone na tela inicial é o padrão do Capacitor. Falta gerar o ícone adaptive (camadas de frente e fundo, `mipmap-*`) com o desenho do Atlas.
-- **Splash:** a tela de abertura ainda é a padrão do Capacitor. Falta trocá-la pela noite índigo com a marca, usando a API de splash do Android 12+ e o `@capacitor/splash-screen` para escondê-la quando o app estiver pronto.
 - **Barras do sistema:** falta a cor da barra de status e da barra de navegação. O Android 15+ força o modo de borda a borda, então é preciso conferir no aparelho as margens seguras (`safe-area`).
 - **Transições nativas:** falta animar a troca de telas (View Transitions na WebView) e dar resposta tátil (`@capacitor/haptics`) nas ações principais.
 - **Botão voltar do Android:** hoje ele segue o histórico da WebView e fecha o app na raiz. Falta tratá-lo com o `@capacitor/app` (fechar painéis e folhas antes de voltar de tela).

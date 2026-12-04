@@ -4,7 +4,6 @@
   "description": "Atlas — organize seus estudos de matemática por aulas.",
   "lang": "pt-BR",
   "dir": "ltr",
-  "id": "/atlas",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
