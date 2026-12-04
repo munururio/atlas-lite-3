@@ -44,7 +44,7 @@ const stageAnimations = (page: Page) =>
  */
 const recordStage = (page: Page) =>
   page.evaluate(() => {
-    const w = window as unknown as { __stage: { props: string[]; duration: number; hash: string }[]; __skeleton: number }
+    const w = window as unknown as { __stage: { props: string[]; duration: number; hash: string; from: string }[]; __skeleton: number }
     w.__stage = []
     w.__skeleton = 0
     const seen = new WeakSet<Animation>()
@@ -55,7 +55,9 @@ const recordStage = (page: Page) =>
         seen.add(a)
         const effect = a.effect as KeyframeEffect
         const props = [...new Set(effect.getKeyframes().flatMap((f) => Object.keys(f).filter((k) => !['offset', 'computedOffset', 'easing', 'composite'].includes(k))))].sort()
-        w.__stage.push({ props, duration: Number(effect.getTiming().duration), hash: location.hash })
+        // o deslocamento de partida (PR3 do APK): o lado de onde a tela entra
+        const from = String(effect.getKeyframes()[0]?.transform ?? 'none')
+        w.__stage.push({ props, duration: Number(effect.getTiming().duration), hash: location.hash, from })
       }
       const skeleton = document.querySelector<HTMLElement>('[role="status"][aria-label="Carregando"]')
       if (skeleton && Number(getComputedStyle(skeleton).opacity) > 0.05) w.__skeleton++
@@ -63,7 +65,7 @@ const recordStage = (page: Page) =>
     }
     requestAnimationFrame(tick)
   })
-const recorded = (page: Page) => page.evaluate(() => (window as unknown as { __stage: { props: string[]; duration: number; hash: string }[] }).__stage)
+const recorded = (page: Page) => page.evaluate(() => (window as unknown as { __stage: { props: string[]; duration: number; hash: string; from: string }[] }).__stage)
 const skeletonFrames = (page: Page) => page.evaluate(() => (window as unknown as { __skeleton: number }).__skeleton)
 /**
  * As transições que o palco começou por causa de UMA navegação (ponto 3): marca o registro logo antes de navegar e só
@@ -101,7 +103,7 @@ const startSampling = (page: Page) =>
   })
 const sampled = (page: Page) => page.evaluate(() => (window as unknown as { __pr5b: { stage: number; shell: number; frames: number } }).__pr5b)
 
-test('abas em sequência rápida: uma transição por vez, curta, só opacidade, sem animar o recipiente nem piscar o carregamento', async ({ page }) => {
+test('abas em sequência rápida: uma transição por vez, curta, só opacidade e transform, sem animar o recipiente nem piscar o carregamento', async ({ page }) => {
   const errors = await open(page)
   await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
   // cada aba uma vez, para as telas sob demanda já terem chegado
@@ -123,11 +125,14 @@ test('abas em sequência rápida: uma transição por vez, curta, só opacidade,
   // contado a cada quadro desde o primeiro toque (achado 8): nenhum quadro com o esqueleto à vista
   expect(await skeletonFrames(page), 'sem esqueleto de carregamento piscando em nenhum quadro').toBe(0)
 
-  // a transição de uma troca de aba: exigida (até um teto de espera), só opacidade, ≤ 250 ms
+  // a transição de uma troca de aba: exigida (até um teto de espera), ≤ 250 ms
   const tabMotions = await stageMotionsOf(page, () => tab(page, 'Treinar').click(), /^#\/treinar$/)
   expect(tabMotions.length, 'a troca de aba tem exatamente uma transição').toBe(1)
   expect(tabMotions[0].duration).toBeLessThanOrEqual(250)
-  expect(tabMotions[0].props).toEqual(['opacity'])
+  // substituição declarada (PR3 do APK, transições nativas): "só opacidade" vira "opacidade e um deslize horizontal
+  // pequeno do lado da aba" — Hoje → Treinar, a aba à direita, entra da direita (tests/e2e/transicoes-nativas.e2e.ts)
+  expect(tabMotions[0].props).toEqual(['opacity', 'transform'])
+  expect(tabMotions[0].from).toMatch(/^translateX\((?:[1-9]|1\d|20)px\)$/)
   // e, terminada, nada fica aplicado no palco
   expect(await stageAnimations(page)).toEqual([])
   expect(await page.locator('[data-page-stage]').evaluate((el) => getComputedStyle(el).transform)).toBe('none')
@@ -178,7 +183,7 @@ test('achado 6: Treinar → Hoje → Semana sem esperar assentar: a Semana não 
   expect(Math.max(...frames), 'nenhum quadro da Semana com transição').toBe(0)
 })
 
-test('abrir a questão entra com um movimento curto; voltar só esmaece e devolve a lista no mesmo ponto', async ({ page }) => {
+test('abrir a questão entra com um movimento curto; voltar volta da esquerda e devolve a lista no mesmo ponto', async ({ page }) => {
   await open(page, '/#/treinar?busca=vestibular', empty)
   const cards = page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / })
   await expect(cards.first()).toBeVisible()
@@ -199,7 +204,8 @@ test('abrir a questão entra com um movimento curto; voltar só esmaece e devolv
   expect(entering.length, 'abrir o detalhe tem exatamente uma transição').toBe(1)
   expect(entering[0].duration).toBeLessThanOrEqual(250)
   // 8ª rodada (substituição declarada): a entrada do detalhe esmaece sem deslocamento, para um toque começado durante
-  // ela terminar no mesmo alvo (ver "nada se move sob o dedo" abaixo)
+  // ela terminar no mesmo alvo (ver "nada se move sob o dedo" abaixo). PR3 do APK: aberta pelo cartão, a questão
+  // continua só esmaecendo no palco — quem se move é o cartão crescendo até o cabeçalho (transicoes-nativas.e2e.ts)
   expect(entering[0].props, 'abrir o detalhe: só esmaecer').toEqual(['opacity'])
 
   const back = await stageMotionsOf(page, async () => {
@@ -207,7 +213,10 @@ test('abrir a questão entra com um movimento curto; voltar só esmaece e devolv
     await expect(title(page, 'Banco olímpico')).toBeVisible()
   }, /^#\/treinar\?busca=vestibular$/)
   expect(back.length, 'voltar tem exatamente uma transição').toBe(1)
-  expect(back[0].props, 'voltar só esmaece: nada que mexa na posição que a lista devolve').toEqual(['opacity'])
+  // substituição declarada (PR3 do APK, transições nativas): "voltar só esmaece" vira "voltar esmaece e desliza da
+  // esquerda, só na horizontal" — nada que mexa na altura que a lista devolve (a asserção do mesmo ponto, abaixo, segue)
+  expect(back[0].props, 'voltar: esmaece e volta da esquerda').toEqual(['opacity', 'transform'])
+  expect(back[0].from, 'só na horizontal, da esquerda').toMatch(/^translateX\(-\d+px\)$/)
   expect(back[0].duration).toBeLessThanOrEqual(250)
   await expect.poll(async () => Math.abs((await at()) - top), { message: 'a lista volta no mesmo ponto (PR5a)', timeout: 8000 }).toBeLessThanOrEqual(2)
 })

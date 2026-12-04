@@ -75,7 +75,7 @@ function ProblemCard({ problem, data }: { problem: OlympicProblem; data: ListDat
   const label = problemLabel(problem)
   return (
     <li data-problem-id={problem.id}>
-      <Card className="p-4">
+      <Card className="p-4" morphSource>
         <div className="flex items-start justify-between gap-3">
           <p className="text-body-lg font-medium leading-snug text-ink">{label}</p>
           <span className="shrink-0 text-caption-lg text-faint">{problem.origin === 'atlas' ? 'Atlas' : 'seu'}</span>

@@ -69,9 +69,16 @@ export function IconButton({
 export const chipClass =
   'inline-flex h-10 shrink-0 items-center gap-2 rounded-full border border-border-control bg-surface/70 px-3.5 text-body-sm font-medium text-mute transition-[transform,translate,scale,background-color,color,border-color] duration-150 hover:text-ink active:scale-[0.97]'
 
-export function Card({ className, children }: { className?: string; children: ReactNode }) {
+export function Card({ className, children, morphSource }: {
+  className?: string
+  children: ReactNode
+  /** a questão aberta por um link dentro deste cartão cresce dele (lib/motion, `morph`) */
+  morphSource?: boolean
+}) {
   return (
-    <div className={cn('rounded-card border border-line/60 bg-surface shadow-card', className)}>{children}</div>
+    <div data-morph-source={morphSource ? '' : undefined} className={cn('rounded-card border border-line/60 bg-surface shadow-card', className)}>
+      {children}
+    </div>
   )
 }
 

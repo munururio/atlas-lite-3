@@ -1,5 +1,6 @@
 import { useCallback } from 'react'
 import { useLocation, useNavigate } from 'react-router'
+import { hintNextPage } from './motion'
 
 /**
  * As quatro abas da barra e as telas abertas a partir de cada uma, que mantêm a aba acesa. A mesma regra decide qual
@@ -32,7 +33,7 @@ export function tabOf(pathname: string): string | undefined {
  * mantém. A `location.key` não serve para isso, porque um `replace` também
  * troca a chave sem criar uma entrada para onde voltar.
  */
-function historyIndex(): number {
+export function historyIndex(): number {
   const idx = (window.history.state as { idx?: unknown } | null)?.idx
   return typeof idx === 'number' ? idx : 0
 }
@@ -61,7 +62,10 @@ export function settleAppBack(locationKey: string) {
   if (appBack && appBack.from !== locationKey) appBack = null
 }
 
-/** Volta no histórico quando há uma tela do app antes desta; senão vai para o destino lógico. */
+/**
+ * Volta no histórico quando há uma tela do app antes desta; senão vai para o destino lógico, trocando a tela no lugar —
+ * e, mesmo sem um retorno no histórico, com a transição de voltar (lib/motion).
+ */
 export function useGoBack(fallback: string) {
   const navigate = useNavigate()
   const { key } = useLocation()
@@ -69,6 +73,9 @@ export function useGoBack(fallback: string) {
     if (historyIndex() > 0) {
       markAppBack(key)
       navigate(-1)
-    } else navigate(fallback, { replace: true })
+    } else {
+      hintNextPage('back')
+      navigate(fallback, { replace: true })
+    }
   }, [navigate, fallback, key])
 }

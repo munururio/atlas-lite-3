@@ -1,11 +1,11 @@
 import { ChartColumn, Route, Sun, Target, type LucideIcon } from 'lucide-react'
-import { Suspense, useLayoutEffect, useRef, type ReactNode } from 'react'
+import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigationType } from 'react-router'
 import { cn } from '../lib/cn'
 import { useEditing, useKeepFocusedVisible } from '../lib/keyboard'
-import { flushAfterRouterScroll } from '../lib/listRestore'
-import { EASE_OUT_SOFT, PAGE_MOTION, pageMotion, reducedMotion } from '../lib/motion'
-import { TAB_PATHS, within } from '../lib/nav'
+import { afterRouterScroll, flushAfterRouterScroll } from '../lib/listRestore'
+import { comparablePath, EASE_OUT_SOFT, morphGhost, noteMorphSource, PAGE_MOTION, pageMotion, reducedMotion, takePageHint } from '../lib/motion'
+import { historyIndex, TAB_PATHS, tabOf, within } from '../lib/nav'
 import { Brand } from './Brand'
 import { SidebarSecondaryNav } from './SecondaryNav'
 import { SheetBackGuard } from './Sheet'
@@ -126,29 +126,68 @@ function AfterRouterScroll() {
 const TAB_ROOTS = TAB_PATHS.map((tab) => tab.to)
 
 /**
- * O palco das telas (PR5b): a tela nova entra com um movimento curto, conforme a navegação (lib/motion: trocar de aba,
- * abrir um detalhe, voltar). Animado pela Web Animations API, sem recriar nada: o palco e o recipiente acima dele são os
- * mesmos de sempre (PR5a). Só uma animação por vez (a anterior é cancelada), só opacidade e transform, sem preencher o
- * fim (nada fica aplicado depois) e nenhuma para quem pediu menos movimento.
+ * O palco das telas (PR5b; transições nativas no PR3 do APK): a tela nova entra com um movimento curto, conforme a
+ * navegação (lib/motion: trocar de aba para um lado ou outro, abrir um detalhe, voltar, entrar na aula pelo Hoje, abrir
+ * a questão crescendo do cartão). Animado pela Web Animations API, sem recriar nada: o palco e o recipiente acima dele
+ * são os mesmos de sempre (PR5a). Só uma animação por vez (a anterior é cancelada), só opacidade e transform, sem
+ * preencher o fim (nada fica aplicado depois) e nenhuma para quem pediu menos movimento. Enquanto a tela entra, o palco
+ * não recebe toques (`data-page-moving`): nada desliza sob um toque que começou no meio da entrada.
  */
 function PageStage({ children }: { children: ReactNode }) {
   const { pathname } = useLocation()
   const navigationType = useNavigationType()
   const stage = useRef<HTMLDivElement>(null)
   const previous = useRef<string | null>(null)
+  const previousIndex = useRef(0)
   const running = useRef<Animation | null>(null)
+  const ghost = useRef<{ animation: Animation | null; unschedule: () => void } | null>(null)
+  // o cartão de onde a questão vai abrir: anotado no toque, antes de o link navegar (um ouvinte só, para a lista toda)
+  useEffect(() => {
+    document.addEventListener('click', noteMorphSource, { capture: true })
+    return () => document.removeEventListener('click', noteMorphSource, { capture: true })
+  }, [])
   useLayoutEffect(() => {
-    const motion = pageMotion(previous.current, pathname, navigationType, TAB_ROOTS)
+    // a posição no histórico diz se um POP foi para trás (Voltar) ou para a frente (o Avançar do navegador)
+    const index = historyIndex()
+    const from = previous.current
+    const hint = from === null ? null : takePageHint()
+    let motion = pageMotion(from, pathname, navigationType, { tabRoots: TAB_ROOTS, tabOf, forward: index > previousIndex.current, hint: hint?.hint })
     previous.current = pathname
+    previousIndex.current = index
     const element = stage.current
     // a transição anterior nunca passa para a tela seguinte: cancela também quando esta não tem transição (Hoje ⇄
     // Semana logo depois de trocar de aba)
     running.current?.cancel()
     running.current = null
+    ghost.current?.unschedule()
+    ghost.current?.animation?.cancel()
+    ghost.current = null
+    if (element) delete element.dataset.pageMoving
     if (motion === 'none' || !element || typeof element.animate !== 'function' || reducedMotion()) return
-    const { keyframes, duration } = PAGE_MOTION[motion]
+    // a questão cresce do cartão só se ela é mesmo o destino do cartão tocado e já está na tela; senão, entra como um
+    // detalhe qualquer
+    const morph = hint?.morph
+    const target = motion === 'morph' ? element.querySelector<HTMLElement>('[data-morph-target]') : null
+    if (motion === 'morph' && (!morph || !target || morph.path !== comparablePath(pathname))) motion = 'enter'
+    const { keyframes, duration, easing = EASE_OUT_SOFT } = PAGE_MOTION[motion]
     // sem `fill`: terminada, nada fica aplicado (nem transform, que mudaria medidas e o posicionamento de filhos)
-    running.current = element.animate(keyframes, { duration, easing: EASE_OUT_SOFT })
+    const animation = element.animate(keyframes, { duration, easing })
+    running.current = animation
+    element.dataset.pageMoving = ''
+    const settle = () => {
+      if (running.current !== animation) return
+      running.current = null
+      delete element.dataset.pageMoving
+    }
+    animation.finished.then(settle, settle)
+    if (motion === 'morph' && morph && target) {
+      // medido depois da rolagem do roteador (a questão abre no topo), no mesmo commit, antes de pintar
+      const landing: { animation: Animation | null; unschedule: () => void } = { animation: null, unschedule: () => {} }
+      landing.unschedule = afterRouterScroll(() => {
+        landing.animation = morphGhost(morph, target)
+      })
+      ghost.current = landing
+    }
   }, [pathname, navigationType])
   return (
     <div ref={stage} data-page-stage="">
@@ -170,7 +209,9 @@ export function AppShell() {
       <Sidebar />
       <main
         className={cn(
-          'w-full px-5 pt-[calc(env(safe-area-inset-top)+var(--spacing-safe-inset))] md:px-10 md:pt-10',
+          // `overflow-x: clip`: a tela que entra deslizando não abre rolagem lateral (e, sem virar um contêiner de
+          // rolagem, não muda nada para o `sticky` dos rodapés)
+          'w-full overflow-x-clip px-5 pt-[calc(env(safe-area-inset-top)+var(--spacing-safe-inset))] md:px-10 md:pt-10',
           // a reserva do fim da página: a altura da barra de baixo + o safe-area-inset (uma vez) + respiro; nas telas
           // imersivas, só o inset + respiro, que o rodapé fixo delas (resolução, aula) ocupa quando existe (PR5b). Com o
           // teclado aberto, mais o que ele cobre: o último campo da página consegue subir acima dele (lib/keyboard)

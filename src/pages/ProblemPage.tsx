@@ -144,7 +144,8 @@ function ProblemScreen({ action }: { action?: ReturnType<typeof nextAction> }) {
       </div>
 
       <section aria-label={label} className="mt-4">
-        <header className="relative overflow-hidden rounded-card border border-line/60 bg-surface p-5 shadow-card md:p-7">
+        {/* o cartão tocado no Treinar ou na habilidade cresce até aqui (lib/motion, `morph`) */}
+        <header data-morph-target="" className="relative overflow-hidden rounded-card border border-line/60 bg-surface p-5 shadow-card md:p-7">
           {/* brilho discreto atrás da ilustração: só decoração */}
           <span aria-hidden className="pointer-events-none absolute -right-16 -top-20 size-64 rounded-full bg-violet/15 blur-3xl" />
           <div className="relative flex items-start gap-4">

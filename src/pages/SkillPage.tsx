@@ -253,7 +253,7 @@ function SkillPageContent() {
           </Link>
         </div>
         {bank.status !== 'ready' ? <BankStatus /> : next ? (
-          <Card className="mt-3 p-4">
+          <Card className="mt-3 p-4" morphSource>
             <p data-testid="next-challenge-title" className="text-body-lg font-medium text-ink">{problemLabel(next.problem)}</p>
             <div className="mt-1.5">
               <DifficultyDots value={next.problem.difficulty} />
