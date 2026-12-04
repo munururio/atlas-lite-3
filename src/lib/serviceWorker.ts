@@ -144,6 +144,34 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
     })
   })
 
+  /*
+   * O service worker pode ter assumido a página antes deste código rodar (ex.: outra aba ativou uma versão nova
+   * enquanto o JS desta carregava), sem controllerchange para ouvir: compara a versão do controlador atual. Se diverge,
+   * ou o documento é mais novo (veio da rede; a versão dele está para instalar, e offer() troca sem aviso) ou é mais
+   * velho: sem versão a caminho, avisa.
+   */
+  const checkStale = (reg: ServiceWorkerRegistration) => {
+    void askVersion(container.controller).then((version) => {
+      if (!version || version === build || applying) return
+      reg
+        .update()
+        .catch(() => {})
+        .then(async () => {
+          if (applying) return
+          const pending = reg.installing || reg.waiting
+          if (pending) {
+            // quando instalar, offer() decide; se a instalação falhar, o documento continua velho: avisa
+            pending.addEventListener('statechange', () => {
+              if (pending.state === 'redundant' && !applying) hooks.onUpdateReady(reload)
+            })
+            return
+          }
+          const current = await askVersion(container.controller)
+          if (current && current !== build && !applying) hooks.onUpdateReady(reload)
+        })
+    })
+  }
+
   const watch = (reg: ServiceWorkerRegistration) => {
     const track = (worker: ServiceWorker | null) => {
       if (!worker) return
@@ -161,6 +189,8 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
     reg.addEventListener('updatefound', () => track(reg.installing))
     // uma versão pode ter entrado em espera entre a abertura e o load (instalada por outra aba)
     if (reg.waiting) offer(reg.waiting)
+
+    checkStale(reg)
 
     let lastCheck = env.now()
     env.doc.addEventListener('visibilitychange', () => {
@@ -181,7 +211,11 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
   // depois do load: registra (ou confere a versão do sw.js) sem disputar banda com a abertura do app
   env.onLoad(() => {
     // `reg` pode vir vazio quando o navegador bloqueia service workers (ex.: política do navegador, automação)
-    container.register(SW_URL, { scope: env.scope }).then((reg: ServiceWorkerRegistration | undefined) => reg && watch(reg), () => {})
+    container.register(SW_URL, { scope: env.scope }).then(
+      (reg: ServiceWorkerRegistration | undefined) => reg && watch(reg),
+      // sem rede o registro pode falhar; o registro que já existe ainda serve para avisar de versão divergente
+      () => ownRegistration().then((reg) => reg && watch(reg), () => {}),
+    )
   })
 }
 

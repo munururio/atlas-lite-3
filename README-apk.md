@@ -116,8 +116,8 @@ A versão web (Vercel) abre sem rede depois da primeira visita. Quem faz isso é
 - **Documento** (abrir ou recarregar o app): primeiro a rede, com prazo de 3 s. Online, você sempre recebe o `index.html` publicado mais recente, e o login da Vercel continua valendo. Sem rede (ou com rede travada), o service worker serve o `index.html` do cache. Depois de cada abertura online, o service worker confere o pré-cache e baixa de novo o que faltar (por exemplo, se o cache foi apagado à mão).
 - **Arquivos de `assets/`:** cache primeiro. O nome deles tem hash e o conteúdo nunca muda, então qualquer versão guardada desta pasta serve.
 - **Ícones, manifest e `index.html`:** cache primeiro, só do cache da versão ativa, com atualização em segundo plano. O `index.html` só é gravado se tiver a marca da versão ativa: um pedido comum que traga o documento de um deploy novo não entra no cache da versão atual.
-- **Figuras:** cache primeiro, com atualização em segundo plano. Se a versão ativa ainda não tem a figura, vale a guardada por uma versão anterior que ainda está retida. Assim, uma figura vista online abre offline mesmo depois de uma atualização.
-- **Só o que é do tipo certo vai para o cache:** JS tem que chegar como JavaScript, CSS como CSS, e assim por diante. O tipo é comparado exatamente, sem parâmetros: `text/javascript+html` não conta como JS. Se o servidor responder com o HTML da SPA no lugar de um arquivo, mesmo com 200, nada é gravado. Na instalação, isso derruba a versão nova inteira, que é tentada de novo depois, e a versão atual continua funcionando. O pré-cache sempre revalida com o servidor (`cache: 'no-cache'`), então uma resposta recusada que ficou no cache HTTP não bloqueia a próxima tentativa.
+- **Figuras:** cache primeiro, com atualização em segundo plano. Se a versão ativa ainda não tem a figura, vale a da versão retida mais nova que a tenha. Assim, uma figura vista online abre offline mesmo depois de uma atualização. Quando ela é servida offline a partir de uma versão anterior, a cópia passa para o cache da versão ativa e sobrevive à próxima limpeza.
+- **Só o que é do tipo certo vai para o cache:** JS tem que chegar como JavaScript, CSS como CSS, e assim por diante. O tipo é comparado exatamente, sem parâmetros: `text/javascript+html` não conta como JS. Uma resposta com dois cabeçalhos `Content-Type` também é recusada, porque o navegador usa o último e ele pode ser HTML. Se o servidor responder com o HTML da SPA no lugar de um arquivo, mesmo com 200, nada é gravado. Na instalação, isso derruba a versão nova inteira, que é tentada de novo depois, e a versão atual continua funcionando. O pré-cache sempre revalida com o servidor (`cache: 'no-cache'`), então uma resposta recusada que ficou no cache HTTP não bloqueia a próxima tentativa.
 - **Instalação recusada não apaga cache em uso:** se a reinstalação de uma versão falhar (por exemplo, num rollback), ela só apaga o cache que ela mesma criou. O cache que uma aba antiga ainda usa fica.
 - **Gravar no cache nunca atrasa nem derruba a resposta:** a página recebe o que o servidor mandou, e a gravação acontece em segundo plano. Se o navegador recusar a gravação (por exemplo, com `Vary: *`), o pedido funciona do mesmo jeito.
 - **Cada pasta é independente:** cópias do Atlas em pastas diferentes da mesma origem (por exemplo, `/atlas/` e `/preview/`) têm caches e registros separados, e uma não apaga nada da outra. Um cache só pertence à pasta se o nome dele for exatamente `atlas-shell:<pasta>:<hash de 12 dígitos>`, então `/atlas/` não toca no de `/atlas/:lab/`.
@@ -130,7 +130,7 @@ A versão web (Vercel) abre sem rede depois da primeira visita. Quem faz isso é
 3. **Se você ignorar o aviso:** a versão em espera assume na **próxima abertura** do app, logo no início. Se o documento aberto já é da versão nova (o caso comum, porque online ele vem da rede), a troca é invisível. Se não é (você abriu offline e o documento veio do cache antigo), a tela recarrega uma vez, já na versão nova.
 4. **App aberto por muito tempo** (no celular, em segundo plano): ao voltar para ele, o app confere se há versão nova, no máximo a cada 30 minutos.
 5. **Outra aba trocou a versão:** a aba antiga não recarrega sozinha. Ela recebe o mesmo aviso e continua funcionando, mesmo offline e mesmo depois de várias versões novas. Cada aba avisa ao service worker de que versão é o documento dela, e o cache dessa versão só é apagado quando nenhuma aba aberta o usa mais. O cache da versão imediatamente anterior também fica, como margem.
-6. **Deploy durante a primeira visita:** se o service worker que assume a página for de outra versão que a do documento aberto, aparece o mesmo aviso.
+6. **Deploy durante a primeira visita:** se o service worker que assume a página for de outra versão que a do documento aberto, aparece o mesmo aviso. Isso vale também quando ele assumiu antes de o app começar a rodar: na abertura, o app compara a própria versão com a do service worker. Se forem diferentes e a versão do documento não estiver para instalar, aparece o aviso.
 7. **Versão em espera sem aviso na tela:** o aviso aparece de novo sempre que a versão em espera é encontrada: depois do load (se ela entrou em espera enquanto o app abria) e ao voltar para o app (por exemplo, um PWA que o iOS deixou suspenso).
 
 Resultado: online, abrir ou recarregar já traz a versão publicada. Offline, a versão nova entra assim que tiver sido baixada. Ninguém fica preso numa versão velha.
@@ -141,10 +141,10 @@ Resultado: online, abrir ou recarregar já traz a versão publicada. Offline, a 
 
 Os testes e2e rodam com o service worker bloqueado (`serviceWorkers: 'block'` no `playwright.config.ts`), para o `page.route` dos roteiros continuar valendo. A suíte `tests/e2e/offline-sw.e2e.ts` liga o service worker e testa o modo offline, os dois caminhos da atualização e a guarda do APK. Também testa:
 
-- a instalação recusada quando o servidor manda HTML no lugar de JS (com tipo HTML ou `text/javascript+html`, e com `max-age`);
+- a instalação recusada quando o servidor manda HTML no lugar de JS (com tipo HTML, com `text/javascript+html` ou com dois `Content-Type`, sempre com `max-age`);
 - a aba antiga offline depois de duas versões;
 - o manifest da versão nova;
-- a figura offline depois de uma atualização;
+- a figura offline depois de uma atualização (a cópia mais nova, e a promovida ao cache ativo);
 - o `index.html` de outro deploy fora do cache;
 - o rollback recusado;
 - pastas separadas na mesma origem, inclusive `/atlas/:lab/`;

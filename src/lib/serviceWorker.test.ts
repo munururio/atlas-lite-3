@@ -43,8 +43,11 @@ class FakeRegistration {
     this.installing = worker
     this.listeners.forEach((fn) => fn())
   }
+  /** o que a conferência de versão nova encontra (ex.: chama found com o worker novo) */
+  onUpdate: (() => void) | undefined
   update() {
     this.updates++
+    this.onUpdate?.()
     return Promise.resolve()
   }
   unregister() {
@@ -248,13 +251,16 @@ describe('fluxo de atualização', () => {
   })
 
   it('o documento aberto já é da versão nova (veio da rede): troca sem aviso e sem recarregar', async () => {
-    const sw = new FakeContainer(new FakeRegistration())
+    const reg = new FakeRegistration()
+    const sw = new FakeContainer(reg)
     sw.controller = new FakeWorker('v1', 'activated')
+    // a conferência de versão nova acha o sw.js do deploy de que o documento veio
+    const next = new FakeWorker('v2', 'installing')
+    reg.onUpdate = () => reg.found(next)
     const t = setup({ build: 'v2', sw })
     t.start()
     await settle()
-    const next = new FakeWorker('v2', 'installing')
-    sw.registration!.found(next)
+    expect(t.onUpdateReady).not.toHaveBeenCalled()
     next.setState('installed')
     await settle()
     expect(t.onUpdateReady).not.toHaveBeenCalled()
@@ -294,6 +300,42 @@ describe('fluxo de atualização', () => {
     sw.changeController(waiting)
     await settle()
     expect(t.env.reload).not.toHaveBeenCalled()
+  })
+
+  it('o service worker já assumira a página antes do app rodar, com outra versão e nada a caminho: avisa', async () => {
+    const sw = new FakeContainer(new FakeRegistration())
+    sw.controller = new FakeWorker('v2', 'activated')
+    const t = setup({ build: 'v1', sw })
+    t.start()
+    await settle()
+    expect(sw.registration!.updates, 'confere antes se a versão do documento está a caminho').toBe(1)
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+    t.onUpdateReady.mock.calls[0][0]()
+    expect(t.env.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('o mesmo, sem rede para registrar: o registro existente ainda serve para avisar', async () => {
+    const sw = new FakeContainer(new FakeRegistration())
+    sw.controller = new FakeWorker('v2', 'activated')
+    sw.register = () => Promise.reject(new TypeError('Failed to fetch')) as unknown as Promise<FakeRegistration>
+    const t = setup({ build: 'v1', sw })
+    t.start()
+    await settle()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+  })
+
+  it('controlador de outra versão com a versão do documento instalando: não avisa; se a instalação falhar, avisa', async () => {
+    const reg = new FakeRegistration()
+    const sw = new FakeContainer(reg)
+    sw.controller = new FakeWorker('v1', 'activated')
+    const next = new FakeWorker('v2', 'installing')
+    reg.onUpdate = () => reg.found(next)
+    const t = setup({ build: 'v2', sw })
+    t.start()
+    await settle()
+    expect(t.onUpdateReady).not.toHaveBeenCalled()
+    next.setState('redundant')
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
   })
 
   it('outra aba trocou a versão: esta não recarrega sozinha, recebe o aviso', async () => {

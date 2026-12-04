@@ -1,4 +1,4 @@
-import { readdirSync } from 'node:fs'
+import { readdirSync, readFileSync } from 'node:fs'
 import { readFile } from 'node:fs/promises'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -96,7 +96,8 @@ const assetNamed = (prefix: string) => {
 
 interface Forged {
   status?: number
-  headers?: Record<string, string>
+  /** um valor em lista sai como cabeçalhos repetidos */
+  headers?: Record<string, string | string[]>
   body?: string | Buffer
 }
 
@@ -249,11 +250,17 @@ test('atualização: aviso ignorado, a versão em espera assume na próxima aber
   }
 })
 
-// o HTML da SPA no URL do JS de entrada da versão nova, com 200: com o tipo de HTML e com um tipo que só parece JS
-// ("text/javascript+html", que o navegador recusa para módulos). Com max-age, para a resposta recusada ficar no cache
-// HTTP: a tentativa seguinte tem de consultar o servidor de novo
-for (const contentType of ['text/html; charset=utf-8', 'text/javascript+html']) {
-  test(`pré-cache: HTML com 200 e "${contentType}" no lugar de um JS derruba a instalação; corrigido, a versão entra inteira`, async ({ page }) => {
+// o HTML da SPA no URL do JS de entrada da versão nova, com 200: com o tipo de HTML, com um tipo que só parece JS
+// ("text/javascript+html", que o navegador recusa para módulos) e com dois cabeçalhos Content-Type (o navegador usa o
+// último, text/html). Com max-age, para a resposta recusada ficar no cache HTTP: a tentativa seguinte tem de consultar
+// o servidor de novo
+const POISONED_TYPES: { label: string; contentType: string | string[] }[] = [
+  { label: 'text/html', contentType: 'text/html; charset=utf-8' },
+  { label: 'text/javascript+html', contentType: 'text/javascript+html' },
+  { label: 'dois Content-Type (JS e depois HTML)', contentType: ['text/javascript; charset=utf-8', 'text/html'] },
+]
+for (const { label, contentType } of POISONED_TYPES) {
+  test(`pré-cache: HTML com 200 e ${label} no lugar de um JS derruba a instalação; corrigido, a versão entra inteira`, async ({ page }) => {
     let next: string | null = null
     let poisoned = false
     const errors: string[] = []
@@ -423,6 +430,95 @@ test('figuras: a vista online numa versão abre offline depois que a versão nov
 
     await context.setOffline(true)
     expect(await loadFigure(), 'offline, a figura sai do cache da versão anterior').toBe(200)
+  } finally {
+    await site.close()
+  }
+})
+
+// figura de teste e uma "versão nova" dela (outra imagem no mesmo URL, de tamanho diferente)
+const FIGURE = 'figuras/modelo/p-23.png'
+const FIGURE_V2 = readFileSync(path.join(DIST, 'figuras/modelo/p-45.png'))
+const FIGURE_V1_SIZE = readFileSync(path.join(DIST, FIGURE)).length
+
+/** Pede a figura pela página: status e tamanho (0 se o pedido falhar). */
+const loadFigureFrom = (page: Page) =>
+  page.evaluate(async (url) => {
+    try {
+      const res = await fetch(url)
+      return { status: res.status, size: (await res.blob()).size }
+    } catch {
+      return { status: 0, size: 0 }
+    }
+  }, FIGURE)
+
+/** Tamanho da figura guardada num cache (0 se não estiver lá). */
+const cachedFigureSize = (page: Page, name: string) =>
+  page.evaluate(
+    async ([n, url]) => {
+      const res = await (await caches.open(n)).match(url)
+      return res ? (await res.blob()).size : 0
+    },
+    [name, FIGURE] as const,
+  )
+
+test('figuras: sem a figura na versão ativa, vale a cópia da versão retida mais nova, não a mais velha', async ({ context, page }) => {
+  expect(FIGURE_V2.length).not.toBe(FIGURE_V1_SIZE)
+  let next: string | null = null
+  const site = await serveSite({
+    version: () => next,
+    forge: (rel) => (rel === FIGURE && next ? { headers: { 'content-type': 'image/png' }, body: FIGURE_V2 } : undefined),
+  })
+  try {
+    // aba A fica aberta na versão do build (o cache de A fica retido); a outra aba vê a figura em A
+    const build = await openControlled(page, site.url())
+    const other = await context.newPage()
+    await openControlled(other, site.url())
+    expect((await loadFigureFrom(other)).size).toBe(FIGURE_V1_SIZE)
+
+    // B publica a figura atualizada; aberta online em B, a cópia nova vai para o cache de B
+    next = 'b3b3b3b3b3b3'
+    expect(await checkForUpdate(other)).toBe('waiting')
+    await acceptUpdate(other)
+    await loadFigureFrom(other)
+    await expect.poll(() => cachedFigureSize(other, shellCache('/', next!))).toBe(FIGURE_V2.length)
+
+    // C não tem a figura; A (aba aberta) e B (anterior) ficam retidos
+    next = 'c3c3c3c3c3c3'
+    expect(await checkForUpdate(other)).toBe('waiting')
+    await acceptUpdate(other)
+    expect(await cacheNames(other)).toEqual(expect.arrayContaining([shellCache('/', build), shellCache('/', 'b3b3b3b3b3b3')]))
+
+    await context.setOffline(true)
+    expect(await loadFigureFrom(other), 'offline, a figura sai de B (mais nova), não de A').toEqual({ status: 200, size: FIGURE_V2.length })
+  } finally {
+    await site.close()
+  }
+})
+
+test('figuras: a servida offline de uma versão anterior passa para o cache ativo e sobrevive à limpeza seguinte', async ({ context, page }) => {
+  let next: string | null = null
+  const site = await serveSite({ version: () => next })
+  try {
+    const build = await openControlled(page, site.url())
+    expect((await loadFigureFrom(page)).status, 'figura vista online em A').toBe(200)
+
+    // atualiza para B (a aba recarrega: nenhuma aba fica em A) e reabre a figura offline: vem do cache de A
+    next = 'b4b4b4b4b4b4'
+    expect(await checkForUpdate(page)).toBe('waiting')
+    await acceptUpdate(page)
+    await context.setOffline(true)
+    expect((await loadFigureFrom(page)).status).toBe(200)
+    await expect.poll(() => cachedFigureSize(page, shellCache('/', next!)), 'a cópia passa para o cache de B').toBe(FIGURE_V1_SIZE)
+
+    // C ativa: A sai (nenhuma aba o usa); B fica como anterior
+    await context.setOffline(false)
+    next = 'c4c4c4c4c4c4'
+    expect(await checkForUpdate(page)).toBe('waiting')
+    await acceptUpdate(page)
+    expect(await cacheNames(page)).not.toContain(shellCache('/', build))
+
+    await context.setOffline(true)
+    expect((await loadFigureFrom(page)).status, 'offline em C, a figura ainda abre (cópia promovida em B)').toBe(200)
   } finally {
     await site.close()
   }

@@ -68,10 +68,20 @@ const EXPECTED_TYPES = [
   [/\.webmanifest$/, ['application/manifest+json', 'application/json']],
 ]
 
-const mediaType = (res) => (res.headers.get('content-type') || '').split(';')[0].trim().toLowerCase()
+/**
+ * Tipo de conteúdo sem parâmetros, ou null se for ambíguo. Com dois cabeçalhos Content-Type, a Headers API devolve os
+ * valores juntos, separados por vírgula ("text/javascript; charset=utf-8, text/html"), e o navegador usa o último:
+ * cortar no primeiro ";" aceitaria um HTML como JS. Vírgula no valor é recusada.
+ */
+function mediaType(res) {
+  const raw = res.headers.get('content-type') || ''
+  if (raw.includes(',')) return null
+  return raw.split(';')[0].trim().toLowerCase()
+}
 
 function typeMatches(url, res) {
   const type = mediaType(res)
+  if (type === null) return false
   const path = new URL(url).pathname
   for (const [extension, accepted] of EXPECTED_TYPES) if (extension.test(path)) return accepted.includes(type)
   // extensão sem regra: só recusa HTML (o da SPA) no lugar do arquivo
@@ -101,19 +111,29 @@ async function fetchForCache(url) {
 
 const shellCaches = async () => (await caches.keys()).filter(ownsCache)
 
+/** Caches retidos de outras versões deste escopo, do mais novo para o mais velho (ordem de instalação). */
+async function retainedCaches() {
+  const meta = await caches.open(META)
+  const names = (await shellCaches()).filter((name) => name !== CACHE)
+  const installed = await Promise.all(
+    names.map(async (name) => Number(await readText(meta, metaKey('version', name.slice(SHELL_PREFIX.length)))) || 0),
+  )
+  return names.map((name, i) => ({ name, at: installed[i] })).sort((a, b) => b.at - a.at).map(({ name }) => name)
+}
+
 /**
- * O desta versão ou, sem ele, o de outra versão retida deste escopo: arquivos com hash no nome (o conteúdo é o mesmo)
- * e figuras, que não entram no pré-cache (a guardada numa versão anterior serve offline até a desta chegar).
+ * O desta versão ou, sem ele, o da versão retida mais nova deste escopo que tiver o arquivo: arquivos com hash no
+ * nome (o conteúdo é o mesmo) e figuras, que não entram no pré-cache (a guardada numa versão anterior serve offline
+ * até a desta chegar). `own` diz se veio do cache desta versão.
  */
 async function matchRetained(url) {
   const own = await (await caches.open(CACHE)).match(url, { ignoreVary: true })
-  if (own) return own
-  for (const name of await shellCaches()) {
-    if (name === CACHE) continue
+  if (own) return { res: own, own: true }
+  for (const name of await retainedCaches()) {
     const hit = await (await caches.open(name)).match(url, { ignoreVary: true })
-    if (hit && cacheable(url, hit)) return hit
+    if (hit && cacheable(url, hit)) return { res: hit, own: false }
   }
-  return undefined
+  return { res: undefined, own: false }
 }
 
 async function precacheOne(cache, url) {
@@ -121,7 +141,7 @@ async function precacheOne(cache, url) {
   if (existing && (await validEntry(url, existing))) return
   // pedaço com hash que outra versão já tem (ex.: o do React): copia em vez de baixar de novo
   if (url.startsWith(ASSETS_PREFIX)) {
-    const old = await matchRetained(url)
+    const { res: old } = await matchRetained(url)
     if (old && cacheable(url, old)) return cache.put(url, old)
   }
   await cache.put(url, await fetchForCache(url))
@@ -252,23 +272,36 @@ function keepAlive(event, promise) {
 async function cacheFirst(event, { retained }) {
   const { request } = event
   const url = request.url
-  // com hash e figuras: desta versão ou de outra retida deste escopo (uma aba na versão anterior acha os pedaços
+  // com hash e figuras: desta versão ou da retida mais nova deste escopo (uma aba na versão anterior acha os pedaços
   // dela; uma figura vista na versão anterior abre offline). Ícones, manifest e index.html: só desta versão (o
   // manifest da versão nova não pode sair do cache da antiga)
-  const cached = retained ? await matchRetained(url) : await (await caches.open(CACHE)).match(request, { ignoreVary: true })
+  const found = retained
+    ? await matchRetained(url)
+    : { res: await (await caches.open(CACHE)).match(request, { ignoreVary: true }), own: true }
+  const cached = found.res
   if (cached && url.startsWith(ASSETS_PREFIX)) return cached
-  const refresh = fetch(request).then((res) => {
-    // a resposta vai para a página já; a gravação no cache é em segundo plano e pode falhar sem afetar o pedido.
-    // O index.html só é gravado se for desta versão (um GET comum pode trazer o documento de um deploy novo)
-    const copy = res.clone()
-    keepAlive(
-      event,
-      validEntry(url, copy).then(async (valid) => {
-        if (valid) await (await caches.open(CACHE)).put(request, copy)
-      }),
-    )
-    return res
-  })
+  // a cópia de uma versão anterior, guardada para promover ao cache desta se a rede falhar
+  const borrowed = cached && !found.own ? cached.clone() : null
+  const refresh = fetch(request).then(
+    (res) => {
+      // a resposta vai para a página já; a gravação no cache é em segundo plano e pode falhar sem afetar o pedido.
+      // O index.html só é gravado se for desta versão (um GET comum pode trazer o documento de um deploy novo)
+      const copy = res.clone()
+      keepAlive(
+        event,
+        validEntry(url, copy).then(async (valid) => {
+          if (valid) await (await caches.open(CACHE)).put(request, copy)
+        }),
+      )
+      return res
+    },
+    (error) => {
+      // sem rede, a figura servida de uma versão anterior passa para o cache desta: a próxima limpeza pode levar
+      // aquela versão, e esta continua tendo a figura
+      if (borrowed) keepAlive(event, caches.open(CACHE).then((cache) => cache.put(request, borrowed)))
+      throw error
+    },
+  )
   if (!cached) return refresh
   // atualização em segundo plano: não prende a resposta e, sem rede, não vira erro
   keepAlive(event, refresh)
