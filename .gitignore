@@ -6,3 +6,14 @@ playwright-report/
 test-results/
 firestore-debug.log
 firebase-debug.log
+
+# Capacitor / APK (README-apk.md): a pasta nativa é gerada na máquina de quem builda
+android/
+ios/
+*.apk
+*.aab
+*.keystore
+*.jks
+keystore.properties
+local.properties
+.gradle/
