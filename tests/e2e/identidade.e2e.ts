@@ -1,4 +1,14 @@
-import { expect, test, type Page } from '@playwright/test'
+import { expect, test, type Locator, type Page } from '@playwright/test'
+
+/** A pílula acesa da barra: a cor do indicador deslizante e se ele está sobre o ícone da aba (o `[data-pill]`). */
+const pillUnder = (tab: Locator) =>
+  tab.evaluate((link) => {
+    const indicator = link.parentElement!.querySelector<HTMLElement>('[data-sliding-indicator]')!
+    const icon = link.querySelector<HTMLElement>('[data-pill]')!.getBoundingClientRect()
+    const pill = indicator.getBoundingClientRect()
+    const over = Math.abs(pill.left - icon.left) < 1 && Math.abs(pill.top - icon.top) < 1 && Math.abs(pill.width - icon.width) < 1 && Number(getComputedStyle(indicator).opacity) === 1
+    return { color: getComputedStyle(indicator).backgroundColor, over }
+  })
 
 // PR1b: a identidade aplicada (noite índigo, cartão claro, Sora, foco visível) e o respeito a menos movimento.
 const NIGHT = 'rgb(23, 20, 42)'
@@ -32,7 +42,9 @@ test('tema escuro: theme-color, color-scheme, fundo e a fonte Sora carregada', a
   const bar = page.getByRole('navigation', { name: 'Principal' }).last()
   await expect(bar.locator('a[data-active="true"]')).toHaveCount(1)
   await expect(bar.getByRole('link', { name: 'Hoje' })).toHaveAttribute('data-active', 'true')
-  expect(await bar.getByRole('link', { name: 'Hoje' }).locator('span').first().evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 122, 51)')
+  // substituição declarada (PR3 do APK, rodada 2): a pílula brasa é o indicador deslizante da barra, sobre o ícone da
+  // aba acesa (antes, o fundo do próprio ícone)
+  expect(await pillUnder(bar.getByRole('link', { name: 'Hoje' }))).toEqual({ color: 'rgb(255, 122, 51)', over: true })
   // sem rolagem horizontal com o mascote na borda do cartão
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
@@ -106,8 +118,8 @@ test('destinos ativos e pílula sem diferenciar maiúsculas, como o roteador', a
     await expect(tab, `${path}: a tela abre e o roteador marca a aba`).toHaveAttribute('aria-current', 'page')
     await expect(tab, `${path}: a aba fica acesa`).toHaveAttribute('data-active', 'true')
     await expect(bar.locator('a[data-active="true"]'), `${path}: só uma aba acesa`).toHaveCount(1)
-    // poll: transition-colors anima a cor da pílula ao trocar de aba
-    await expect.poll(() => tab.locator('span').first().evaluate((el) => getComputedStyle(el).backgroundColor), `${path}: com a pílula`).toBe('rgb(255, 122, 51)')
+    // poll: a pílula desliza até a aba (substituição declarada, rodada 2: o indicador deslizante, e não o fundo do ícone)
+    await expect.poll(() => pillUnder(tab), `${path}: com a pílula`).toEqual({ color: 'rgb(255, 122, 51)', over: true })
   }
   const secondary = page.getByRole('navigation', { name: 'Acesso secundário' })
   for (const path of ['/#/AGENDA', '/#/Agenda']) {

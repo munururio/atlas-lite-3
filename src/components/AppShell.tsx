@@ -1,16 +1,17 @@
 import { ChartColumn, Route, Sun, Target, type LucideIcon } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react'
-import { Link, Outlet, ScrollRestoration, useLocation, useNavigationType } from 'react-router'
+import { Suspense, useEffect, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { Link, Outlet, ScrollRestoration, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { cn } from '../lib/cn'
 import { useEditing, useKeepFocusedVisible } from '../lib/keyboard'
 import { afterRouterScroll, flushAfterRouterScroll } from '../lib/listRestore'
-import { comparablePath, EASE_OUT_SOFT, morphGhost, noteMorphSource, PAGE_MOTION, pageMotion, reducedMotion, takePageHint } from '../lib/motion'
+import { comparablePath, EASE_OUT_SOFT, endPageExit, lockTouches, LOCK_SLACK, morphGhost, noteMorphSource, PAGE_MOTION, pageMotion, reducedMotion, takePageHint } from '../lib/motion'
 import { historyIndex, TAB_PATHS, tabOf, within } from '../lib/nav'
 import { Brand } from './Brand'
 import { SidebarSecondaryNav } from './SecondaryNav'
 import { SheetBackGuard } from './Sheet'
+import { SlidingIndicator, type IndicatorHandle } from './SlidingIndicator'
 import { ToastViewport } from './Toast'
-import { PageSkeleton } from './ui'
+import { PageSkeleton, plainClick } from './ui'
 
 interface Destination {
   to: string
@@ -37,10 +38,58 @@ function useIsActive() {
   return ({ to, also }: Destination) => within(pathname, to) || !!also?.some((path) => within(pathname, path))
 }
 
+/** O arraste começa depois de o dedo andar isto na horizontal (e mais que na vertical): antes disso, é um toque. */
+const DRAG_START = 10
+
+/**
+ * A barra de abas. O indicador laranja desliza da aba atual para a tocada já no toque (a tela nova chega depois). Arrastar
+ * o dedo pela barra leva a bolha junto, esticando com a velocidade, sem trocar de tela; ao soltar, ela encaixa na aba
+ * mais perto, e só então a tela troca (com a transição). Um toque continua um toque: o arraste só começa depois de
+ * {DRAG_START} px na horizontal.
+ */
 function BottomNav() {
   const active = useIsActive()
+  const navigate = useNavigate()
+  const indicator = useRef<IndicatorHandle>(null)
+  const drag = useRef<{ id: number; x: number; y: number; dragging: boolean; lastX: number; lastT: number; velocity: number } | null>(null)
+  const swallowClick = useRef(false)
+  const lit = destinations.findIndex((destination) => active(destination))
   // digitando num aparelho de toque, a barra sai do caminho do teclado (e volta ao terminar), sem mexer no layout
   const editing = useEditing()
+
+  const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
+    if (event.button !== 0 || !event.isPrimary) return
+    swallowClick.current = false
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, lastX: event.clientX, lastT: event.timeStamp, velocity: 0 }
+  }
+  const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
+    const state = drag.current
+    if (!state || state.id !== event.pointerId) return
+    if (!state.dragging) {
+      const dx = Math.abs(event.clientX - state.x)
+      if (dx < DRAG_START || dx < Math.abs(event.clientY - state.y)) return
+      state.dragging = true
+      event.currentTarget.setPointerCapture(event.pointerId)
+    }
+    const dt = Math.max(1, event.timeStamp - state.lastT)
+    // a velocidade suavizada (px/ms): a bolha estica com o movimento e volta a encolher quando o dedo para
+    state.velocity = state.velocity * 0.6 + ((event.clientX - state.lastX) / dt) * 0.4
+    state.lastX = event.clientX
+    state.lastT = event.timeStamp
+    indicator.current?.drag(event.clientX, state.velocity)
+  }
+  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+    const state = drag.current
+    if (!state || state.id !== event.pointerId) return
+    drag.current = null
+    if (!state.dragging) return
+    // o clique que vem depois de soltar não é um toque numa aba
+    swallowClick.current = true
+    const target = event.type === 'pointercancel' ? lit : (indicator.current?.nearest(event.clientX) ?? lit)
+    indicator.current?.settle(target)
+    if (target >= 0 && target !== lit) navigate(destinations[target].to)
+  }
+
   return (
     <nav
       aria-label="Principal"
@@ -51,23 +100,41 @@ function BottomNav() {
         editing && 'pointer-events-none translate-y-full opacity-0',
       )}
     >
-      <div className="mx-auto flex max-w-[440px] rounded-[30px] bg-nav-surface-translucent p-1 shadow-nav backdrop-blur-xl">
-        {destinations.map((destination) => {
+      <div
+        // `pan-y`: o arraste horizontal fica com a barra (sem o navegador tomar o gesto); a rolagem vertical continua
+        className="relative mx-auto flex max-w-[440px] touch-pan-y rounded-[30px] bg-nav-surface-translucent p-1 shadow-nav backdrop-blur-xl"
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={onPointerEnd}
+        onPointerCancel={onPointerEnd}
+        onClickCapture={(event) => {
+          if (!swallowClick.current) return
+          swallowClick.current = false
+          event.preventDefault()
+          event.stopPropagation()
+        }}
+      >
+        <SlidingIndicator handle={indicator} active={lit} className="rounded-full bg-accent" />
+        {destinations.map((destination, i) => {
           const { to, label, icon: Icon } = destination
-          const lit = active(destination)
+          const on = i === lit
           return (
             <Link
               key={to}
               to={to}
-              aria-current={lit ? 'page' : undefined}
-              data-active={lit}
+              draggable={false}
+              aria-current={on ? 'page' : undefined}
+              data-active={on}
+              data-segment=""
+              onClick={(event) => plainClick(event) && indicator.current?.moveTo(i)}
               className={cn(
-                'group relative flex h-[60px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[26px] text-label font-semibold transition-colors',
-                lit ? 'text-ink' : 'text-mute hover:text-ink',
+                'group relative flex h-[60px] flex-1 select-none flex-col items-center justify-center gap-0.5 rounded-[26px] text-label font-semibold transition-colors',
+                on ? 'text-ink' : 'text-mute hover:text-ink',
               )}
             >
-              <span className={cn('grid h-8 w-14 place-items-center rounded-full transition-[background-color,color,transform,translate,scale] duration-150 group-active:scale-[0.97]', lit && 'bg-accent text-on-accent')}>
-                <Icon size={20} strokeWidth={lit ? 2.2 : 1.8} aria-hidden />
+              {/* a forma acesa: pintada pelo indicador deslizante, atrás do ícone */}
+              <span data-pill="" className={cn('grid h-8 w-14 place-items-center rounded-full transition-[color,transform,translate,scale] duration-150 group-active:scale-[0.97]', on && 'text-on-accent')}>
+                <Icon size={20} strokeWidth={on ? 2.2 : 1.8} aria-hidden />
               </span>
               {label}
             </Link>
@@ -80,28 +147,34 @@ function BottomNav() {
 
 function Sidebar() {
   const active = useIsActive()
+  const indicator = useRef<IndicatorHandle>(null)
+  const lit = destinations.findIndex((destination) => active(destination))
   return (
     <aside className="fixed inset-y-0 left-0 z-30 hidden w-sidebar flex-col items-center overflow-y-auto border-r border-line/70 bg-canvas py-6 md:flex">
       <Link to="/" aria-label="atlas — Hoje" className="mb-8 flex h-11 shrink-0 items-center rounded-full">
         <Brand compact />
       </Link>
-      <nav aria-label="Principal" className="flex flex-col gap-2">
-        {destinations.map((destination) => {
+      <nav aria-label="Principal" className="relative flex flex-col gap-2">
+        {/* a mesma pílula deslizante da barra de baixo, na vertical */}
+        <SlidingIndicator handle={indicator} active={lit} axis="y" className="rounded-full bg-accent" />
+        {destinations.map((destination, i) => {
           const { to, label, icon: Icon } = destination
-          const lit = active(destination)
+          const on = i === lit
           return (
             <Link
               key={to}
               to={to}
-              aria-current={lit ? 'page' : undefined}
-              data-active={lit}
+              aria-current={on ? 'page' : undefined}
+              data-active={on}
+              data-segment=""
+              onClick={(event) => plainClick(event) && indicator.current?.moveTo(i)}
               className={cn(
                 'group relative flex size-16 flex-col items-center justify-center gap-1 rounded-2xl text-caption-lg font-semibold transition-colors',
-                lit ? 'text-ink' : 'text-mute hover:bg-white/[0.04] hover:text-ink',
+                on ? 'text-ink' : 'text-mute hover:bg-white/[0.04] hover:text-ink',
               )}
             >
-              <span className={cn('grid h-8 w-12 place-items-center rounded-full transition-[background-color,color,transform,translate,scale] duration-150 group-active:scale-[0.97]', lit && 'bg-accent text-on-accent')}>
-                <Icon size={20} strokeWidth={lit ? 2.2 : 1.8} aria-hidden />
+              <span data-pill="" className={cn('grid h-8 w-12 place-items-center rounded-full transition-[color,transform,translate,scale] duration-150 group-active:scale-[0.97]', on && 'text-on-accent')}>
+                <Icon size={20} strokeWidth={on ? 2.2 : 1.8} aria-hidden />
               </span>
               {label}
             </Link>
@@ -134,35 +207,54 @@ const TAB_ROOTS = TAB_PATHS.map((tab) => tab.to)
  * não recebe toques (`data-page-moving`): nada desliza sob um toque que começou no meio da entrada.
  */
 function PageStage({ children }: { children: ReactNode }) {
-  const { pathname } = useLocation()
+  const { pathname, key } = useLocation()
   const navigationType = useNavigationType()
   const stage = useRef<HTMLDivElement>(null)
   const previous = useRef<string | null>(null)
   const previousIndex = useRef(0)
   const running = useRef<Animation | null>(null)
+  const unlock = useRef<() => void>(() => {})
   const ghost = useRef<{ animation: Animation | null; unschedule: () => void } | null>(null)
   // o cartão de onde a questão vai abrir: anotado no toque, antes de o link navegar (um ouvinte só, para a lista toda)
   useEffect(() => {
     document.addEventListener('click', noteMorphSource, { capture: true })
     return () => document.removeEventListener('click', noteMorphSource, { capture: true })
   }, [])
+  // desmontado (o app trocado pela tela de erro): nada fica rodando nem travando toques
+  useLayoutEffect(
+    () => () => {
+      running.current?.cancel()
+      ghost.current?.unschedule()
+      ghost.current?.animation?.cancel()
+      unlock.current()
+      endPageExit()
+    },
+    [],
+  )
   useLayoutEffect(() => {
-    // a posição no histórico diz se um POP foi para trás (Voltar) ou para a frente (o Avançar do navegador)
+    // a posição no histórico diz se um POP foi para trás (Voltar) ou para a frente (o Avançar do navegador). Acompanhada
+    // a CADA entrada (também as da mesma tela, como um painel aberto ou a busca na URL): a direção do próximo POP sai
+    // da entrada em que você está de fato, e não da última tela diferente
     const index = historyIndex()
-    const from = previous.current
-    const hint = from === null ? null : takePageHint()
-    let motion = pageMotion(from, pathname, navigationType, { tabRoots: TAB_ROOTS, tabOf, forward: index > previousIndex.current, hint: hint?.hint })
-    previous.current = pathname
+    const forward = index > previousIndex.current
     previousIndex.current = index
+    const from = previous.current
+    // a mesma tela (outra entrada dela): nenhuma transição nova, e a que estiver rodando continua
+    if (from !== null && from === pathname) return
+    previous.current = pathname
+    const hint = from === null ? null : takePageHint()
+    let motion = pageMotion(from, pathname, navigationType, { tabRoots: TAB_ROOTS, tabOf, forward, hint: hint?.hint })
     const element = stage.current
-    // a transição anterior nunca passa para a tela seguinte: cancela também quando esta não tem transição (Hoje ⇄
-    // Semana logo depois de trocar de aba)
+    // a tela nova chegou: a saída da anterior (App.tsx → lib/motion) termina aqui, e a entrada toma o lugar no mesmo
+    // quadro. A transição anterior nunca passa para a tela seguinte: cancela também quando esta não tem transição (Hoje
+    // ⇄ Semana logo depois de trocar de aba)
+    endPageExit()
     running.current?.cancel()
     running.current = null
+    unlock.current()
     ghost.current?.unschedule()
     ghost.current?.animation?.cancel()
     ghost.current = null
-    if (element) delete element.dataset.pageMoving
     if (motion === 'none' || !element || typeof element.animate !== 'function' || reducedMotion()) return
     // a questão cresce do cartão só se ela é mesmo o destino do cartão tocado e já está na tela; senão, entra como um
     // detalhe qualquer
@@ -171,13 +263,14 @@ function PageStage({ children }: { children: ReactNode }) {
     if (motion === 'morph' && (!morph || !target || morph.path !== comparablePath(pathname))) motion = 'enter'
     const { keyframes, duration, easing = EASE_OUT_SOFT } = PAGE_MOTION[motion]
     // sem `fill`: terminada, nada fica aplicado (nem transform, que mudaria medidas e o posicionamento de filhos)
-    const animation = element.animate(keyframes, { duration, easing })
+    const animation = element.animate(keyframes, { duration, easing, id: 'page-enter' })
     running.current = animation
-    element.dataset.pageMoving = ''
+    // sem toques enquanto a tela entra; a trava sai no fim da animação, no cancelamento ou, no máximo, no prazo
+    const release = lockTouches(element, duration + LOCK_SLACK)
+    unlock.current = release
     const settle = () => {
-      if (running.current !== animation) return
-      running.current = null
-      delete element.dataset.pageMoving
+      if (running.current === animation) running.current = null
+      release()
     }
     animation.finished.then(settle, settle)
     if (motion === 'morph' && morph && target) {
@@ -188,10 +281,11 @@ function PageStage({ children }: { children: ReactNode }) {
       })
       ghost.current = landing
     }
-  }, [pathname, navigationType])
+  }, [key, pathname, navigationType])
   return (
     <div ref={stage} data-page-stage="">
-      {children}
+      {/* a saída da tela, no instante da navegação, anima esta camada (e não o palco, que é o da entrada) */}
+      <div data-page-leave="">{children}</div>
     </div>
   )
 }

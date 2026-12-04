@@ -1,4 +1,5 @@
 import { BankStatus } from '../components/BankStatus'
+import { Collapse } from '../components/Collapse'
 import { useBank } from '../state/bank'
 import { ArrowRight, ChevronDown, ChevronRight, Compass, Info } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
@@ -388,7 +389,8 @@ function PlanCard({ plans }: { plans: Plans }) {
       olympic={problemMinutes > 0 ? { problemMinutes, unMinutes } : undefined}
       onlyProblems={isToday && (unPending || !!choices.onlyProblems) ? !!choices.onlyProblems : undefined}
       onOpenProblem={openProblem}
-      reveal={revealed}
+      // o accordion (Collapse) já esmaece a lista ao abrir: ela não esmaece de novo por conta própria
+      reveal={false}
     />
   )
 
@@ -452,8 +454,9 @@ function PlanCard({ plans }: { plans: Plans }) {
 
       {!isToday ? (
         // dia sem sessão: o roteiro da próxima sessão só aparece quando pedido, sem repetir o resumo do cartão
-        expanded && (
-          <div role="region" aria-labelledby="roteiro-heading" className={cn(revealed && 'animate-reveal')}>
+        // aberto por um toque, como accordion (Collapse); voltando a Hoje com ele aberto, já está lá
+        <Collapse open={expanded} animate={revealed}>
+          <div role="region" aria-labelledby="roteiro-heading">
             <Card className="overflow-hidden pt-5">
               <h2 id="roteiro-heading" className="px-5 font-display text-heading-xs font-bold text-ink">
                 Roteiro de {formatDay(s.date)}
@@ -461,12 +464,14 @@ function PlanCard({ plans }: { plans: Plans }) {
               {list}
             </Card>
           </div>
-        )
+        </Collapse>
       ) : (
         /* região sem <section>: os grupos de habilidade dentro dela é que são as seções do roteiro */
         <div role="region" aria-labelledby="roteiro-heading">
           <Card className="overflow-hidden">
-            <div className="px-5 pt-5">
+            {/* com o roteiro recolhido, o cabeçalho fecha o cartão: respiro embaixo, como em cima (o botão "Ver o
+                roteiro" não encosta na borda); aberto, a lista continua logo abaixo */}
+            <div className={cn('px-5 pt-5', !(pending.length > 0 && expanded) && 'pb-5')}>
               <div className="flex items-center justify-between gap-3">
                 <Eyebrow>{`Sessão de hoje · ${kind}`}</Eyebrow>
                 <span className="shrink-0 whitespace-nowrap font-mono text-label text-faint tabular">~{minutesLabel(s.plannedMinutes)}</span>
@@ -518,9 +523,12 @@ function PlanCard({ plans }: { plans: Plans }) {
               )}
             </div>
 
-            {pending.length > 0 && expanded && list}
+            {/* o roteiro abre e recolhe como accordion quando você toca no botão (Collapse) */}
+            <Collapse open={pending.length > 0 && expanded} animate={revealed}>
+              {list}
+            </Collapse>
 
-            <div className="px-5 pb-5 pt-3 empty:hidden">
+            <div className={cn('px-5 pb-5 empty:hidden', pending.length > 0 && expanded && 'pt-3')}>
               <AttemptFollowUp />
             </div>
 

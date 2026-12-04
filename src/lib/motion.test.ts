@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { comparablePath, exitThen, hintNextPage, MORPH_DURATION, PAGE_MOTION, pageMotion, takePageHint, type PageMotionContext } from './motion'
+import { comparablePath, exitThen, hintNextPage, lockTouches, MORPH_DURATION, PAGE_EXIT, PAGE_MOTION, pageMotion, peekPageHint, takePageHint, type PageMotionContext } from './motion'
 import { markAppBack, settleAppBack, takeAppBack, TAB_PATHS, tabOf } from './nav'
 
 // PR5b: qual transição cada navegação ganha, e que todas são curtas e só de opacidade/transform. PR3 do APK (transições
@@ -163,5 +163,78 @@ describe('Voltar pedido pelo app', () => {
     // o retorno chegou à lista sem painel aberto: ninguém consumiu, e a marca sai
     settleAppBack('lista')
     expect(takeAppBack(), 'um Voltar do sistema logo depois, com um painel aberto, não é confundido').toBe(false)
+  })
+})
+
+describe('saída da tela no instante da navegação (rodada 2)', () => {
+  it('sai para o lado oposto ao de onde a nova entra, curta, só opacidade e transform', () => {
+    const dx = (frame: Keyframe) => Number(/translateX\((-?\d+)px\)/.exec(String(frame.transform ?? ''))?.[1] ?? 0)
+    for (const [motion, exit] of Object.entries(PAGE_EXIT)) {
+      expect(exit!.duration, motion).toBeLessThanOrEqual(150)
+      for (const frame of exit!.keyframes) for (const key of Object.keys(frame)) expect(['opacity', 'transform']).toContain(key)
+      expect(exit!.keyframes[0]).toMatchObject({ opacity: 1 })
+      const entry = PAGE_MOTION[motion as keyof typeof PAGE_MOTION]
+      const enterFrom = Number(/translateX\((-?\d+)px\)/.exec(String(entry.keyframes[0].transform ?? ''))?.[1] ?? 0)
+      const exitTo = dx(exit!.keyframes.at(-1)!)
+      if (enterFrom) expect(Math.sign(exitTo), `${motion}: sai para o lado oposto`).toBe(-Math.sign(enterFrom))
+      else expect(exitTo, `${motion}: sem deslize`).toBe(0)
+    }
+    // ir adiante sai pela esquerda; voltar, pela direita
+    expect(dx(PAGE_EXIT.enter!.keyframes[1])).toBeLessThan(0)
+    expect(dx(PAGE_EXIT.back!.keyframes[1])).toBeGreaterThan(0)
+    // a questão pelo cartão: só esmaece pela metade (o cartão continua à vista para o fantasma partir dele)
+    expect(PAGE_EXIT.morph!.keyframes.at(-1)).toEqual({ opacity: 0.5 })
+    // a aula pelo "Começar" (o Hoje já saiu), a primeira tela e a mesma tela: sem saída
+    expect(PAGE_EXIT.rise).toBeUndefined()
+    expect(PAGE_EXIT.first).toBeUndefined()
+    expect(PAGE_EXIT.none).toBeUndefined()
+  })
+
+  it('a dica pode ser lida pela saída sem ser consumida (quem consome é a entrada)', () => {
+    hintNextPage('back')
+    expect(peekPageHint()?.hint).toBe('back')
+    expect(peekPageHint()?.hint).toBe('back')
+    expect(takePageHint()?.hint).toBe('back')
+    expect(peekPageHint()).toBeNull()
+  })
+})
+
+describe('trava de toque do palco (achado B do Codex)', () => {
+  afterEach(() => vi.useRealTimers())
+  const element = () => ({ dataset: {} as Record<string, string> }) as unknown as HTMLElement
+
+  it('sai no prazo mesmo sem ninguém soltar (uma animação que nunca termina)', () => {
+    vi.useFakeTimers()
+    const stage = element()
+    lockTouches(stage, 370)
+    expect('pageMoving' in stage.dataset).toBe(true)
+    vi.advanceTimersByTime(369)
+    expect('pageMoving' in stage.dataset).toBe(true)
+    vi.advanceTimersByTime(1)
+    expect('pageMoving' in stage.dataset, 'o prazo soltou').toBe(false)
+  })
+
+  it('soltar pode rodar quantas vezes for (fim, cancelamento, desmontagem) e não tira a trava de outra transição', () => {
+    vi.useFakeTimers()
+    const stage = element()
+    const first = lockTouches(stage, 1000)
+    first()
+    first()
+    expect('pageMoving' in stage.dataset).toBe(false)
+    const older = lockTouches(stage, 1000)
+    const newer = lockTouches(stage, 1000)
+    older()
+    expect('pageMoving' in stage.dataset, 'a trava nova continua').toBe(true)
+    newer()
+    expect('pageMoving' in stage.dataset).toBe(false)
+    // o prazo de uma trava antiga (não solta) também não tira a nova
+    lockTouches(stage, 300)
+    const latest = lockTouches(stage, 1000)
+    vi.advanceTimersByTime(600)
+    expect('pageMoving' in stage.dataset, 'passou o prazo da antiga; a nova continua').toBe(true)
+    latest()
+    expect('pageMoving' in stage.dataset).toBe(false)
+    vi.advanceTimersByTime(5000)
+    expect('pageMoving' in stage.dataset).toBe(false)
   })
 })

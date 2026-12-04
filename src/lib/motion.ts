@@ -117,6 +117,11 @@ export function hintNextPage(hint: PageHint, morph?: MorphSource) {
   pending = { hint, until: Date.now() + HINT_TTL, morph }
 }
 
+/** A dica pendente, sem consumi-la (a saída começa antes de a tela nova chegar; quem consome é a entrada). */
+export function peekPageHint(): { hint: PageHint; morph?: MorphSource } | null {
+  return pending && Date.now() <= pending.until ? pending : null
+}
+
 /** A dica para esta navegação (e a consome). */
 export function takePageHint(): { hint: PageHint; morph?: MorphSource } | null {
   const taken = pending && Date.now() <= pending.until ? pending : null
@@ -208,6 +213,86 @@ export function morphGhost(source: MorphSource, target: HTMLElement): Animation 
   const remove = () => ghost.remove()
   animation.finished.then(remove, remove)
   return animation
+}
+
+/**
+ * O palco sem receber toques enquanto se move (`data-page-moving`, index.css), com um prazo de segurança: a trava sai
+ * quando quem a pôs a solta ou, no máximo, em `ms` — nunca depende de uma animação terminar ou ser cancelada. Uma trava
+ * nova toma o lugar da anterior (soltar a antiga não tira a nova). Devolve a liberação, que pode rodar quantas vezes for
+ * (no fim da animação, no cancelamento, na desmontagem).
+ */
+const touchLocks = new WeakMap<HTMLElement, symbol>()
+export function lockTouches(element: HTMLElement, ms: number): () => void {
+  const token = Symbol('trava')
+  touchLocks.set(element, token)
+  element.dataset.pageMoving = ''
+  let released = false
+  const release = () => {
+    if (released) return
+    released = true
+    clearTimeout(timer)
+    if (touchLocks.get(element) !== token) return
+    touchLocks.delete(element)
+    delete element.dataset.pageMoving
+  }
+  const timer = setTimeout(release, ms)
+  return release
+}
+
+/** Folga do prazo da trava além da duração da animação (um quadro atrasado, um aparelho lento). */
+export const LOCK_SLACK = 150
+
+/**
+ * A saída da tela atual, no instante da navegação (o caminho do "Começar" para todas): o roteador já mudou, mas a tela
+ * nova ainda vai ser montada pelo React (o Treinar, com centenas de cartões, leva centenas de milissegundos num
+ * celular). Em vez de a tela velha ficar parada esse tempo todo, ela sai já, para o lado oposto ao de onde a nova vai
+ * entrar (ir adiante: sai pela esquerda; voltar: sai pela direita, como num app do sistema), curta, e fica parada no
+ * fim (`fill`) até a tela nova chegar e a entrada tomar o lugar. Só opacidade e transform.
+ * - `morph`: a tela só esmaece pela metade, sem deslizar: o cartão tocado continua no lugar de onde o fantasma parte;
+ * - `rise`: nada (o Hoje já saiu sozinho, subindo); `first` e `none`: nada.
+ */
+export const PAGE_EXIT: Partial<Record<PageMotion, { keyframes: Keyframe[]; duration: number }>> = {
+  'tab-next': { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-8px)' }], duration: 120 },
+  'tab-prev': { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(8px)' }], duration: 120 },
+  tab: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: 120 },
+  enter: { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-16px)' }], duration: 140 },
+  back: { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(16px)' }], duration: 140 },
+  morph: { keyframes: [{ opacity: 1 }, { opacity: 0.5 }], duration: 140 },
+}
+
+/** Quanto a saída espera a tela nova antes de desistir e devolver a tela como estava (a navegação não chegou). */
+export const PAGE_EXIT_GIVE_UP = 2500
+
+let leaving: { animation: Animation; release: () => void; timer: ReturnType<typeof setTimeout> } | null = null
+
+/**
+ * Começa a saída (ver `PAGE_EXIT`) da tela no `[data-page-leave]`, dentro do palco. Chamada pelo roteador a cada
+ * navegação (App.tsx), antes de a tela nova renderizar. A entrada (AppShell) a encerra com `endPageExit`.
+ */
+export function beginPageExit(from: string, to: string, navigationType: string, context: Omit<PageMotionContext, 'hint'>) {
+  endPageExit()
+  if (reducedMotion() || typeof document === 'undefined') return
+  const element = document.querySelector<HTMLElement>('[data-page-leave]')
+  const stage = document.querySelector<HTMLElement>('[data-page-stage]')
+  if (!element || !stage || typeof element.animate !== 'function') return
+  const exit = PAGE_EXIT[pageMotion(from, to, navigationType, { ...context, hint: peekPageHint()?.hint })]
+  if (!exit) return
+  const animation = element.animate(exit.keyframes, { duration: exit.duration, easing: 'ease-in', fill: 'forwards', id: 'page-exit' })
+  // a tela que sai não recebe toques (um segundo toque não navega de novo, como no "Começar")
+  const release = lockTouches(stage, PAGE_EXIT_GIVE_UP + LOCK_SLACK)
+  // a tela nova não chegou (a navegação foi recusada): a tela volta ao normal em vez de ficar invisível
+  const timer = setTimeout(endPageExit, PAGE_EXIT_GIVE_UP)
+  leaving = { animation, release, timer }
+}
+
+/** Encerra a saída em curso, se houver (a tela nova chegou, ou desistiu): a tela que sai volta ao normal. */
+export function endPageExit() {
+  if (!leaving) return
+  const { animation, release, timer } = leaving
+  leaving = null
+  clearTimeout(timer)
+  animation.cancel()
+  release()
 }
 
 /**

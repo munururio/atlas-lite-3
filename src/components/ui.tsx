@@ -1,6 +1,7 @@
-import type { ButtonHTMLAttributes, ComponentPropsWithoutRef, HTMLAttributes, ReactNode } from 'react'
-import { Link, NavLink, type LinkProps } from 'react-router'
+import { useRef, type ButtonHTMLAttributes, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react'
+import { Link, NavLink, useLocation, type LinkProps } from 'react-router'
 import { cn } from '../lib/cn'
+import { SlidingIndicator, type IndicatorHandle } from './SlidingIndicator'
 
 type Variant = 'primary' | 'secondary' | 'ghost'
 type Size = 'md' | 'lg'
@@ -188,21 +189,37 @@ type SegmentedControlProps<T extends string> = { label: string } & (
     }
 )
 
+/**
+ * Controle segmentado (Hoje/Semana, Esta/Próxima, Caminho/Habilidades): o segmento aceso é marcado pelo indicador
+ * laranja deslizante (SlidingIndicator), que vai de um segmento ao outro já no toque, antes de a tela mudar.
+ */
 export function SegmentedControl<T extends string>(props: SegmentedControlProps<T>) {
   const compact = 'compact' in props && props.compact
-  const frame = cn('inline-flex rounded-full border border-line p-1', !compact && 'w-full bg-surface')
+  const indicator = useRef<IndicatorHandle>(null)
+  const { pathname } = useLocation()
+  const frame = cn('relative inline-flex rounded-full border border-line p-1', !compact && 'w-full bg-surface')
+  // o fundo aceso é o indicador; o segmento troca só a cor do texto (e afunda no toque)
   const item = (active: boolean, className: string) => cn(
-    'rounded-full font-semibold transition-[transform,translate,scale,background-color,color] duration-150 active:scale-[0.97]',
+    'relative rounded-full font-semibold transition-[transform,translate,scale,color] duration-150 active:scale-[0.97]',
     className,
-    active ? cn('bg-accent text-on-accent', !compact && 'shadow-card') : 'text-mute hover:text-ink',
+    active ? 'text-on-accent' : 'text-mute hover:text-ink',
   )
   const wideItem = 'flex h-9 flex-1 items-center justify-center text-body-sm'
+  const pill = <SlidingIndicator handle={indicator} active={activeSegment(props, pathname)} className={cn('rounded-full bg-accent', !compact && 'shadow-card')} />
 
   if ('links' in props) {
     return (
       <nav aria-label={props.label} className={cn(frame, 'max-w-[240px]')}>
-        {props.links.map(({ to, label, end }) => (
-          <NavLink key={to} to={to} end={end} className={({ isActive }) => item(isActive, cn(wideItem, 'px-4'))}>
+        {pill}
+        {props.links.map(({ to, label, end }, i) => (
+          <NavLink
+            key={to}
+            to={to}
+            end={end}
+            data-segment=""
+            onClick={(event) => plainClick(event) && indicator.current?.moveTo(i)}
+            className={({ isActive }) => item(isActive, cn(wideItem, 'px-4'))}
+          >
             {label}
           </NavLink>
         ))}
@@ -213,12 +230,17 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
   const optionClass = compact ? 'h-8 px-3 text-label' : cn(wideItem, 'whitespace-nowrap px-2')
   return (
     <div role="group" aria-label={props.label} className={cn(frame, !compact && 'max-w-[400px]')}>
-      {props.options.map(({ value, label }) => (
+      {pill}
+      {props.options.map(({ value, label }, i) => (
         <button
           key={value}
           type="button"
+          data-segment=""
           aria-pressed={props.value === value}
-          onClick={() => props.onChange(value)}
+          onClick={() => {
+            indicator.current?.moveTo(i)
+            props.onChange(value)
+          }}
           className={item(props.value === value, optionClass)}
         >
           {label}
@@ -227,6 +249,17 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
     </div>
   )
 }
+
+/** O segmento aceso: o da opção escolhida, ou o do link cuja rota está aberta (como o NavLink, sem maiúsculas). */
+function activeSegment<T extends string>(props: SegmentedControlProps<T>, pathname: string): number {
+  if (!('links' in props)) return props.options.findIndex((option) => option.value === props.value)
+  const path = pathname.toLowerCase().replace(/\/+$/, '') || '/'
+  return props.links.findIndex(({ to, end }) => (end ? path === to : path === to || path.startsWith(`${to}/`)))
+}
+
+/** Um clique comum (botão principal, sem tecla modificadora): o que o link segue no próprio app. */
+export const plainClick = (event: { defaultPrevented: boolean; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }) =>
+  !event.defaultPrevented && event.button === 0 && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey
 
 export const inputClass =
   'h-12 w-full rounded-2xl border border-border-control bg-raised px-4 text-body-lg text-ink placeholder:text-faint focus:border-accent'
