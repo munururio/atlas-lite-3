@@ -23,6 +23,9 @@ export default defineConfig({
     viewport: { width: 390, height: 844 },
     deviceScaleFactor: 2,
     trace: 'retain-on-failure',
+    // o build registra um service worker (offline): ele tiraria os pedidos do alcance de page.route e trocaria o
+    // controlador da página no meio dos roteiros. Bloqueado por padrão; tests/e2e/offline-sw.e2e.ts o liga e testa
+    serviceWorkers: 'block',
   },
   projects: [{ name: 'chromium', use: { browserName: 'chromium' } }],
 })

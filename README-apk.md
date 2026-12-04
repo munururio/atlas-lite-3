@@ -97,4 +97,61 @@ Este PR é só a base: o APK abre e funciona offline. Ainda faltam:
 - **Links externos** (Curso, provas): por padrão abrem no navegador do sistema. Falta conferir no aparelho e decidir se vale abrir numa aba interna (`@capacitor/browser`).
 - **Teclado:** falta conferir o comportamento do `interactive-widget=resizes-visual` na WebView do Android.
 - **Backup dos dados:** falta exportar e importar o progresso, já que desinstalar apaga tudo.
-- **Service worker:** fica para depois. No APK ele não faz falta, porque os arquivos já estão dentro do app. Na versão web, ele traria o modo offline, mas com o risco de servir cache velho.
+- ~~**Service worker**~~: feito (veja "Offline na versão web" abaixo).
+
+## Offline na versão web (service worker)
+
+A versão web (Vercel) abre sem rede depois da primeira visita. Quem faz isso é um service worker escrito à mão, sem dependências: o molde fica em `scripts/pwa/sw.template.js` e o plugin `scripts/pwa/sw-plugin.ts` gera o `dist/sw.js` no `npm run build`. O registro fica em `src/lib/serviceWorker.ts`.
+
+**No APK nada muda:** o app detecta o Capacitor (`window.Capacitor.isNativePlatform()`) e não registra service worker nem consulta a API. Lá os arquivos já estão dentro do app, e um `index.html` servido de cache atrapalharia o script que o Capacitor injeta nele.
+
+### O que fica offline
+
+- **App shell inteiro, baixado na primeira visita:** `index.html`, todo o JS (inclusive as telas carregadas sob demanda e os bancos de questões), o CSS, as fontes `woff2` (Sora e KaTeX), os ícones, o `favicon.svg` e o `manifest.webmanifest`. São ~2 MB, num cache com o nome da versão: `atlas-shell-<hash>`.
+- **Figuras do banco** (`figuras/`, ~10 MB): ficam fora do pré-cache. Cada figura é guardada quando aparece na tela e depois abre sem rede.
+- **Dados:** continuam no `localStorage`, como antes. O service worker não toca em dados. Pedidos para outros domínios (Firestore, links do curso, provas) e qualquer pedido que não seja GET passam direto pela rede, sem cache.
+
+### Estratégia
+
+- **Documento** (abrir ou recarregar o app): primeiro a rede, com prazo de 3 s. Online, você sempre recebe o `index.html` publicado mais recente, e o login da Vercel continua valendo. Sem rede (ou com rede travada), o service worker serve o `index.html` do cache.
+- **Arquivos de `assets/`:** cache primeiro. O nome deles tem hash e o conteúdo nunca muda.
+- **Ícones, manifest e figuras:** cache primeiro, com atualização em segundo plano.
+- **Versão:** o hash do build (`BUILD_ID`) é calculado a partir do conteúdo de todos os arquivos do pré-cache e do molde. Qualquer mudança no app muda o `sw.js`, e o navegador percebe a versão nova. O build marca o `index.html` com `<meta name="atlas-build" content="<hash>">`, e é assim que o app sabe de que versão é o documento aberto.
+
+### Como a atualização funciona
+
+1. Você publica (deploy na Vercel). Na próxima abertura do app, o navegador baixa o `sw.js` novo. O service worker novo baixa o app shell novo em segundo plano, num cache novo, e **fica em espera**. Ele não assume sozinho (não há `skipWaiting` automático).
+2. **Com o app aberto:** aparece um aviso discreto, *"Versão nova do Atlas pronta."*, com o botão **Atualizar**. Tocar ativa a versão nova (`SKIP_WAITING` + `clients.claim()`) e recarrega a tela. Os dados ficam, porque estão no `localStorage`.
+3. **Se você ignorar o aviso:** a versão em espera assume na **próxima abertura** do app, logo no início. Se o documento aberto já é da versão nova (o caso comum, porque online ele vem da rede), a troca é invisível. Se não é (você abriu offline e o documento veio do cache antigo), a tela recarrega uma vez, já na versão nova.
+4. **App aberto por muito tempo** (no celular, em segundo plano): ao voltar para ele, o app confere se há versão nova, no máximo a cada 30 minutos.
+5. **Outra aba trocou a versão:** a aba antiga não recarrega sozinha. Ela recebe o mesmo aviso e continua funcionando, porque o cache da versão anterior só é apagado na troca seguinte.
+
+Resultado: online, abrir ou recarregar já traz a versão publicada. Offline, a versão nova entra assim que tiver sido baixada. Ninguém fica preso numa versão velha.
+
+### Desenvolvimento
+
+`npm run dev` não usa service worker: não existe `sw.js` no servidor de desenvolvimento e o app não registra nada. Se um service worker antigo tiver ficado registrado naquela origem (por exemplo, de um `vite preview` na mesma porta), o app o remove.
+
+Os testes e2e rodam com o service worker bloqueado (`serviceWorkers: 'block'` no `playwright.config.ts`), para o `page.route` dos roteiros continuar valendo. A suíte `tests/e2e/offline-sw.e2e.ts` liga o service worker e testa o modo offline, os dois caminhos da atualização e a guarda do APK.
+
+### Testar na mão
+
+```bash
+npm run build
+```
+
+```bash
+npx vite preview --port 4173
+```
+
+1. Abra <http://localhost:4173> no Chrome e espere a tela carregar.
+2. No DevTools, abra **Application > Service workers**: o `sw.js` aparece como *activated and is running*.
+3. Em **Network**, marque **Offline** e recarregue. O app abre inteiro e as telas (Treinar, Progresso, Configurações…) navegam normalmente.
+
+### Depurar e limpar o cache
+
+- **Ver a versão:** no DevTools, **Application > Cache storage** mostra `atlas-shell-<hash>`. O mesmo hash aparece no `<meta name="atlas-build">` do documento e no topo do `sw.js`.
+- **Forçar a versão nova:** em **Application > Service workers**, clique em **skipWaiting** no worker em espera, ou toque em **Atualizar** no aviso.
+- **Limpar tudo:** em **Application > Storage**, clique em **Clear site data**. **Atenção:** isso também apaga o `localStorage`, ou seja, o progresso do Atlas. Faça um backup antes, em Configurações. Para limpar só o cache do app, apague os caches `atlas-shell-*` em **Cache storage** e clique em **Unregister** em **Service workers**.
+- **No celular (Chrome Android):** conecte o cabo, abra `chrome://inspect` no computador e use o mesmo painel. Sem computador, use **Configurações do site > Armazenamento > Limpar**, que também apaga os dados.
+- **Desligar de vez** (emergência): publique um build sem o `serviceWorkerPlugin()` no `vite.config.ts`. Sem a marca de versão no `index.html`, o app remove o service worker registrado. Online, isso acontece na primeira abertura, porque o documento vem da rede. Offline, o documento antigo do cache continua até a rede voltar.

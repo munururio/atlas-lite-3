@@ -29,6 +29,8 @@
     "vite.config.ts",
     "capacitor.config.ts",
     "vitest.rules.config.ts",
-    "tests/rules"
+    "tests/rules",
+    "scripts/pwa/sw-plugin.ts",
+    "scripts/pwa/sw-plugin.test.ts"
   ]
 }

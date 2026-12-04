@@ -18,12 +18,12 @@ function dismiss(id: number) {
   emit()
 }
 
-/** Feedback curto, sem bloquear a tela. Só um por vez. */
-export function toast(message: string, action?: { label: string; onAction: () => void }) {
+/** Feedback curto, sem bloquear a tela. Só um por vez. `duration` (ms) troca o tempo padrão na tela. */
+export function toast(message: string, action?: { label: string; onAction: () => void }, duration?: number) {
   const id = ++counter
   toasts = [{ id, message, actionLabel: action?.label, onAction: action?.onAction }]
   emit()
-  window.setTimeout(() => dismiss(id), action ? 5000 : 2800)
+  window.setTimeout(() => dismiss(id), duration ?? (action ? 5000 : 2800))
 }
 
 const subscribe = (l: () => void) => {
