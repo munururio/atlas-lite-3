@@ -1,3 +1,4 @@
+import { Collapse } from './Collapse'
 import { ExternalLink } from 'lucide-react'
 import { useEffect, useId, useState } from 'react'
 import { ANSWER_CHOICES } from '../curriculum/answer'
@@ -91,6 +92,8 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
     return list
   })
   const [revealed, setRevealed] = useState(false)
+  // revelada por um toque: abre como accordion (Collapse)
+  const [tapped, setTapped] = useState(false)
   // A solução já foi aberta como conferência (abertura legítima): daí em diante ela fica, e editar um campo não a fecha.
   const [opened, setOpened] = useState(draft?.opened ?? false)
 
@@ -218,13 +221,18 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
           </div>
           {/* Revelar só a resposta (a letra ou o gabarito) NÃO é ajuda: não grava nada. Ajuda de solução é abrir a solução
               completa, por "Pedir dica" (decisão de produto, PR37). */}
-          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
+          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => {
+            setTapped(true)
+            setRevealed(true)
+          }}>
             Ver resposta
           </Button>
           <div role="status" className="space-y-1 text-body-sm text-ink">
             {/* o retorno esmaece ao chegar, também a cada alternativa nova (PR5b) */}
             {choiceFeedback && <p key={choice} className="animate-feedback">{choiceFeedback}</p>}
-            <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {expectedChoice}</>}</p>
+            <Collapse open={revealed} animate={tapped} keep>
+              <p id={answerId} className="wrap-anywhere">{revealed && <>Resposta: {expectedChoice}</>}</p>
+            </Collapse>
           </div>
         </>
       ) : (
@@ -282,7 +290,9 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
                     // um item só: o retorno e a resposta revelada ficam no mesmo aviso, como sempre foi
                     <div role="status" className="space-y-1 text-body-sm text-ink">
                       {feedback && <p key={feedback} className="animate-feedback">{feedback}</p>}
-                      <p id={answerId} hidden={!revealed} className="wrap-anywhere">{revealed && <>Resposta: {reveal[0]}</>}</p>
+                      <Collapse open={revealed} animate={tapped} keep>
+                        <p id={answerId} className="wrap-anywhere">{revealed && <>Resposta: {reveal[0]}</>}</p>
+                      </Collapse>
                     </div>
                   )}
                   {claimButton}
@@ -296,14 +306,19 @@ export function AnswerCheck({ problem, hadAttempt = false, helpOpen = false, onA
             })}
           </div>
           {/* Revelar só a resposta NÃO é ajuda: não grava nada. */}
-          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => setRevealed(true)}>
+          <Button variant="ghost" aria-expanded={revealed} aria-controls={answerId} onClick={() => {
+            setTapped(true)
+            setRevealed(true)
+          }}>
             Ver resposta
           </Button>
           {many && (
             <div role="status" className="text-body-sm text-ink">
-              <ul id={answerId} hidden={!revealed} className="space-y-0.5 wrap-anywhere">
-                {revealed && reveal.map(line => <li key={line}>{line}</li>)}
-              </ul>
+              <Collapse open={revealed} animate={tapped} keep>
+                <ul id={answerId} className="space-y-0.5 wrap-anywhere">
+                  {revealed && reveal.map(line => <li key={line}>{line}</li>)}
+                </ul>
+              </Collapse>
             </div>
           )}
           {hasSolution && (helpOpen ? helpNote : solutionOpen ? (

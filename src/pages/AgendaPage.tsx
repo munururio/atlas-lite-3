@@ -1,3 +1,4 @@
+import { AccordionDetails, ExpandChevron } from '../components/Collapse'
 import { ArrowLeft, CalendarPlus, ChevronRight, Plus } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { useSearchParams } from 'react-router'
@@ -198,18 +199,26 @@ export default function AgendaPage() {
       </div>
 
       {schoolCalendar.issues.length > 0 && (
-        <details className="mt-10 text-body-sm text-faint">
-          <summary className="cursor-pointer px-1">
-            {schoolCalendar.issues.length === 1
-              ? '1 item do calendário importado foi ignorado'
-              : `${schoolCalendar.issues.length} itens do calendário importado foram ignorados`}
-          </summary>
-          <ul className="mt-2 space-y-1 px-1">
+        <AccordionDetails
+          className="mt-10 text-body-sm text-faint"
+          summaryClassName="flex cursor-pointer list-none items-center gap-1 px-1 [&::-webkit-details-marker]:hidden"
+          bodyClassName="pt-2"
+          summary={(expanded) => (
+            <>
+              {/* a seta no lugar do triângulo do navegador: gira junto com o accordion */}
+              <ExpandChevron open={expanded} size={16} from="right" />
+              {schoolCalendar.issues.length === 1
+                ? '1 item do calendário importado foi ignorado'
+                : `${schoolCalendar.issues.length} itens do calendário importado foram ignorados`}
+            </>
+          )}
+        >
+          <ul className="space-y-1 px-1">
             {schoolCalendar.issues.map((issue) => (
               <li key={issue}>{issue}</li>
             ))}
           </ul>
-        </details>
+        </AccordionDetails>
       )}
 
       <ExamSheet

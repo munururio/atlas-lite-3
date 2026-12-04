@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { boxTransform, DRAG_LIFT, DRAG_STRETCH_MAX, nearestIndex, readTransform, SLIDE, SNAP, stretchedBox, type Box } from './indicator'
+import { boxTransform, DRAG_LIFT, DRAG_STRETCH_MAX, grownBox, nearestIndex, PRESS, readTransform, SLIDE, SLIDE_MAX, slideTiming, SNAP, stretchedBox, type Box } from './indicator'
 
 // PR3 do APK, rodada 2: a geometria do indicador deslizante (barra de abas, controles segmentados)
 const tabs: Box[] = [0, 1, 2, 3].map((i) => ({ x: 20 + i * 100, y: 14, width: 56, height: 32 }))
@@ -58,5 +58,33 @@ describe('indicador deslizante', () => {
     const [, , , y2] = /cubic-bezier\(([^)]+)\)/.exec(SNAP.easing)![1].split(',').map(Number)
     expect(y2, 'curva com passo além (overshoot)').toBeLessThanOrEqual(1)
     expect(Number(/cubic-bezier\(([^)]+)\)/.exec(SNAP.easing)![1].split(',')[1]), 'overshoot').toBeGreaterThan(1)
+  })
+
+  it('rodada 3 (item 4): todas as pílulas com o deslize da Esta/Próxima — a mesma curva, a duração pela raiz cúbica do passo', () => {
+    // a referência: 50 px em 220 ms
+    expect(slideTiming(50)).toEqual({ duration: 220, easing: SLIDE.easing })
+    // passos menores não ficam mais rápidos que a referência
+    expect(slideTiming(10).duration).toBe(220)
+    expect(slideTiming(0).duration).toBe(220)
+    // Hoje/Semana (115 px), a barra (90 px), Caminho/Habilidades (170 px)
+    expect(slideTiming(115).duration).toBe(Math.round(220 * Math.cbrt(115 / 50)))
+    expect(slideTiming(115).duration).toBeGreaterThan(280)
+    expect(slideTiming(90).duration).toBe(268)
+    expect(slideTiming(170).duration).toBe(331)
+    // com teto, e a velocidade média ainda cresce com o passo (passos maiores, um pouco mais rápidos, sem ficar duros)
+    expect(slideTiming(5000).duration).toBe(SLIDE_MAX)
+    expect(115 / slideTiming(115).duration).toBeLessThan((115 / 50) * (50 / 220))
+    for (const d of [10, 50, 90, 115, 170, 400]) expect(slideTiming(d).easing).toBe(SLIDE.easing)
+  })
+
+  it('rodada 3 (item 1): segurar a bolha a faz crescer por igual — largura e altura na mesma escala, mesmo centro', () => {
+    const grown = grownBox(base, DRAG_LIFT)
+    expect(grown.width / base.width).toBeCloseTo(1 + DRAG_LIFT)
+    expect(grown.height / base.height).toBeCloseTo(1 + DRAG_LIFT)
+    expect(grown.x + grown.width / 2).toBeCloseTo(base.x + base.width / 2)
+    expect(grown.y + grown.height / 2).toBeCloseTo(base.y + base.height / 2)
+    expect(DRAG_LIFT, 'perceptível, e discreto').toBeGreaterThanOrEqual(0.1)
+    expect(DRAG_LIFT).toBeLessThanOrEqual(0.15)
+    expect(PRESS.duration).toBeLessThanOrEqual(160)
   })
 })

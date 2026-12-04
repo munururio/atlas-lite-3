@@ -1,3 +1,4 @@
+import { Collapse } from './Collapse'
 import { CircleCheck, ExternalLink, Lightbulb, Pause, TriangleAlert } from 'lucide-react'
 import { useId, useState, useSyncExternalStore, type FormEvent } from 'react'
 import {
@@ -96,6 +97,11 @@ export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
 }) {
   const solutionId = useId()
   const [open, setOpen] = useState(false)
+  // aberta ou fechada por um toque, a solução abre e recolhe como accordion (Collapse)
+  const [touched, setTouched] = useState(false)
+  // o conteúdo só existe aberta (e enquanto recolhe); a região fica no documento, escondida, para o aria-controls
+  const [mounted, setMounted] = useState(false)
+  if (open && !mounted) setMounted(true)
   const solutionName = solutionNoun(problem)
   const label = `${recordHelp ? 'Abrir' : 'Conferir'} ${solutionName}`
   const markViewed = () => {
@@ -116,22 +122,25 @@ export function ProblemSolution({ problem, recordHelp = false, onOpened }: {
         aria-controls={solutionId}
         onClick={() => {
           if (!open) markViewed()
+          setTouched(true)
           setOpen(!open)
         }}
       >
         {open ? 'Ocultar a solução' : label}
       </button>
-      <div id={solutionId} role="region" aria-label={isAtlasSolution ? 'Solução produzida pelo Atlas' : 'Solução'} hidden={!open} className="mt-2 rounded-xl bg-raised p-3">
-        {open && (
-          <>
-            {isAtlasSolution && (
-              <p className="mb-2 text-label font-medium text-faint">Solução produzida pelo Atlas</p>
-            )}
-            <ProblemText text={localSolution} figures={problem.content?.figures} />
-            <ProblemLink problem={problem} />
-          </>
-        )}
-      </div>
+      <Collapse open={open} animate={touched} keep onClosed={() => setMounted(false)} className="pt-2">
+        <div id={solutionId} role="region" aria-label={isAtlasSolution ? 'Solução produzida pelo Atlas' : 'Solução'} className="rounded-xl bg-raised p-3">
+          {(open || mounted) && (
+            <>
+              {isAtlasSolution && (
+                <p className="mb-2 text-label font-medium text-faint">Solução produzida pelo Atlas</p>
+              )}
+              <ProblemText text={localSolution} figures={problem.content?.figures} />
+              <ProblemLink problem={problem} />
+            </>
+          )}
+        </div>
+      </Collapse>
     </div>
   )
   if (!problem.solutionUrl) return null

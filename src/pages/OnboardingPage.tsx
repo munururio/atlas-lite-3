@@ -1,6 +1,7 @@
-import { ArrowLeft, ChevronDown } from 'lucide-react'
+import { ArrowLeft } from 'lucide-react'
 import { useRef, useState } from 'react'
-import { LevelPicker, TogglePill } from '../components/SkillMeta'
+import { Collapse, ExpandChevron } from '../components/Collapse'
+import { LevelPicker, SkillMarkers } from '../components/SkillMeta'
 import { toast } from '../components/Toast'
 import { Button, Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import type { DeclaredLevel } from '../curriculum/knowledge'
@@ -15,6 +16,7 @@ import { dispatch } from '../state/store'
 function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolean }) {
   const { knowledge } = useSkills()
   const [open, setOpen] = useState(false)
+  const [touched, setTouched] = useState(false)
   const ids = group.skills.map((s) => s.id)
   const levels = new Set(ids.map((id) => knowledge.declared[id]?.level))
   const common = levels.size === 1 ? [...levels][0] : undefined
@@ -43,26 +45,28 @@ function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolea
         {mixed && <p className="mt-2 text-label text-faint">Respostas diferentes por habilidade (veja abaixo).</p>}
       </div>
 
-      <div className="mt-3 flex flex-wrap gap-2">
-        <TogglePill pressed={all('difficulty')} onClick={() => dispatch({ type: 'setSkillFlag', skillIds: ids, flag: 'difficulty', value: !all('difficulty') })}>
-          Tenho dificuldade
-        </TogglePill>
-        <TogglePill pressed={all('deepen')} onClick={() => dispatch({ type: 'setSkillFlag', skillIds: ids, flag: 'deepen', value: !all('deepen') })}>
-          Quero aprofundar
-        </TogglePill>
+      <div className="mt-3">
+        <SkillMarkers
+          difficulty={all('difficulty')}
+          deepen={all('deepen')}
+          onToggle={(flag, value) => dispatch({ type: 'setSkillFlag', skillIds: ids, flag, value })}
+        />
       </div>
 
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setTouched(true)
+          setOpen((v) => !v)
+        }}
         aria-expanded={open}
         className="mt-3 flex h-10 items-center gap-1 text-body-sm text-mute hover:text-ink"
       >
-        <ChevronDown size={16} className={cn('transition-transform', open && 'rotate-180')} aria-hidden />
+        <ExpandChevron open={open} size={16} />
         Refinar por habilidade ({group.skills.length})
       </button>
-      {open && (
-        <ul className="mt-1 space-y-4 border-t border-line/70 pt-4">
+      <Collapse open={open} animate={touched} className="pt-1">
+        <ul className="space-y-4 border-t border-line/70 pt-4">
           {group.skills.map((skill) => (
             <li key={skill.id}>
               <p id={`skill-${skill.id}`} className="mb-2 text-body text-ink">
@@ -77,7 +81,7 @@ function GroupCard({ group, missing }: { group: OnboardingGroup; missing: boolea
             </li>
           ))}
         </ul>
-      )}
+      </Collapse>
     </Card>
   )
 }
@@ -87,21 +91,30 @@ function WatchedModules() {
   const catalog = useCatalog()
   const { knowledge } = useSkills()
   const [open, setOpen] = useState(false)
+  const [touched, setTouched] = useState(false)
   const modules = catalog.modules.filter((m) => !m.custom)
   const count = Object.keys(knowledge.watchedModules).length
   return (
     <Card className="p-4 sm:p-5">
-      <button type="button" onClick={() => setOpen((v) => !v)} aria-expanded={open} className="flex w-full items-center justify-between gap-3 text-left">
+      <button
+        type="button"
+        onClick={() => {
+          setTouched(true)
+          setOpen((v) => !v)
+        }}
+        aria-expanded={open}
+        className="flex w-full items-center justify-between gap-3 text-left"
+      >
         <span>
           <span className="block text-body-xl font-medium text-ink">Já fiz no curso</span>
           <span className="mt-0.5 block text-label text-faint">
             Opcional. Marque módulos inteiros{count ? ` · ${count} marcados` : ''}.
           </span>
         </span>
-        <ChevronDown size={18} className={cn('shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
+        <ExpandChevron open={open} className="text-faint" />
       </button>
-      {open && (
-        <ul className="mt-3 border-t border-line/70 pt-2">
+      <Collapse open={open} animate={touched} className="pt-3">
+        <ul className="border-t border-line/70 pt-2">
           {modules.map((module) => {
             const checked = !!knowledge.watchedModules[module.id]
             return (
@@ -120,7 +133,7 @@ function WatchedModules() {
             )
           })}
         </ul>
-      )}
+      </Collapse>
     </Card>
   )
 }

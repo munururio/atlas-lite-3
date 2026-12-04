@@ -1,6 +1,7 @@
 import { useRef, type ButtonHTMLAttributes, type ComponentPropsWithoutRef, type HTMLAttributes, type ReactNode } from 'react'
 import { Link, NavLink, useLocation, type LinkProps } from 'react-router'
 import { cn } from '../lib/cn'
+import { notePrimaryPress } from '../lib/motion'
 import { SlidingIndicator, type IndicatorHandle } from './SlidingIndicator'
 
 type Variant = 'primary' | 'secondary' | 'ghost'
@@ -31,17 +32,34 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   size?: Size
 }
 
-export function Button({ variant, size, className, type = 'button', ...props }: ButtonProps) {
-  return <button type={type} className={buttonClass(variant, size, className)} {...props} />
+/**
+ * Todo botão principal leva adiante como o "Começar" do Hoje (rodada 3 do PR3 do APK): o toque marca a próxima
+ * navegação (lib/motion, `notePrimaryPress`), e a tela sobe esmaecendo enquanto a próxima entra subindo. A pressão é a
+ * mesma de sempre (`base` + `primary`), igual em todos.
+ */
+const primaryPress = <E extends { defaultPrevented: boolean; button: number; metaKey: boolean; ctrlKey: boolean; shiftKey: boolean; altKey: boolean }>(
+  variant: Variant | undefined,
+  onClick: ((event: E) => void) | undefined,
+) =>
+  variant === 'primary'
+    ? (event: E) => {
+        if (plainClick(event)) notePrimaryPress()
+        onClick?.(event)
+      }
+    : onClick
+
+export function Button({ variant, size, className, type = 'button', onClick, ...props }: ButtonProps) {
+  return <button type={type} className={buttonClass(variant, size, className)} onClick={primaryPress(variant, onClick)} {...props} />
 }
 
 export function ButtonLink({
   variant,
   size,
   className,
+  onClick,
   ...props
 }: LinkProps & { variant?: Variant; size?: Size }) {
-  return <Link className={buttonClass(variant, size, className)} {...props} />
+  return <Link className={buttonClass(variant, size, className)} onClick={primaryPress(variant, onClick)} {...props} />
 }
 
 export function IconButton({
@@ -205,7 +223,15 @@ export function SegmentedControl<T extends string>(props: SegmentedControlProps<
     active ? 'text-on-accent' : 'text-mute hover:text-ink',
   )
   const wideItem = 'flex h-9 flex-1 items-center justify-center text-body-sm'
-  const pill = <SlidingIndicator handle={indicator} active={activeSegment(props, pathname)} className={cn('rounded-full bg-accent', !compact && 'shadow-card')} />
+  // Hoje e Semana montam cada uma o seu seletor: o deslize começado numa continua na outra (`continuity`)
+  const pill = (
+    <SlidingIndicator
+      handle={indicator}
+      active={activeSegment(props, pathname)}
+      continuity={'links' in props ? `segmented:${props.label}` : undefined}
+      className={cn('rounded-full bg-accent', !compact && 'shadow-card')}
+    />
+  )
 
   if ('links' in props) {
     return (

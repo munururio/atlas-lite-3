@@ -4,7 +4,7 @@ import { createHashRouter, Navigate, useLocation } from 'react-router'
 // o campo na hora, letra a letra, sem passar por uma transição
 import { RouterProvider } from 'react-router/dom'
 import { AppShell } from './components/AppShell'
-import { beginPageExit } from './lib/motion'
+import { pageNavigationStarted } from './lib/motion'
 import { historyIndex, settleAppBack, TAB_PATHS, tabOf } from './lib/nav'
 import { noteNavigation } from './lib/viewMemory'
 import NotFoundPage from './pages/NotFoundPage'
@@ -67,16 +67,16 @@ const router = createHashRouter([
 // a memória de interface de cada aba (lib/viewMemory) sabe de cada navegação antes de a tela nova renderizar: o roteador
 // avisa os inscritos na ordem de inscrição, e esta inscrição vem antes da do RouterProvider
 noteNavigation(router.state.location, router.state.historyAction)
-// a tela atual começa a sair no instante da navegação, sem esperar a nova renderizar (lib/motion, `beginPageExit`): o
-// caminho do "Começar" para todos os botões e links, o Voltar e o Avançar
+// a tela atual começa a sair no instante da navegação, sem esperar a nova renderizar (lib/motion): o caminho do
+// "Começar" para todos os botões e links, o Voltar e o Avançar. A saída parte da tela que está montada (o palco a
+// anota), e não da última rota publicada: voltar à tela montada antes de a nova chegar encerra a saída
 const TAB_ROOTS = TAB_PATHS.map((tab) => tab.to)
-let shown = { key: router.state.location.key, pathname: router.state.location.pathname, index: historyIndex() }
+let lastKey = router.state.location.key
 router.subscribe((state) => {
   noteNavigation(state.location, state.historyAction)
-  if (state.location.key !== shown.key) {
-    const index = historyIndex()
-    beginPageExit(shown.pathname, state.location.pathname, state.historyAction, { tabRoots: TAB_ROOTS, tabOf, forward: index > shown.index })
-    shown = { key: state.location.key, pathname: state.location.pathname, index }
+  if (state.location.key !== lastKey) {
+    lastKey = state.location.key
+    pageNavigationStarted(state.location, state.historyAction, { tabRoots: TAB_ROOTS, tabOf, index: historyIndex() })
   }
   // a marca de "Voltar pedido pelo app" (lib/nav) não sobrevive a uma navegação que nenhum painel consumiu
   settleAppBack(state.location.key)

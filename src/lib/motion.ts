@@ -108,17 +108,29 @@ export function pageMotion(from: string | null, to: string, navigationType: stri
  * A dica para a próxima entrada: vale para a primeira navegação que vier, uma vez, e por pouco tempo (uma dica que
  * nenhuma navegação consumiu não sobra para uma navegação qualquer depois).
  */
-let pending: { hint: PageHint; until: number; morph?: MorphSource } | null = null
+let pending: { hint: PageHint; until: number; morph?: MorphSource; primary?: boolean } | null = null
 // curto, mas com folga para a primeira visita a uma tela sob demanda, que chega pela rede num aparelho lento (a dica do
 // cartão ainda confere o destino; as outras nascem no instante da navegação)
 const HINT_TTL = 3000
 
-export function hintNextPage(hint: PageHint, morph?: MorphSource) {
-  pending = { hint, until: Date.now() + HINT_TTL, morph }
+export function hintNextPage(hint: PageHint, morph?: MorphSource, { ttl = HINT_TTL, primary }: { ttl?: number; primary?: boolean } = {}) {
+  pending = { hint, until: Date.now() + ttl, morph, primary }
+}
+
+/** Quanto vale a dica de um botão principal: a navegação sai do próprio toque (ou logo depois de salvar algo). */
+const PRIMARY_TTL = 1000
+
+/**
+ * Um botão principal foi tocado (ui.tsx, `Button`/`ButtonLink` primários). Todos levam adiante como o "Começar" do Hoje
+ * (rodada 3, a referência): a tela sobe um pouco esmaecendo (`PAGE_EXIT_RISE`) e a próxima entra subindo (`rise`). O
+ * "Começar" do Hoje continua com a saída própria (`exitThen`), que deixa a dica sem `primary`.
+ */
+export function notePrimaryPress() {
+  if (!reducedMotion()) hintNextPage('rise', undefined, { ttl: PRIMARY_TTL, primary: true })
 }
 
 /** A dica pendente, sem consumi-la (a saída começa antes de a tela nova chegar; quem consome é a entrada). */
-export function peekPageHint(): { hint: PageHint; morph?: MorphSource } | null {
+export function peekPageHint(): { hint: PageHint; morph?: MorphSource; primary?: boolean } | null {
   return pending && Date.now() <= pending.until ? pending : null
 }
 
@@ -250,45 +262,166 @@ export const LOCK_SLACK = 150
  * fim (`fill`) até a tela nova chegar e a entrada tomar o lugar. Só opacidade e transform.
  * - `morph`: a tela só esmaece pela metade, sem deslizar: o cartão tocado continua no lugar de onde o fantasma parte;
  * - `rise`: nada (o Hoje já saiu sozinho, subindo); `first` e `none`: nada.
+ *
+ * `handoff` (as trocas de aba): a tela nova não toma o lugar antes deste ponto da saída, mesmo que fique pronta antes.
+ * É a troca Hoje → Treinar, a referência (rodada 3): o Treinar leva ~100 ms para montar, a saída do Hoje chega a ~0,3 de
+ * opacidade, e a entrada do Treinar (a partir de 0,35) continua dali — um cruzamento inteiro, sem salto. As outras abas
+ * ficavam prontas em 20–50 ms, cortavam a saída ainda em ~0,9 e a entrada começava em 0,35: um piscar. Agora toda troca
+ * de aba passa a vez no mesmo ponto (ou depois, se a tela nova demorar mais).
  */
-export const PAGE_EXIT: Partial<Record<PageMotion, { keyframes: Keyframe[]; duration: number }>> = {
-  'tab-next': { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-8px)' }], duration: 120 },
-  'tab-prev': { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(8px)' }], duration: 120 },
-  tab: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: 120 },
+export const PAGE_EXIT: Partial<Record<PageMotion, { keyframes: Keyframe[]; duration: number; handoff?: number }>> = {
+  'tab-next': { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-8px)' }], duration: 120, handoff: 100 },
+  'tab-prev': { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(8px)' }], duration: 120, handoff: 100 },
+  tab: { keyframes: [{ opacity: 1 }, { opacity: 0 }], duration: 120, handoff: 100 },
   enter: { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(-16px)' }], duration: 140 },
   back: { keyframes: [{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'translateX(16px)' }], duration: 140 },
   morph: { keyframes: [{ opacity: 1 }, { opacity: 0.5 }], duration: 140 },
 }
 
+/**
+ * A saída de um botão principal (`notePrimaryPress`): a mesma do "Começar" do Hoje (`EXIT_MOTION`, subindo 6 px e
+ * esmaecendo em 140 ms), e a tela nova só toma o lugar no fim dela, como lá (onde a navegação só começa depois da
+ * saída) — mas aqui a tela nova já vai sendo montada enquanto isso.
+ */
+export const PAGE_EXIT_RISE = {
+  keyframes: [
+    { opacity: 1, transform: 'none' },
+    { opacity: 0, transform: 'translateY(-6px)' },
+  ] as Keyframe[],
+  duration: 140,
+  handoff: 140,
+}
+
 /** Quanto a saída espera a tela nova antes de desistir e devolver a tela como estava (a navegação não chegou). */
 export const PAGE_EXIT_GIVE_UP = 2500
 
-let leaving: { animation: Animation; release: () => void; timer: ReturnType<typeof setTimeout> } | null = null
+/** A tela que está de fato na tela (a última que o palco montou): a origem de toda saída. */
+let shownPage: { pathname: string; key: string; index: number } | null = null
+
+/** O palco montou esta tela (AppShell): é dela que a próxima navegação sai. */
+export function notePageShown(pathname: string, key: string, index: number) {
+  shownPage = { pathname, key, index }
+}
+
+interface Leaving {
+  animation: Animation
+  release: () => void
+  timer: ReturnType<typeof setTimeout>
+  /** a tela que está saindo (a que está montada) */
+  from: string
+  /** a navegação a que esta saída pertence: a mais recente que saiu desta tela */
+  key: string
+  /** quando a saída começou e o ponto de passagem (ms depois), nas trocas de aba */
+  startedAt: number
+  handoff?: number
+  /** quando a tela nova começou a renderizar (a primeira vez, `notePageRenderStart`) */
+  renderStart?: number
+  /** a espera em curso da tela nova, e quem a cumpre */
+  gate: Promise<void> | null
+  open: () => void
+  /** a tela nova já pode tomar o lugar */
+  opened: boolean
+}
+let leaving: Leaving | null = null
 
 /**
- * Começa a saída (ver `PAGE_EXIT`) da tela no `[data-page-leave]`, dentro do palco. Chamada pelo roteador a cada
- * navegação (App.tsx), antes de a tela nova renderizar. A entrada (AppShell) a encerra com `endPageExit`.
+ * O roteador começou uma navegação (App.tsx, antes de a tela nova renderizar). A saída parte da tela que está montada,
+ * não da última rota publicada: um toque de ida e outro de volta antes de a tela nova chegar (Hoje → Treinar → Hoje)
+ * não sai de novo da própria Hoje, e sim encerra a saída e devolve a Hoje inteira.
  */
-export function beginPageExit(from: string, to: string, navigationType: string, context: Omit<PageMotionContext, 'hint'>) {
+export function pageNavigationStarted(
+  location: { pathname: string; key: string },
+  navigationType: string,
+  context: Omit<PageMotionContext, 'hint' | 'forward'> & { index: number },
+) {
+  const shown = shownPage
+  if (!shown) return
+  // de volta à tela que está montada (ou a outra entrada dela): nada sai, e a saída em curso termina
+  if (location.pathname === shown.pathname) return endPageExit()
+  // a tela montada já está saindo (dois toques seguidos): a saída continua, agora pela navegação mais recente
+  if (leaving && leaving.from === shown.pathname) {
+    leaving.key = location.key
+    return
+  }
+  beginPageExit(shown.pathname, location.pathname, navigationType, { ...context, forward: context.index > shown.index }, location.key)
+}
+
+/**
+ * Começa a saída (ver `PAGE_EXIT`) da tela no `[data-page-leave]`, dentro do palco, vinculada à navegação `key`. A
+ * entrada da tela nova (AppShell) a encerra com `endPageExit`.
+ */
+export function beginPageExit(from: string, to: string, navigationType: string, context: Omit<PageMotionContext, 'hint'>, key = '') {
   endPageExit()
   if (reducedMotion() || typeof document === 'undefined') return
   const element = document.querySelector<HTMLElement>('[data-page-leave]')
   const stage = document.querySelector<HTMLElement>('[data-page-stage]')
   if (!element || !stage || typeof element.animate !== 'function') return
-  const exit = PAGE_EXIT[pageMotion(from, to, navigationType, { ...context, hint: peekPageHint()?.hint })]
+  const hint = peekPageHint()
+  const motion = pageMotion(from, to, navigationType, { ...context, hint: hint?.hint })
+  // `rise` de um botão principal: a saída do "Começar"; a do próprio "Começar" do Hoje já aconteceu (`exitThen`)
+  const exit = motion === 'rise' ? (hint?.primary ? PAGE_EXIT_RISE : undefined) : PAGE_EXIT[motion]
   if (!exit) return
   const animation = element.animate(exit.keyframes, { duration: exit.duration, easing: 'ease-in', fill: 'forwards', id: 'page-exit' })
   // a tela que sai não recebe toques (um segundo toque não navega de novo, como no "Começar")
   const release = lockTouches(stage, PAGE_EXIT_GIVE_UP + LOCK_SLACK)
   // a tela nova não chegou (a navegação foi recusada): a tela volta ao normal em vez de ficar invisível
-  const timer = setTimeout(endPageExit, PAGE_EXIT_GIVE_UP)
-  leaving = { animation, release, timer }
+  const timer = setTimeout(() => endPageExit(), PAGE_EXIT_GIVE_UP)
+  const current: Leaving = { animation, release, timer, from, key, startedAt: performance.now(), handoff: exit.handoff, gate: null, open: () => {}, opened: exit.handoff === undefined }
+  leaving = current
 }
 
-/** Encerra a saída em curso, se houver (a tela nova chegou, ou desistiu): a tela que sai volta ao normal. */
-export function endPageExit() {
+/** A tela nova da navegação `key` começou a renderizar (AppShell, antes da página): só a primeira vez conta. */
+export function notePageRenderStart(key: string) {
+  const current = leaving
+  if (current && current.key === key && current.renderStart === undefined && !current.opened) current.renderStart = performance.now()
+}
+
+/**
+ * A espera da tela nova pela saída da navegação `key` (AppShell, `ExitGate`, com `use`: dentro da transição do roteador,
+ * o React mantém a tela atual até a promessa cumprir). Nada a esperar: `null`.
+ *
+ * Chamada quando a tela nova acabou de renderizar. Suspender faz o React renderizá-la de novo ao retomar, então a espera
+ * desconta esse tempo: se a tela levou `r` ms para renderizar (desde `notePageRenderStart`; o roteamento e o carregamento
+ * antes disso não se repetem), a passagem é marcada para `handoff − r` depois do início da saída (a nova renderização,
+ * de duração parecida, termina perto do ponto de passagem). Uma tela que já demorou isso (o Treinar) não espera nada:
+ * passa a vez assim que fica pronta, como na referência.
+ */
+export function pageExitGate(key: string): Promise<void> | null {
+  const current = leaving
+  if (!current || current.key !== key || current.opened) return null
+  if (current.gate) return current.gate
+  const now = performance.now()
+  const render = now - (current.renderStart ?? current.startedAt)
+  const wait = current.startedAt + (current.handoff ?? 0) - render - now
+  if (wait <= 0) {
+    current.opened = true
+    return null
+  }
+  let resolve = () => {}
+  const gate = new Promise<void>((done) => (resolve = done))
+  current.gate = gate
+  current.open = () => {
+    if (current.opened) return
+    current.opened = true
+    current.gate = null
+    // cumprida também para quem já a tem nas mãos: o `use` do React lê o estado e segue sem suspender de novo
+    Object.assign(gate, { status: 'fulfilled', value: undefined })
+    resolve()
+  }
+  setTimeout(current.open, wait)
+  return gate
+}
+
+/**
+ * Encerra a saída em curso (a tela nova chegou, a navegação voltou à tela montada, ou desistiu): a tela que sai volta ao
+ * normal. Com `committed`, só se a tela montada agora é a da navegação da saída ou outra tela (o palco chama a cada
+ * commit; um commit intermediário da mesma tela não encerra a saída de uma navegação mais nova).
+ */
+export function endPageExit(committed?: { pathname: string; key: string }) {
   if (!leaving) return
+  if (committed && committed.key !== leaving.key && committed.pathname === leaving.from) return
   const { animation, release, timer } = leaving
+  leaving.open()
   leaving = null
   clearTimeout(timer)
   animation.cancel()

@@ -1,3 +1,4 @@
+import { AccordionDetails } from './Collapse'
 import { useState, type ReactNode } from 'react'
 import { BAND_LABEL, BAND_STATE_LABEL, type BandEvidence, type BandState, type SkillEvidence } from '../curriculum/evidence'
 import { durationLabel, MEANING_LABEL, MEANING_ORDER, type BandTotals, type PeriodCount, type Progress } from '../curriculum/progress'
@@ -85,11 +86,11 @@ function Readout({ label, children }: { label: string; children: ReactNode }) {
 
 function DataTable({ caption, head, rows }: { caption: string; head: string[]; rows: Array<Array<string | number>> }) {
   return (
-    <details className="group mt-4 border-t border-line/70 pt-2">
-      <summary className="inline-flex h-9 cursor-pointer list-none items-center text-label text-faint hover:text-mute [&::-webkit-details-marker]:hidden">
-        <span className="group-open:hidden">Ver tabela</span>
-        <span className="hidden group-open:inline">Ocultar tabela</span>
-      </summary>
+    <AccordionDetails
+      className="mt-4 border-t border-line/70 pt-2"
+      summaryClassName="inline-flex h-9 cursor-pointer list-none items-center text-label text-faint hover:text-mute [&::-webkit-details-marker]:hidden"
+      summary={(expanded) => (expanded ? 'Ocultar tabela' : 'Ver tabela')}
+    >
       <div className="no-scrollbar overflow-x-auto">
         <table className="w-full min-w-max text-left text-label">
           <caption className="sr-only">{caption}</caption>
@@ -121,7 +122,7 @@ function DataTable({ caption, head, rows }: { caption: string; head: string[]; r
           </tbody>
         </table>
       </div>
-    </details>
+    </AccordionDetails>
   )
 }
 

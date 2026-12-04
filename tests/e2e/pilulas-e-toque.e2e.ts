@@ -1,4 +1,5 @@
 import { expect, test, type CDPSession, type Locator, type Page } from '@playwright/test'
+import { expectIndicatorOver } from './helpers/indicator'
 
 // PR3 do APK, rodada 2 (feedback de uso + revisão do Codex):
 // - o indicador laranja deslizante, um componente só, em toda pílula: a barra de abas (toque e arraste), Hoje/Semana,
@@ -51,18 +52,8 @@ const pillBox = (segment: Locator) =>
 const box = async (locator: Locator) => (await locator.boundingBox())!
 const centerX = (b: { x: number; width: number }) => b.x + b.width / 2
 
-/** O indicador está sobre a forma acesa do segmento (posição e tamanho, ±1 px), visível e laranja. */
-async function expectOver(container: Locator, segment: Locator) {
-  await expect.poll(async () => {
-    const [i, p] = [await indicatorBox(container), await pillBox(segment)]
-    return Math.max(Math.abs(i.x - p.x), Math.abs(i.y - p.y), Math.abs(i.width - p.width), Math.abs(i.height - p.height))
-  }, { message: 'o indicador sobre o segmento aceso' }).toBeLessThanOrEqual(1)
-  const look = await container.evaluate((el) => {
-    const style = getComputedStyle(el.querySelector('[data-sliding-indicator]')!)
-    return { opacity: style.opacity, color: style.backgroundColor }
-  })
-  expect(look).toEqual({ opacity: '1', color: 'rgb(255, 122, 51)' })
-}
+/** O indicador está sobre a forma acesa do segmento: a checagem comum (helpers/indicator), a mesma do identidade.e2e. */
+const expectOver = (_container: Locator, segment: Locator) => expectIndicatorOver(segment)
 
 /**
  * Registra, a cada quadro, a posição horizontal do indicador do recipiente e o instante (desde o toque) em que outras
@@ -336,7 +327,17 @@ test.describe('achados do Codex', () => {
     await tab(page, 'Treinar').click()
     await expect(title(page, 'Banco olímpico')).toBeVisible()
     await settle(page)
-    // de Treinar (entrada 2) para Treinar (entrada 0): a mesma tela, sem transição
+    // rodada 3 (revisão do Codex r2): um Voltar e um Avançar antes do salto, para as DUAS entradas do salto chegarem por
+    // POP. Sem isso, o salto mudava o tipo da navegação (PUSH → POP) e até a r1 (que só acompanhava a posição quando a
+    // tela ou o tipo mudavam) atualizava a posição de carona, e o teste passaria sem o achado A corrigido
+    await page.goBack()
+    await expect(title(page, 'Aprender')).toBeVisible()
+    await settle(page)
+    await page.goForward()
+    await expect(title(page, 'Banco olímpico')).toBeVisible()
+    await expect.poll(() => page.evaluate(() => history.state?.idx)).toBe(2)
+    await settle(page)
+    // de Treinar (entrada 2, por POP) para Treinar (entrada 0, por POP): a mesma tela e o mesmo tipo, sem transição
     await page.evaluate(() => history.go(-2))
     await expect.poll(() => page.evaluate(() => history.state?.idx)).toBe(0)
     await settle(page)
@@ -436,13 +437,13 @@ test.describe('roteiro de Hoje', () => {
     expect(middle.length, 'quadros com a altura no meio do caminho (não abriu de uma vez)').toBeGreaterThanOrEqual(3)
     for (let i = 1; i < opening.length; i++) expect(opening[i], 'nunca encolhe enquanto abre').toBeGreaterThanOrEqual(opening[i - 1] - 0.5)
     // nada fica aplicado no fim
-    expect(await page.locator('[data-collapse]').evaluate((el) => [el.getAnimations().length, el.style.overflow])).toEqual([0, ''])
+    expect(await page.locator('[data-collapse]:has(#roteiro-lista)').evaluate((el) => [el.getAnimations().length, el.style.overflow])).toEqual([0, ''])
 
     await heights(page)
     await button(page).click()
     // recolhendo: sai da árvore de acessibilidade na hora, e da tela no fim
     await expect(page.locator('#roteiro-lista')).toBeHidden()
-    await expect(page.locator('[data-collapse]')).toHaveCount(0)
+    await expect(page.locator('[data-collapse]:has(#roteiro-lista)')).toHaveCount(0)
     await expect.poll(() => page.evaluate(() => (window as unknown as { __h: number[] }).__h.length)).toBe(40)
     const closing = await page.evaluate(() => (window as unknown as { __h: number[] }).__h)
     expect(closing.filter((h) => h > closed.height + 4 && h < opened.height - 4).length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)

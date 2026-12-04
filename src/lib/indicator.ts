@@ -11,13 +11,34 @@ export interface Box {
   height: number
 }
 
-/** Tocar num segmento: o indicador desliza do atual para o novo, na curva de saída suave do app. */
+/**
+ * Tocar num segmento: o indicador desliza do atual para o novo, na curva de saída suave do app. A referência é a pílula
+ * Esta/Próxima da Semana (rodada 3: "muito boa"): 220 ms para andar o passo dela, 50 px. Pílulas maiores andam mais;
+ * com a mesma duração, uma pílula de 115 px (Hoje/Semana) correria 2,3× mais rápido ("dura e rápida"). A duração cresce
+ * com a raiz cúbica da distância (a curva é a mesma): passos maiores levam um pouco mais, sem ficar lentos.
+ */
 export const SLIDE = { duration: 220, easing: EASE_OUT_SOFT }
+export const SLIDE_REFERENCE_STEP = 50
+export const SLIDE_MAX = 340
+
+/** O deslize para uma distância (px): a curva da referência, a duração proporcional (ver `SLIDE`). */
+export function slideTiming(distance: number): { duration: number; easing: string } {
+  const scaled = SLIDE.duration * Math.cbrt(Math.max(distance, 0) / SLIDE_REFERENCE_STEP)
+  return { duration: Math.round(Math.min(SLIDE_MAX, Math.max(SLIDE.duration, scaled))), easing: SLIDE.easing }
+}
+
+/** Segurar o dedo na bolha: ela cresce por igual (o mesmo "levantar" do arraste, `DRAG_LIFT`), rápido e na curva suave. */
+export const PRESS = { duration: 140, easing: EASE_OUT_SOFT }
+/** Um indicador que aparece onde não havia nenhum aceso: esmaece e cresce um pouco no lugar. */
+export const APPEAR = { duration: 180, easing: EASE_OUT_SOFT, scale: 0.85 }
 /** Soltar o arraste: a bolha encaixa no segmento com um pequeno passo além e volta (o encaixe). */
 export const SNAP = { duration: 260, easing: 'cubic-bezier(0.3, 1.35, 0.5, 1)' }
 
-/** No arraste, a bolha cresce um pouco ("levantada pelo dedo") e estica no sentido do movimento com a velocidade. */
-export const DRAG_LIFT = 0.08
+/**
+ * Segurando (e arrastando), a bolha cresce por igual em todas as direções ("levantada pelo dedo": a mesma escala na
+ * largura e na altura, a partir do centro); no arraste, além disso, estica no sentido do movimento com a velocidade.
+ */
+export const DRAG_LIFT = 0.12
 export const DRAG_STRETCH_MAX = 0.35
 const STRETCH_PER_SPEED = 0.5 // por px/ms
 
@@ -35,6 +56,16 @@ export function readTransform(transform: string, base: Box): Box {
   const [a, , , d, e, f] = match[1].split(',').map((n) => Number(n.trim()))
   return { x: e, y: f, width: a * base.width, height: d * base.height }
 }
+
+/** A caixa crescida em `by` (fração) para todos os lados, com o mesmo centro. */
+export function grownBox(box: Box, by: number): Box {
+  const width = box.width * (1 + by)
+  const height = box.height * (1 + by)
+  return { x: box.x - (width - box.width) / 2, y: box.y - (height - box.height) / 2, width, height }
+}
+
+/** A distância entre duas caixas (pelos cantos). */
+export const boxDistance = (a: Box, b: Box) => Math.hypot(a.x - b.x, a.y - b.y)
 
 const center = (box: Box, axis: 'x' | 'y') => (axis === 'x' ? box.x + box.width / 2 : box.y + box.height / 2)
 

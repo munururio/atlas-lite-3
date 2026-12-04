@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { comparablePath, exitThen, hintNextPage, lockTouches, MORPH_DURATION, PAGE_EXIT, PAGE_MOTION, pageMotion, peekPageHint, takePageHint, type PageMotionContext } from './motion'
+import { comparablePath, endPageExit, EXIT_MOTION, exitThen, hintNextPage, lockTouches, MORPH_DURATION, notePageShown, notePrimaryPress, PAGE_EXIT, PAGE_EXIT_RISE, PAGE_MOTION, pageExitGate, pageMotion, pageNavigationStarted, peekPageHint, takePageHint, type PageMotionContext } from './motion'
 import { markAppBack, settleAppBack, takeAppBack, TAB_PATHS, tabOf } from './nav'
 
 // PR5b: qual transição cada navegação ganha, e que todas são curtas e só de opacidade/transform. PR3 do APK (transições
@@ -238,3 +238,106 @@ describe('trava de toque do palco (achado B do Codex)', () => {
     expect('pageMoving' in stage.dataset).toBe(false)
   })
 })
+
+describe('rodada 3: a saída pertence à tela montada e à navegação que a começou (bloqueante do Codex r2)', () => {
+  afterEach(() => {
+    endPageExit()
+    vi.unstubAllGlobals()
+    vi.useRealTimers()
+  })
+
+  /** um palco de mentira: o elemento que sai, com as animações que recebeu */
+  function stage() {
+    const animations: { keyframes: Keyframe[]; options: KeyframeAnimationOptions; cancel: ReturnType<typeof vi.fn> }[] = []
+    const leave = {
+      animate: vi.fn((keyframes: Keyframe[], options: KeyframeAnimationOptions) => {
+        const animation = { keyframes, options, cancel: vi.fn() }
+        animations.push(animation)
+        return animation
+      }),
+    }
+    const box = { dataset: {} as DOMStringMap }
+    vi.stubGlobal('document', { querySelector: (selector: string) => (selector === '[data-page-leave]' ? leave : selector === '[data-page-stage]' ? box : null) })
+    return { animations, box }
+  }
+  const nav = (index: number) => ({ tabRoots: TABS, tabOf, index })
+
+  it('Hoje → Treinar → Hoje antes de o Treinar montar: a saída termina e a Hoje fica inteira (sem sair de novo dela mesma)', () => {
+    vi.useFakeTimers()
+    const { animations, box } = stage()
+    notePageShown('/', 'k0', 0)
+    pageNavigationStarted({ pathname: '/treinar', key: 'k1' }, 'PUSH', nav(1))
+    expect(animations).toHaveLength(1)
+    expect(box.dataset.pageMoving, 'a Hoje saindo não recebe toques').toBe('')
+    // o segundo toque, de volta à tela montada (o roteador publicou /treinar, mas a tela é a Hoje)
+    pageNavigationStarted({ pathname: '/', key: 'k2' }, 'PUSH', nav(2))
+    expect(animations[0].cancel, 'a saída é desfeita').toHaveBeenCalled()
+    expect(animations, 'nenhuma saída nova da própria Hoje').toHaveLength(1)
+    expect(box.dataset.pageMoving, 'e a Hoje volta a receber toques').toBeUndefined()
+  })
+
+  it('dois toques seguidos para fora: uma saída só, agora da navegação mais recente; um commit da navegação velha não a encerra', () => {
+    const { animations } = stage()
+    notePageShown('/', 'k0', 0)
+    pageNavigationStarted({ pathname: '/treinar', key: 'k1' }, 'PUSH', nav(1))
+    pageNavigationStarted({ pathname: '/aprender', key: 'k2' }, 'PUSH', nav(2))
+    expect(animations).toHaveLength(1)
+    // o palco recomita a Hoje (a mesma tela) com a entrada antiga: a saída continua
+    endPageExit({ pathname: '/', key: 'k0' })
+    expect(animations[0].cancel).not.toHaveBeenCalled()
+    // a tela nova chegou
+    endPageExit({ pathname: '/aprender', key: 'k2' })
+    expect(animations[0].cancel).toHaveBeenCalled()
+  })
+
+  it('a espera da tela nova é só da navegação da saída, e acaba no ponto de passagem', async () => {
+    vi.useFakeTimers()
+    stage()
+    notePageShown('/', 'k0', 0)
+    pageNavigationStarted({ pathname: '/treinar', key: 'k1' }, 'PUSH', nav(1))
+    expect(pageExitGate('outra'), 'outra navegação não espera').toBeNull()
+    const gate = pageExitGate('k1')
+    expect(gate).not.toBeNull()
+    expect(pageExitGate('k1'), 'a mesma espera').toBe(gate)
+    vi.advanceTimersByTime(PAGE_EXIT['tab-next']!.handoff!)
+    await expect(gate).resolves.toBeUndefined()
+    expect((gate as Promise<void> & { status?: string }).status, 'cumprida também para o use() do React').toBe('fulfilled')
+    expect(pageExitGate('k1'), 'cumprida: nada mais a esperar').toBeNull()
+  })
+})
+
+describe('rodada 3: toda troca de aba como Hoje → Treinar; todo botão principal como o "Começar" do Hoje', () => {
+  afterEach(() => vi.useRealTimers())
+
+  it('item 2: as trocas de aba passam a vez no mesmo ponto da saída (perto do fim); as outras saídas, quando a tela chega', () => {
+    for (const motion of ['tab-next', 'tab-prev', 'tab'] as const) {
+      const exit = PAGE_EXIT[motion]!
+      expect(exit.handoff, motion).toBe(100)
+      expect(exit.handoff! / exit.duration, `${motion}: a saída já quase no fim (~0,3 de opacidade com ease-in)`).toBeGreaterThanOrEqual(0.8)
+      expect(exit.handoff!).toBeLessThanOrEqual(exit.duration)
+    }
+    for (const motion of ['enter', 'back', 'morph'] as const) expect(PAGE_EXIT[motion]!.handoff, motion).toBeUndefined()
+  })
+
+  it('item 6: a saída de um botão principal é a do "Começar" do Hoje, e a tela nova só entra no fim dela', () => {
+    expect(PAGE_EXIT_RISE.keyframes).toEqual(EXIT_MOTION.keyframes)
+    expect(PAGE_EXIT_RISE.duration).toBe(EXIT_MOTION.duration)
+    expect(PAGE_EXIT_RISE.handoff).toBe(EXIT_MOTION.duration)
+    // e a entrada que vem depois é a mesma subida
+    expect(pageMotion('/aprender', '/ponto-de-partida', 'PUSH', ctx({ hint: 'rise' }))).toBe('rise')
+  })
+
+  it('item 6: tocar num botão principal deixa a dica da subida, marcada como de botão principal, por pouco tempo', () => {
+    vi.useFakeTimers()
+    takePageHint()
+    notePrimaryPress()
+    expect(peekPageHint()).toMatchObject({ hint: 'rise', primary: true })
+    vi.advanceTimersByTime(1001)
+    expect(peekPageHint(), 'um toque que não navegou não sobra para depois').toBeNull()
+    // o "Começar" do Hoje (exitThen) deixa a dica sem a marca: a saída dele já aconteceu
+    hintNextPage('rise')
+    expect(peekPageHint()?.primary).toBeUndefined()
+    takePageHint()
+  })
+})
+

@@ -1,13 +1,13 @@
 import { ChartColumn, Route, Sun, Target, type LucideIcon } from 'lucide-react'
-import { Suspense, useEffect, useLayoutEffect, useRef, type PointerEvent, type ReactNode } from 'react'
+import { Suspense, use, useEffect, useLayoutEffect, useRef, type MouseEvent, type PointerEvent, type ReactNode } from 'react'
 import { Link, Outlet, ScrollRestoration, useLocation, useNavigate, useNavigationType } from 'react-router'
 import { cn } from '../lib/cn'
 import { useEditing, useKeepFocusedVisible } from '../lib/keyboard'
 import { afterRouterScroll, flushAfterRouterScroll } from '../lib/listRestore'
-import { comparablePath, EASE_OUT_SOFT, endPageExit, lockTouches, LOCK_SLACK, morphGhost, noteMorphSource, PAGE_MOTION, pageMotion, reducedMotion, takePageHint } from '../lib/motion'
+import { comparablePath, EASE_OUT_SOFT, endPageExit, lockTouches, LOCK_SLACK, morphGhost, noteMorphSource, notePageRenderStart, notePageShown, PAGE_MOTION, pageExitGate, pageMotion, reducedMotion, takePageHint } from '../lib/motion'
 import { historyIndex, TAB_PATHS, tabOf, within } from '../lib/nav'
 import { Brand } from './Brand'
-import { SidebarSecondaryNav } from './SecondaryNav'
+import { PersistentSecondaryNav, SidebarSecondaryNav } from './SecondaryNav'
 import { SheetBackGuard } from './Sheet'
 import { SlidingIndicator, type IndicatorHandle } from './SlidingIndicator'
 import { ToastViewport } from './Toast'
@@ -40,31 +40,51 @@ function useIsActive() {
 
 /** O arraste começa depois de o dedo andar isto na horizontal (e mais que na vertical): antes disso, é um toque. */
 const DRAG_START = 10
+/** O clique que o navegador manda depois de soltar um arraste chega logo; passado isto, um clique é um clique. */
+const SWALLOW_WINDOW = 600
 
 /**
- * A barra de abas. O indicador laranja desliza da aba atual para a tocada já no toque (a tela nova chega depois). Arrastar
- * o dedo pela barra leva a bolha junto, esticando com a velocidade, sem trocar de tela; ao soltar, ela encaixa na aba
- * mais perto, e só então a tela troca (com a transição). Um toque continua um toque: o arraste só começa depois de
- * {DRAG_START} px na horizontal.
+ * A barra de abas. O indicador laranja desliza da aba atual para a tocada já no toque (a tela nova chega depois). Segurar
+ * o dedo na bolha a faz crescer um pouco (a pressão), já no toque. Arrastar o dedo pela barra leva a bolha junto,
+ * esticando com a velocidade, sem trocar de tela; ao soltar, ela encaixa na aba mais perto, e só então a tela troca (com
+ * a transição). Um toque continua um toque: o arraste só começa depois de {DRAG_START} px na horizontal.
  */
 function BottomNav() {
   const active = useIsActive()
   const navigate = useNavigate()
   const indicator = useRef<IndicatorHandle>(null)
   const drag = useRef<{ id: number; x: number; y: number; dragging: boolean; lastX: number; lastT: number; velocity: number } | null>(null)
-  const swallowClick = useRef(false)
+  /** o clique que vem do ponteiro que acabou de encerrar um arraste (só esse) não é um toque numa aba */
+  const swallow = useRef<{ pointerId: number; until: number } | null>(null)
   const lit = destinations.findIndex((destination) => active(destination))
   // digitando num aparelho de toque, a barra sai do caminho do teclado (e volta ao terminar), sem mexer no layout
   const editing = useEditing()
 
+  /** encerra o gesto: `point` é onde o dedo soltou (encaixa na aba mais perto); sem ponto, cancelado (volta à acesa) */
+  const finish = (point: number | null, pointerId: number) => {
+    const state = drag.current
+    drag.current = null
+    if (!state) return
+    if (!state.dragging) return indicator.current?.release()
+    // só um pointerup gera clique: o cancelado não deixa nada para engolir (o próximo Enter na aba vale)
+    swallow.current = point === null ? null : { pointerId, until: performance.now() + SWALLOW_WINDOW }
+    const target = point === null ? lit : (indicator.current?.nearest(point) ?? lit)
+    indicator.current?.settle(target)
+    if (target >= 0 && target !== lit) navigate(destinations[target].to)
+  }
+
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0 || !event.isPrimary) return
-    swallowClick.current = false
+    swallow.current = null
     drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, dragging: false, lastX: event.clientX, lastT: event.timeStamp, velocity: 0 }
+    // o dedo na bolha (a aba acesa): ela cresce já, antes de qualquer arraste
+    if (lit >= 0 && indicator.current?.nearest(event.clientX) === lit) indicator.current.press()
   }
   const onPointerMove = (event: PointerEvent<HTMLDivElement>) => {
     const state = drag.current
     if (!state || state.id !== event.pointerId) return
+    // o botão já foi solto sem o pointerup chegar aqui (soltou fora da janela, por exemplo): o gesto acabou
+    if (event.pointerType === 'mouse' && event.buttons === 0) return finish(null, event.pointerId)
     if (!state.dragging) {
       const dx = Math.abs(event.clientX - state.x)
       if (dx < DRAG_START || dx < Math.abs(event.clientY - state.y)) return
@@ -78,16 +98,36 @@ function BottomNav() {
     state.lastT = event.timeStamp
     indicator.current?.drag(event.clientX, state.velocity)
   }
-  const onPointerEnd = (event: PointerEvent<HTMLDivElement>) => {
+  const onPointerUp = (event: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.id === event.pointerId) finish(event.clientX, event.pointerId)
+  }
+  const onPointerCancel = (event: PointerEvent<HTMLDivElement>) => {
+    if (drag.current?.id === event.pointerId) finish(null, event.pointerId)
+  }
+  // o dedo saiu da barra antes de virar arraste (sem captura): o gesto é esquecido, e a bolha volta
+  const onPointerLeave = (event: PointerEvent<HTMLDivElement>) => {
     const state = drag.current
-    if (!state || state.id !== event.pointerId) return
-    drag.current = null
-    if (!state.dragging) return
-    // o clique que vem depois de soltar não é um toque numa aba
-    swallowClick.current = true
-    const target = event.type === 'pointercancel' ? lit : (indicator.current?.nearest(event.clientX) ?? lit)
-    indicator.current?.settle(target)
-    if (target >= 0 && target !== lit) navigate(destinations[target].to)
+    if (state?.id === event.pointerId && !state.dragging) finish(null, event.pointerId)
+  }
+  // a captura se perdeu no meio do arraste (o sistema tomou o gesto, o elemento saiu): cancela, sem trocar de tela
+  const onLostPointerCapture = (event: PointerEvent<HTMLDivElement>) => {
+    // só a captura da própria barra (a captura implícita do toque, que o link perde quando a barra a toma, sobe até aqui
+    // e não é o fim de nada)
+    if (event.target !== event.currentTarget) return
+    const state = drag.current
+    if (state?.id === event.pointerId && state.dragging) finish(null, event.pointerId)
+  }
+  const onClickCapture = (event: MouseEvent<HTMLDivElement>) => {
+    const pending = swallow.current
+    if (!pending) return
+    swallow.current = null
+    const pointerId = (event.nativeEvent as globalThis.PointerEvent).pointerId
+    // o clique do mesmo ponteiro, logo depois de soltar; sem pointerId (navegador antigo), só um clique de ponteiro
+    // (detail > 0; o Enter do teclado tem detail 0)
+    const same = pointerId === undefined ? event.detail > 0 : pointerId === pending.pointerId
+    if (!same || performance.now() > pending.until) return
+    event.preventDefault()
+    event.stopPropagation()
   }
 
   return (
@@ -105,14 +145,11 @@ function BottomNav() {
         className="relative mx-auto flex max-w-[440px] touch-pan-y rounded-[30px] bg-nav-surface-translucent p-1 shadow-nav backdrop-blur-xl"
         onPointerDown={onPointerDown}
         onPointerMove={onPointerMove}
-        onPointerUp={onPointerEnd}
-        onPointerCancel={onPointerEnd}
-        onClickCapture={(event) => {
-          if (!swallowClick.current) return
-          swallowClick.current = false
-          event.preventDefault()
-          event.stopPropagation()
-        }}
+        onPointerUp={onPointerUp}
+        onPointerCancel={onPointerCancel}
+        onPointerLeave={onPointerLeave}
+        onLostPointerCapture={onLostPointerCapture}
+        onClickCapture={onClickCapture}
       >
         <SlidingIndicator handle={indicator} active={lit} className="rounded-full bg-accent" />
         {destinations.map((destination, i) => {
@@ -238,6 +275,9 @@ function PageStage({ children }: { children: ReactNode }) {
     const index = historyIndex()
     const forward = index > previousIndex.current
     previousIndex.current = index
+    // a tela montada agora é a origem da próxima saída; a saída da navegação que chegou (ou de outra tela) termina
+    notePageShown(pathname, key, index)
+    endPageExit({ pathname, key })
     const from = previous.current
     // a mesma tela (outra entrada dela): nenhuma transição nova, e a que estiver rodando continua
     if (from !== null && from === pathname) return
@@ -285,9 +325,30 @@ function PageStage({ children }: { children: ReactNode }) {
   return (
     <div ref={stage} data-page-stage="">
       {/* a saída da tela, no instante da navegação, anima esta camada (e não o palco, que é o da entrada) */}
-      <div data-page-leave="">{children}</div>
+      <div data-page-leave="">
+        <RenderStart navigation={key} />
+        {children}
+        <ExitGate navigation={key} />
+      </div>
     </div>
   )
+}
+
+/** Marca o início da renderização da tela nova (antes da página): a espera de `ExitGate` desconta só a renderização. */
+function RenderStart({ navigation }: { navigation: string }) {
+  notePageRenderStart(navigation)
+  return null
+}
+
+/**
+ * Troca de aba: a tela nova espera a saída da atual chegar ao ponto de passagem (lib/motion, `handoff`). Fica DEPOIS da
+ * tela, para a tela nova renderizar enquanto a saída corre: dentro da transição do roteador, suspender aqui só segura o
+ * commit (a tela atual continua saindo) até max(tela pronta, ponto de passagem), sem atrasar a renderização.
+ */
+function ExitGate({ navigation }: { navigation: string }) {
+  const gate = pageExitGate(navigation)
+  if (gate) use(gate)
+  return null
 }
 
 export function AppShell() {
@@ -301,6 +362,8 @@ export function AppShell() {
   return (
     <div className="min-h-dvh md:pl-sidebar">
       <Sidebar />
+      {/* agenda e configurações do celular: um só, fora do palco (não transiciona com a tela; cada tela reserva o lugar) */}
+      <PersistentSecondaryNav />
       <main
         className={cn(
           // `overflow-x: clip`: a tela que entra deslizando não abre rolagem lateral (e, sem virar um contêiner de
