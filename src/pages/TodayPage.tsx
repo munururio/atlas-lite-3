@@ -469,9 +469,7 @@ function PlanCard({ plans }: { plans: Plans }) {
         /* região sem <section>: os grupos de habilidade dentro dela é que são as seções do roteiro */
         <div role="region" aria-labelledby="roteiro-heading">
           <Card className="overflow-hidden">
-            {/* com o roteiro recolhido, o cabeçalho fecha o cartão: respiro embaixo, como em cima (o botão "Ver o
-                roteiro" não encosta na borda); aberto, a lista continua logo abaixo */}
-            <div className={cn('px-5 pt-5', !(pending.length > 0 && expanded) && 'pb-5')}>
+            <div className="px-5 pt-5">
               <div className="flex items-center justify-between gap-3">
                 <Eyebrow>{`Sessão de hoje · ${kind}`}</Eyebrow>
                 <span className="shrink-0 whitespace-nowrap font-mono text-label text-faint tabular">~{minutesLabel(s.plannedMinutes)}</span>
@@ -523,12 +521,14 @@ function PlanCard({ plans }: { plans: Plans }) {
               )}
             </div>
 
-            {/* o roteiro abre e recolhe como accordion quando você toca no botão (Collapse) */}
-            <Collapse open={pending.length > 0 && expanded} animate={revealed}>
+            {/* o roteiro abre e recolhe como accordion quando você toca no botão (Collapse). Recolhido, fica no lugar
+                dele o respiro de baixo do cartão, como o de cima (o botão "Ver o roteiro" não encosta na borda): a
+                altura do cartão vai do respiro à lista e volta, sem pulo */}
+            <Collapse open={pending.length > 0 && expanded} animate={revealed} rest={20}>
               {list}
             </Collapse>
 
-            <div className={cn('px-5 pb-5 empty:hidden', pending.length > 0 && expanded && 'pt-3')}>
+            <div className="px-5 pb-5 pt-3 empty:hidden">
               <AttemptFollowUp />
             </div>
 

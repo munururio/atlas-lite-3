@@ -11,8 +11,11 @@ export const COLLAPSE_CLOSE = { duration: 200, easing: 'ease-in' }
  * propósito: num bloco só, numa tela curta, e só quando aberto ou recolhido por um toque (`animate`); voltando a uma
  * tela com ele aberto, já está lá. Recolhendo, o conteúdo sai da árvore de acessibilidade e dos toques na hora e só
  * deixa a tela no fim. Com menos movimento, abre e fecha no lugar.
+ *
+ * `rest`: a altura que o bloco ocupa fechado (px; um respiro vazio no lugar do conteúdo). Abrindo, a altura parte dela;
+ * recolhendo, volta a ela — o que vem abaixo nunca pula, nem no primeiro quadro.
  */
-export function Collapse({ open, animate, children }: { open: boolean; animate: boolean; children: ReactNode }) {
+export function Collapse({ open, animate, rest = 0, children }: { open: boolean; animate: boolean; rest?: number; children: ReactNode }) {
   const [shown, setShown] = useState(open)
   const el = useRef<HTMLDivElement>(null)
   const running = useRef<Animation | null>(null)
@@ -30,9 +33,9 @@ export function Collapse({ open, animate, children }: { open: boolean; animate: 
       return
     }
     // do ponto em que está (um toque no meio de outro abrir/recolher) ou do começo
-    const from = interrupted ? node.getBoundingClientRect().height : open ? 0 : node.offsetHeight
+    const from = interrupted ? node.getBoundingClientRect().height : open ? rest : node.offsetHeight
     interrupted?.cancel()
-    const to = open ? node.scrollHeight : 0
+    const to = open ? node.scrollHeight : rest
     node.style.overflow = 'clip'
     const animation = node.animate(
       [
@@ -54,7 +57,7 @@ export function Collapse({ open, animate, children }: { open: boolean; animate: 
     // só a troca de `open` anima (`animate` diz se a troca veio de um toque)
   }, [open])
 
-  if (!shown) return null
+  if (!shown) return rest ? <div aria-hidden style={{ height: rest }} /> : null
   return (
     <div ref={el} data-collapse={open ? 'open' : 'closing'} inert={!open} aria-hidden={open ? undefined : true}>
       {children}
