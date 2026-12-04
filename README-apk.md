@@ -112,7 +112,10 @@ A partir desta versão, o `manifest.webmanifest` não tem mais o campo `"id"`. C
 
 Por isso, o navegador trata o app instalado antes desta versão (id `/atlas`) como um app **diferente** do atual. Se você instalar de novo, ficam **duas entradas** do Atlas no celular ou no computador. Quem já tinha instalado o Atlas pelo navegador deve:
 
-1. **Desinstalar o atalho/app antigo** do Atlas: no celular, segure o ícone e escolha **Desinstalar** ou **Remover**; no computador, abra o app e use o menu ⋮ > **Desinstalar**. Se aparecer a opção de apagar também os dados do site, **deixe desmarcada**: o progresso fica guardado no site, não no atalho.
+1. **Desinstalar o app antigo** do Atlas. Tem que ser **Desinstalar**, que é o caminho garantido.
+   - **No celular:** segure o ícone e escolha **Desinstalar**. Em alguns launchers, **Remover** tira só o ícone da tela inicial, e o app antigo continua instalado. Se o launcher só oferecer **Remover**, vá em **Configurações > Apps > Mostrar todos os apps > Atlas > Desinstalar**.
+   - **No computador:** abra o app e use o menu ⋮ > **Desinstalar**.
+   - Se aparecer a opção de apagar também os dados do site, **deixe desmarcada**. O progresso fica guardado no site (armazenamento local, IndexedDB e cookies), não no app instalado, e assim é preservado.
 2. **Instalar de novo**, como acima.
 
 Isso só precisa ser feito uma vez. O APK não é afetado: ele não usa o manifest do PWA.
