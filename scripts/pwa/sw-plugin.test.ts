@@ -43,6 +43,9 @@ describe('plugin do service worker', () => {
     // dados (Firestore, APIs) ficam fora do service worker: a guarda tem de estar no handler de fetch
     expect(template).toMatch(/request\.method !== 'GET'\) return/)
     expect(template).toMatch(/url\.origin !== scope\.origin/)
+    // nada vai para o cache sem conferir o tipo (o HTML da SPA no lugar de um JS) nem fora do escopo
+    expect(template).toMatch(/const cacheable = \(url, res\) =>[\s\S]*typeMatches\(url, res\)/)
+    expect(template).toMatch(/const SHELL_PREFIX = `atlas-shell:\$\{scope\.pathname\}:`/)
     // a versão nova só assume quando o app pede: skipWaiting só na resposta à mensagem SKIP_WAITING
     const calls = template.split('\n').filter((line) => line.includes('skipWaiting()'))
     expect(calls).toHaveLength(1)

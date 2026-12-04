@@ -3,8 +3,8 @@
  *
  * Quando registra: só no build de produção, em contexto seguro, com suporte a service worker, e fora do APK.
  * No APK (Capacitor) os arquivos já estão dentro do app e o Capacitor injeta o próprio script no index.html:
- * um index.html servido de cache quebraria isso, então ali não se registra nada nem se toca na API.
- * Em `npm run dev` não há sw.js; se um ficou registrado nesta origem (ex.: um preview antigo), ele sai.
+ * um index.html servido de cache quebraria isso, então ali não se registra nada nem se lê navigator.serviceWorker.
+ * Em `npm run dev` não há sw.js; se um ficou registrado neste escopo (ex.: um preview antigo), ele sai.
  *
  * Como uma versão nova entra (ninguém fica preso numa versão velha):
  *   - o documento vem da rede sempre que há rede (o service worker só o serve do cache offline), então abrir ou
@@ -14,7 +14,11 @@
  *   - ignorado o aviso, a versão em espera assume na próxima abertura do app, logo no início: se o documento
  *     aberto já é dessa versão (o caso comum, porque ele veio da rede), a troca é invisível; se não é (abriu
  *     offline com o documento antigo do cache), a tela recarrega uma vez, já na versão nova;
- *   - com o app aberto por muito tempo (celular), voltar para ele confere se há versão nova.
+ *   - uma versão em espera é oferecida também depois do load (pode ter entrado em espera enquanto o app abria) e ao
+ *     voltar para o app (ex.: PWA suspenso no iOS); com o app aberto por muito tempo, voltar confere se há versão nova;
+ *   - a aba anuncia ao service worker de que versão é o documento dela (CLIENT_BUILD): o cache dessa versão fica
+ *     enquanto ela estiver aberta, e as telas carregadas sob demanda continuam abrindo offline.
+ * Tudo fica restrito ao escopo deste app (a pasta do index.html): outra cópia na mesma origem não é tocada.
  */
 
 export interface ServiceWorkerHooks {
@@ -32,7 +36,10 @@ export interface ServiceWorkerEnv {
     querySelector: (selector: string) => { getAttribute: (name: string) => string | null } | null
     addEventListener: (type: 'visibilitychange', fn: () => void) => void
   }
-  sw: ServiceWorkerContainer | undefined
+  /** Lido só depois da guarda do APK: o getter de `navigator.serviceWorker` pode lançar (ex.: SecurityError). */
+  getSw: () => ServiceWorkerContainer | undefined
+  /** Escopo deste app (pasta do index.html): registro e limpeza ficam restritos a ele. */
+  scope: string
   reload: () => void
   onLoad: (fn: () => void) => void
   now: () => number
@@ -68,21 +75,33 @@ export function askVersion(worker: ServiceWorker | null): Promise<string | null>
 }
 
 export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHooks): void {
-  // APK: comportamento idêntico ao de antes, sem nem consultar a API
+  // APK: comportamento idêntico ao de antes, sem nem ler navigator.serviceWorker
   if (isNativeApp(env.win)) return
-  const sw = env.sw
+  let sw: ServiceWorkerContainer | undefined
+  try {
+    sw = env.getSw()
+  } catch {
+    return
+  }
   if (!sw) return
+  const container = sw
+  // só o registro deste escopo: outra cópia do Atlas na mesma origem (/preview/, /dev/) não é tocada
+  const ownRegistration = () =>
+    container.getRegistrations().then((regs) => regs.find((reg) => reg.scope === env.scope))
+
   const build = documentBuild(env.doc)
   if (!env.prod || !build || !env.win.isSecureContext) {
-    // dev (ou build sem service worker): nada de cache servindo código velho
-    sw.getRegistrations().then((regs) => regs.forEach((reg) => void reg.unregister()), () => {})
+    // dev (ou build sem service worker): nada de cache servindo código velho neste escopo
+    ownRegistration().then((reg) => void reg?.unregister(), () => {})
     return
   }
 
-  let hadController = !!sw.controller
+  let hadController = !!container.controller
   // a troca de versão foi pedida por esta aba (aviso ou abertura do app): recarrega se o documento ficou velho
   let applying = false
   let reloading = false
+  // workers que já receberam SKIP_WAITING: não viram aviso de novo
+  const activated = new WeakSet<ServiceWorker>()
   const reload = () => {
     if (reloading) return
     reloading = true
@@ -90,18 +109,39 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
   }
   const activate = (worker: ServiceWorker) => {
     applying = true
+    activated.add(worker)
     worker.postMessage({ type: 'SKIP_WAITING' })
   }
+  /** Versão instalada em espera: troca sem aviso se o documento já é dela; senão, aviso. */
+  const offer = (worker: ServiceWorker) => {
+    if (activated.has(worker) || !container.controller) return
+    void askVersion(worker).then((version) => {
+      if (activated.has(worker)) return
+      // o documento aberto já é desta versão (veio da rede): troca sem aviso e sem recarregar
+      if (version === build) activate(worker)
+      else hooks.onUpdateReady(() => activate(worker))
+    })
+  }
+  // a aba conta ao service worker de que versão é o documento dela: o cache dessa versão fica enquanto ela existir
+  const announce = () => {
+    try {
+      container.controller?.postMessage({ type: 'CLIENT_BUILD', build })
+    } catch {
+      // sem controlador ativo: nada a anunciar
+    }
+  }
+  announce()
 
-  sw.addEventListener('controllerchange', () => {
+  container.addEventListener('controllerchange', () => {
+    announce()
     // primeira visita: o service worker acabou de assumir a página que ele mesmo não serviu; nada muda
     if (!hadController) {
       hadController = true
       return
     }
-    void askVersion(sw.controller).then((version) => {
+    void askVersion(container.controller).then((version) => {
       if (!version || version === build) return
-      // outra aba trocou a versão: esta continua funcionando (o cache anterior fica) e só recebe o aviso
+      // outra aba trocou a versão: esta continua funcionando (o cache que ela usa fica) e só recebe o aviso
       if (applying) reload()
       else hooks.onUpdateReady(reload)
     })
@@ -113,37 +153,38 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
       let seen = false
       const ready = () => {
         // sem controlador é a primeira instalação, não uma versão nova
-        if (seen || worker.state !== 'installed' || !sw.controller) return
+        if (seen || worker.state !== 'installed' || !container.controller) return
         seen = true
-        void askVersion(worker).then((version) => {
-          // o documento aberto já é desta versão (veio da rede): troca sem aviso e sem recarregar
-          if (version === build) activate(worker)
-          else hooks.onUpdateReady(() => activate(worker))
-        })
+        offer(worker)
       }
       if (worker.state === 'installed') ready()
       else worker.addEventListener('statechange', ready)
     }
     track(reg.installing)
     reg.addEventListener('updatefound', () => track(reg.installing))
+    // uma versão pode ter entrado em espera entre a abertura e o load (instalada por outra aba)
+    if (reg.waiting) offer(reg.waiting)
 
     let lastCheck = env.now()
     env.doc.addEventListener('visibilitychange', () => {
-      if (env.doc.visibilityState !== 'visible' || env.now() - lastCheck < UPDATE_CHECK_MS) return
+      if (env.doc.visibilityState !== 'visible') return
+      // ao voltar (ex.: PWA suspenso no iOS), a versão que já estava em espera é oferecida de novo
+      if (reg.waiting) offer(reg.waiting)
+      if (env.now() - lastCheck < UPDATE_CHECK_MS) return
       lastCheck = env.now()
       reg.update().catch(() => {})
     })
   }
 
   // logo na abertura: a versão que ficou em espera da visita anterior assume já
-  sw.getRegistration().then((reg) => {
+  ownRegistration().then((reg) => {
     if (reg?.waiting) activate(reg.waiting)
   }, () => {})
 
   // depois do load: registra (ou confere a versão do sw.js) sem disputar banda com a abertura do app
   env.onLoad(() => {
     // `reg` pode vir vazio quando o navegador bloqueia service workers (ex.: política do navegador, automação)
-    sw.register(SW_URL).then((reg: ServiceWorkerRegistration | undefined) => reg && watch(reg), () => {})
+    container.register(SW_URL, { scope: env.scope }).then((reg: ServiceWorkerRegistration | undefined) => reg && watch(reg), () => {})
   })
 }
 
@@ -155,7 +196,8 @@ export function registerServiceWorker(hooks: ServiceWorkerHooks): void {
       prod: import.meta.env.PROD,
       win: window as ServiceWorkerEnv['win'],
       doc: document,
-      sw: 'serviceWorker' in navigator ? navigator.serviceWorker : undefined,
+      getSw: () => ('serviceWorker' in navigator ? navigator.serviceWorker : undefined),
+      scope: new URL('./', document.baseURI).href,
       reload: () => window.location.reload(),
       onLoad: (fn) => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn, { once: true })),
       now: () => Date.now(),

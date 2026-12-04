@@ -27,7 +27,10 @@ class FakeWorker {
   }
 }
 
+const SCOPE = 'https://atlas.test/atlas/'
+
 class FakeRegistration {
+  constructor(public scope = SCOPE) {}
   installing: FakeWorker | null = null
   waiting: FakeWorker | null = null
   updates = 0
@@ -54,6 +57,10 @@ class FakeContainer {
   controller: FakeWorker | null = null
   registered: string[] = []
   private listeners: Listener[] = []
+  /** registros de outras pastas da mesma origem (ex.: /preview/) */
+  others: FakeRegistration[] = []
+  /** o que `register` devolve, se diferente do registro atual (ex.: versão que entrou em espera antes do load) */
+  onRegister: FakeRegistration | undefined
   constructor(public registration: FakeRegistration | undefined = undefined) {}
   addEventListener(_type: 'controllerchange', fn: Listener) {
     this.listeners.push(fn)
@@ -62,20 +69,18 @@ class FakeContainer {
     this.controller = worker
     this.listeners.forEach((fn) => fn())
   }
-  getRegistration() {
-    return Promise.resolve(this.registration)
-  }
   getRegistrations() {
-    return Promise.resolve(this.registration ? [this.registration] : [])
+    return Promise.resolve([...this.others, ...(this.registration ? [this.registration] : [])])
   }
-  register(url: string) {
+  register(url: string, options?: RegistrationOptions) {
     this.registered.push(url)
-    this.registration ??= new FakeRegistration()
+    expect(options?.scope).toBe(SCOPE)
+    this.registration = this.onRegister ?? this.registration ?? new FakeRegistration()
     return Promise.resolve(this.registration)
   }
 }
 
-function setup(opts: { build?: string | null; prod?: boolean; native?: boolean; secure?: boolean; sw?: FakeContainer | null } = {}) {
+function setup(opts: { build?: string | null; prod?: boolean; native?: boolean; secure?: boolean; sw?: FakeContainer | null; getSw?: () => unknown } = {}) {
   const build = opts.build === undefined ? 'v1' : opts.build
   const sw = opts.sw === null ? undefined : (opts.sw ?? new FakeContainer())
   const visibility: Listener[] = []
@@ -90,7 +95,8 @@ function setup(opts: { build?: string | null; prod?: boolean; native?: boolean; 
         selector === 'meta[name="atlas-build"]' && build ? { getAttribute: (name: string) => (name === 'content' ? build : null) } : null,
       addEventListener: (_type: 'visibilitychange', fn: Listener) => void visibility.push(fn),
     },
-    sw: sw as unknown as ServiceWorkerContainer | undefined,
+    getSw: vi.fn((opts.getSw ?? (() => sw)) as () => ServiceWorkerContainer | undefined),
+    scope: SCOPE,
     reload: vi.fn(),
     onLoad: (fn: () => void) => fn(),
     now: () => now,
@@ -119,24 +125,38 @@ describe('guarda do registro', () => {
     expect(t.sw?.registered).toEqual(['./sw.js'])
   })
 
-  it('no APK (Capacitor) não registra nem consulta a API', async () => {
+  it('no APK (Capacitor) não registra nem lê navigator.serviceWorker', async () => {
     const sw = new FakeContainer(new FakeRegistration())
-    const spy = vi.spyOn(sw, 'getRegistrations')
     const t = setup({ native: true, sw })
     t.start()
     await settle()
+    expect(t.env.getSw).not.toHaveBeenCalled()
     expect(sw.registered).toEqual([])
-    expect(spy).not.toHaveBeenCalled()
     expect(sw.registration?.unregistered).toBe(false)
   })
 
-  it('em dev não registra e tira um service worker que tenha ficado na origem', async () => {
+  it('getter de navigator.serviceWorker que lança (SecurityError) não vira erro', () => {
+    const t = setup({
+      getSw: () => {
+        throw new DOMException('negado', 'SecurityError')
+      },
+    })
+    expect(() => t.start()).not.toThrow()
+  })
+
+  it('em dev não registra e tira só o service worker deste escopo, não o de outras pastas da origem', async () => {
     const reg = new FakeRegistration()
-    const t = setup({ prod: false, sw: new FakeContainer(reg) })
+    const sw = new FakeContainer(reg)
+    const other = new FakeRegistration('https://atlas.test/preview/')
+    const root = new FakeRegistration('https://atlas.test/')
+    sw.others = [other, root]
+    const t = setup({ prod: false, sw })
     t.start()
     await settle()
-    expect(t.sw?.registered).toEqual([])
+    expect(sw.registered).toEqual([])
     expect(reg.unregistered).toBe(true)
+    expect(other.unregistered).toBe(false)
+    expect(root.unregistered).toBe(false)
   })
 
   it('sem a marca de versão no index.html (build sem sw.js) não registra', async () => {
@@ -276,6 +296,55 @@ describe('fluxo de atualização', () => {
     expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
     t.onUpdateReady.mock.calls[0][0]()
     expect(t.env.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('versão que entrou em espera entre a abertura e o load também gera o aviso', async () => {
+    const sw = new FakeContainer(new FakeRegistration())
+    sw.controller = new FakeWorker('v1', 'activated')
+    const later = new FakeRegistration()
+    const waiting = new FakeWorker('v2', 'installed')
+    later.waiting = waiting
+    sw.onRegister = later
+    const t = setup({ sw })
+    t.start()
+    await settle()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+    t.onUpdateReady.mock.calls[0][0]()
+    expect(waiting.skipped).toBe(true)
+  })
+
+  it('ao voltar para o app (ex.: PWA suspenso no iOS), a versão em espera é oferecida de novo', async () => {
+    const sw = new FakeContainer(new FakeRegistration())
+    sw.controller = new FakeWorker('v1', 'activated')
+    const t = setup({ sw })
+    t.start()
+    await settle()
+    const next = new FakeWorker('v2', 'installing')
+    sw.registration!.found(next)
+    next.setState('installed')
+    sw.registration!.waiting = next
+    await settle()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+    t.becomeVisible()
+    await settle()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(2)
+    // depois de aceita, a versão não é oferecida outra vez
+    t.onUpdateReady.mock.calls[1][0]()
+    t.becomeVisible()
+    await settle()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(2)
+  })
+
+  it('a aba anuncia ao service worker de que versão é o documento dela', async () => {
+    const sw = new FakeContainer(new FakeRegistration())
+    const controller = new FakeWorker('v1', 'activated')
+    sw.controller = controller
+    setup({ build: 'v1', sw }).start()
+    await settle()
+    expect(controller.messages).toContainEqual({ type: 'CLIENT_BUILD', build: 'v1' })
+    const next = new FakeWorker('v2', 'activated')
+    sw.changeController(next)
+    expect(next.messages).toContainEqual({ type: 'CLIENT_BUILD', build: 'v1' })
   })
 
   it('voltar para o app confere se há versão nova, no máximo a cada 30 min', async () => {
