@@ -45,10 +45,12 @@ class FakeRegistration {
   }
   /** o que a conferência de versão nova encontra (ex.: chama found com o worker novo) */
   onUpdate: (() => void) | undefined
+  /** conexão travada: a conferência de versão nova nunca termina */
+  updateHangs = false
   update() {
     this.updates++
     this.onUpdate?.()
-    return Promise.resolve()
+    return this.updateHangs ? new Promise<void>(() => {}) : Promise.resolve()
   }
   unregister() {
     this.unregistered = true
@@ -83,7 +85,9 @@ class FakeContainer {
   }
 }
 
-function setup(opts: { build?: string | null; prod?: boolean; native?: boolean; secure?: boolean; sw?: FakeContainer | null; getSw?: () => unknown } = {}) {
+function setup(
+  opts: { build?: string | null; prod?: boolean; native?: boolean; secure?: boolean; online?: boolean; sw?: FakeContainer | null; getSw?: () => unknown } = {},
+) {
   const build = opts.build === undefined ? 'v1' : opts.build
   const sw = opts.sw === null ? undefined : (opts.sw ?? new FakeContainer())
   const visibility: Listener[] = []
@@ -103,6 +107,8 @@ function setup(opts: { build?: string | null; prod?: boolean; native?: boolean; 
     reload: vi.fn(),
     onLoad: (fn: () => void) => fn(),
     now: () => now,
+    online: () => opts.online ?? true,
+    staleWaitMs: STALE_WAIT_TEST_MS,
   } satisfies ServiceWorkerEnv
   const onUpdateReady = vi.fn<(apply: () => void) => void>()
   return {
@@ -114,6 +120,9 @@ function setup(opts: { build?: string | null; prod?: boolean; native?: boolean; 
     becomeVisible: () => visibility.forEach((fn) => fn()),
   }
 }
+
+/** Prazo do aviso de versão divergente nos testes (o real é STALE_WAIT_MS). */
+const STALE_WAIT_TEST_MS = 60
 
 /** Deixa as promessas e as mensagens do MessageChannel andarem. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 20))
@@ -312,6 +321,33 @@ describe('fluxo de atualização', () => {
     expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
     t.onUpdateReady.mock.calls[0][0]()
     expect(t.env.reload).toHaveBeenCalledTimes(1)
+  })
+
+  it('o mesmo, com a conferência de versão nova travada: o aviso sai no fim do prazo, sem esperar a rede', async () => {
+    const reg = new FakeRegistration()
+    reg.updateHangs = true
+    const sw = new FakeContainer(reg)
+    sw.controller = new FakeWorker('v2', 'activated')
+    const t = setup({ build: 'v1', sw })
+    t.start()
+    await settle()
+    expect(reg.updates).toBe(1)
+    expect(t.onUpdateReady, 'ainda dentro do prazo').not.toHaveBeenCalled()
+    await new Promise((resolve) => setTimeout(resolve, STALE_WAIT_TEST_MS + 20))
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+  })
+
+  it('o mesmo, sem rede: o aviso sai na hora, sem conferir versão nova', async () => {
+    const reg = new FakeRegistration()
+    const sw = new FakeContainer(reg)
+    sw.controller = new FakeWorker('v2', 'activated')
+    const t = setup({ build: 'v1', sw, online: false })
+    t.start()
+    await settle()
+    expect(t.onUpdateReady).toHaveBeenCalledTimes(1)
+    expect(reg.updates).toBe(0)
+    await new Promise((resolve) => setTimeout(resolve, STALE_WAIT_TEST_MS + 20))
+    expect(t.onUpdateReady, 'um aviso só').toHaveBeenCalledTimes(1)
   })
 
   it('o mesmo, sem rede para registrar: o registro existente ainda serve para avisar', async () => {

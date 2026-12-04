@@ -43,12 +43,18 @@ export interface ServiceWorkerEnv {
   reload: () => void
   onLoad: (fn: () => void) => void
   now: () => number
+  /** `navigator.onLine`: sem rede, a divergência de versão vira aviso na hora. */
+  online: () => boolean
+  /** Prazo para a versão deste documento aparecer instalando antes de avisar da divergência (testes encurtam). */
+  staleWaitMs?: number
 }
 
 export const SW_URL = './sw.js'
 /** Intervalo mínimo entre as conferências de versão nova ao voltar para o app. */
 export const UPDATE_CHECK_MS = 30 * 60 * 1000
 const VERSION_TIMEOUT_MS = 3000
+/** Com rede, quanto o aviso de versão divergente espera pela conferência de versão nova. */
+export const STALE_WAIT_MS = 3000
 
 /** Versão do build deste documento (marca que scripts/pwa/sw-plugin.ts põe no index.html). */
 export const documentBuild = (doc: ServiceWorkerEnv['doc']) =>
@@ -147,27 +153,46 @@ export function startServiceWorker(env: ServiceWorkerEnv, hooks: ServiceWorkerHo
   /*
    * O service worker pode ter assumido a página antes deste código rodar (ex.: outra aba ativou uma versão nova
    * enquanto o JS desta carregava), sem controllerchange para ouvir: compara a versão do controlador atual. Se diverge,
-   * ou o documento é mais novo (veio da rede; a versão dele está para instalar, e offer() troca sem aviso) ou é mais
-   * velho: sem versão a caminho, avisa.
+   * ou o documento é mais novo (veio da rede depois de um deploy; a versão dele está para instalar, e offer() troca sem
+   * aviso) ou é mais velho (avisa). O aviso não espera a rede: sem rede sai já; com rede, sai quando a conferência de
+   * versão nova termina sem achar a deste documento, ou no fim de um prazo curto, o que vier antes (uma conexão travada
+   * não segura o aviso).
    */
   const checkStale = (reg: ServiceWorkerRegistration) => {
     void askVersion(container.controller).then((version) => {
       if (!version || version === build || applying) return
+      let settled = false
+      const warn = () => {
+        if (settled || applying) return
+        settled = true
+        clearTimeout(timer)
+        hooks.onUpdateReady(reload)
+      }
+      const standDown = () => {
+        settled = true
+        clearTimeout(timer)
+      }
+      const timer = setTimeout(warn, env.staleWaitMs ?? STALE_WAIT_MS)
+      if (!env.online()) return warn()
       reg
         .update()
         .catch(() => {})
         .then(async () => {
-          if (applying) return
+          if (settled || applying) return
           const pending = reg.installing || reg.waiting
-          if (pending) {
-            // quando instalar, offer() decide; se a instalação falhar, o documento continua velho: avisa
-            pending.addEventListener('statechange', () => {
-              if (pending.state === 'redundant' && !applying) hooks.onUpdateReady(reload)
-            })
+          if (!pending) {
+            // nada a caminho: confere se o controlador não mudou para a versão deste documento enquanto isso
+            const current = await askVersion(container.controller)
+            if (current === build) standDown()
+            else warn()
             return
           }
-          const current = await askVersion(container.controller)
-          if (current && current !== build && !applying) hooks.onUpdateReady(reload)
+          // a versão a caminho é a deste documento: offer() troca sem aviso; se a instalação falhar, avisa
+          if ((await askVersion(pending)) !== build) return warn()
+          standDown()
+          pending.addEventListener('statechange', () => {
+            if (pending.state === 'redundant' && !applying) hooks.onUpdateReady(reload)
+          })
         })
     })
   }
@@ -232,6 +257,7 @@ export function registerServiceWorker(hooks: ServiceWorkerHooks): void {
       reload: () => window.location.reload(),
       onLoad: (fn) => (document.readyState === 'complete' ? fn() : window.addEventListener('load', fn, { once: true })),
       now: () => Date.now(),
+      online: () => navigator.onLine !== false,
     },
     hooks,
   )

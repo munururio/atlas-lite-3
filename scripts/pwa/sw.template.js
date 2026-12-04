@@ -69,14 +69,45 @@ const EXPECTED_TYPES = [
 ]
 
 /**
- * Tipo de conteúdo sem parâmetros, ou null se for ambíguo. Com dois cabeçalhos Content-Type, a Headers API devolve os
- * valores juntos, separados por vírgula ("text/javascript; charset=utf-8, text/html"), e o navegador usa o último:
- * cortar no primeiro ";" aceitaria um HTML como JS. Vírgula no valor é recusada.
+ * Separa o valor de Content-Type nos valores de cada cabeçalho. Com dois cabeçalhos, a Headers API devolve os valores
+ * juntos, separados por vírgula ("text/javascript; charset=utf-8, text/html"); uma vírgula entre aspas é parte de um
+ * parâmetro (text/javascript; note="a,b") e não separa nada. Aspas sem fechar: null (ambíguo).
+ */
+function splitContentType(raw) {
+  const values = []
+  let current = ''
+  let quoted = false
+  for (let i = 0; i < raw.length; i++) {
+    const ch = raw[i]
+    if (quoted) {
+      current += ch
+      if (ch === '\\' && i + 1 < raw.length) current += raw[++i]
+      else if (ch === '"') quoted = false
+    } else if (ch === '"') {
+      quoted = true
+      current += ch
+    } else if (ch === ',') {
+      values.push(current)
+      current = ''
+    } else {
+      current += ch
+    }
+  }
+  if (quoted) return null
+  values.push(current)
+  return values
+}
+
+/**
+ * Tipo de conteúdo sem parâmetros, ou null se for ambíguo. Com mais de um cabeçalho, o navegador usa o último: cortar
+ * no primeiro ";" aceitaria um HTML como JS. Vários valores só valem se todos tiverem o mesmo tipo.
  */
 function mediaType(res) {
-  const raw = res.headers.get('content-type') || ''
-  if (raw.includes(',')) return null
-  return raw.split(';')[0].trim().toLowerCase()
+  const values = splitContentType(res.headers.get('content-type') || '')
+  if (!values) return null
+  const types = values.map((value) => value.split(';')[0].trim().toLowerCase()).filter(Boolean)
+  if (!types.length) return ''
+  return types.every((type) => type === types[0]) ? types[0] : null
 }
 
 function typeMatches(url, res) {
@@ -269,6 +300,20 @@ function keepAlive(event, promise) {
   }
 }
 
+// URLs que a rede já gravou no cache desta versão nesta execução do service worker: uma promoção (cópia emprestada de
+// uma versão anterior) nunca passa por cima de uma resposta da rede
+const writtenFromNetwork = new Set()
+
+/** Promove a cópia de uma versão anterior ao cache desta, só se a entrada continuar ausente. */
+async function promote(request, borrowed) {
+  if (writtenFromNetwork.has(request.url)) return
+  const cache = await caches.open(CACHE)
+  if (await cache.match(request, { ignoreVary: true })) return
+  // confere de novo logo antes de gravar: uma gravação da rede iniciada depois desta fica na fila depois dela
+  if (writtenFromNetwork.has(request.url)) return
+  await cache.put(request, borrowed)
+}
+
 async function cacheFirst(event, { retained }) {
   const { request } = event
   const url = request.url
@@ -290,15 +335,17 @@ async function cacheFirst(event, { retained }) {
       keepAlive(
         event,
         validEntry(url, copy).then(async (valid) => {
-          if (valid) await (await caches.open(CACHE)).put(request, copy)
+          if (!valid) return
+          writtenFromNetwork.add(url)
+          await (await caches.open(CACHE)).put(request, copy)
         }),
       )
       return res
     },
     (error) => {
       // sem rede, a figura servida de uma versão anterior passa para o cache desta: a próxima limpeza pode levar
-      // aquela versão, e esta continua tendo a figura
-      if (borrowed) keepAlive(event, caches.open(CACHE).then((cache) => cache.put(request, borrowed)))
+      // aquela versão, e esta continua tendo a figura. Se outra requisição já gravou a resposta da rede, ela vence
+      if (borrowed) keepAlive(event, promote(request, borrowed))
       throw error
     },
   )

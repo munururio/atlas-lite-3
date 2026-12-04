@@ -110,6 +110,8 @@ interface SiteOptions {
   bare?: string[]
   /** resposta forjada para um caminho relativo à pasta; `body` ausente usa o arquivo do dist */
   forge?: (rel: string, mount: string) => Forged | undefined
+  /** segura um pedido até a promessa resolver; 'abort' derruba a conexão em vez de responder */
+  hold?: (rel: string) => Promise<'abort' | void> | undefined
 }
 
 async function serveSite(options: SiteOptions = {}) {
@@ -127,6 +129,13 @@ async function serveSite(options: SiteOptions = {}) {
     if (!mount) return void res.writeHead(404).end()
     const rel = pathname.slice(mount.length)
     hits.set(rel, (hits.get(rel) ?? 0) + 1)
+    const held = options.hold?.(rel)
+    if (held && (await held) === 'abort') {
+      // responde bytes que não são HTTP e derruba: o pedido falha (resposta inválida), e com bytes já recebidos o
+      // navegador não o repete sozinho numa conexão nova
+      req.socket.write('interrompido\r\n\r\n')
+      return void req.socket.destroy()
+    }
     const v = options.version?.(mount) ?? null
     const forged = options.forge?.(rel, mount)
     if (forged?.body !== undefined) {
@@ -296,6 +305,30 @@ for (const { label, contentType } of POISONED_TYPES) {
     }
   })
 }
+
+test('pré-cache: vírgula entre aspas num parâmetro do Content-Type não é cabeçalho repetido; a versão instala', async ({ page }) => {
+  let next: string | null = null
+  const entry = readFileSync(path.join(DIST, assetNamed('index-')))
+  const site = await serveSite({
+    version: () => next,
+    // um único cabeçalho, válido: text/javascript com um parâmetro que tem vírgula entre aspas
+    forge: (rel) =>
+      next && rel === site.entry.replace(/\.js$/, `-${next}.js`)
+        ? { headers: { 'content-type': 'text/javascript; charset=utf-8; note="a,b"' }, body: entry }
+        : undefined,
+  })
+  try {
+    await openControlled(page, site.url())
+    next = 'c0aa0aa0aa0a'
+    expect(await checkForUpdate(page), 'o JS com o parâmetro entre aspas é aceito').toBe('waiting')
+    await acceptUpdate(page)
+    expect(await controllerVersion(page)).toBe(next)
+    await page.evaluate(() => (location.hash = '#/configuracoes'))
+    await expect(heading(page, /.+/)).toBeVisible()
+  } finally {
+    await site.close()
+  }
+})
 
 test('aba antiga: depois de duas versões ativadas por outra aba, a tela sob demanda ainda abre offline', async ({ context, page }) => {
   let next: string | null = null
@@ -520,6 +553,63 @@ test('figuras: a servida offline de uma versão anterior passa para o cache ativ
     await context.setOffline(true)
     expect((await loadFigureFrom(page)).status, 'offline em C, a figura ainda abre (cópia promovida em B)').toBe(200)
   } finally {
+    await site.close()
+  }
+})
+
+test('figuras: a promoção da cópia antiga não passa por cima da resposta da rede gravada por outra aba', async ({ context, page }) => {
+  let next: string | null = null
+  // o primeiro pedido da figura na versão nova fica travado até `release`; depois a conexão cai
+  let holdNext = false
+  let release: () => void = () => {}
+  const site = await serveSite({
+    version: () => next,
+    forge: (rel) => (rel === FIGURE && next ? { headers: { 'content-type': 'image/png' }, body: FIGURE_V2 } : undefined),
+    hold: (rel) => {
+      if (rel !== FIGURE || !holdNext) return undefined
+      holdNext = false
+      return new Promise<'abort'>((resolve) => (release = () => resolve('abort')))
+    },
+  })
+  // pede a figura sem cache HTTP (cada revalidação vai ao servidor, sem esperar a outra)
+  const fetchFigure = (p: Page) =>
+    p.evaluate(async (url) => {
+      try {
+        const res = await fetch(url, { cache: 'no-store' })
+        return { status: res.status, size: (await res.blob()).size }
+      } catch {
+        return { status: 0, size: 0 }
+      }
+    }, FIGURE)
+  try {
+    // figura guardada em A; B publica a figura atualizada no mesmo URL
+    await openControlled(page, site.url())
+    expect((await fetchFigure(page)).size).toBe(FIGURE_V1_SIZE)
+    next = 'b5b5b5b5b5b5'
+    expect(await checkForUpdate(page)).toBe('waiting')
+    await acceptUpdate(page)
+    const name = shellCache('/', next)
+
+    // 1ª aba: a figura sai de A (emprestada) e a revalidação fica travada no servidor
+    holdNext = true
+    const before = site.hits(FIGURE)
+    expect((await fetchFigure(page)).size).toBe(FIGURE_V1_SIZE)
+    await expect.poll(() => site.hits(FIGURE)).toBeGreaterThan(before)
+
+    // 2ª aba: a mesma figura; a revalidação dela grava a resposta nova em B
+    const other = await context.newPage()
+    await openControlled(other, site.url())
+    await fetchFigure(other)
+    await expect.poll(() => cachedFigureSize(other, name)).toBe(FIGURE_V2.length)
+
+    // a revalidação da 1ª aba cai: a promoção da cópia de A não pode substituir a resposta da rede
+    release()
+    await page.waitForTimeout(800)
+    expect(await cachedFigureSize(page, name), 'o cache de B guarda a resposta da rede').toBe(FIGURE_V2.length)
+    await context.setOffline(true)
+    expect(await fetchFigure(page)).toEqual({ status: 200, size: FIGURE_V2.length })
+  } finally {
+    release()
     await site.close()
   }
 })
