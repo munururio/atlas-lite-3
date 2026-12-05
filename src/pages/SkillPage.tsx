@@ -6,7 +6,7 @@ import { useEffect, useRef, type ReactNode } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 import { BandLadder } from '../components/BandEvidence'
 import { AttemptFollowUp, DifficultyDots, ProblemSolution, ProblemWarning, skillNames } from '../components/OlympicItems'
-import { LevelPicker, StageBadge, TogglePill } from '../components/SkillMeta'
+import { LevelPicker, SkillMarkers, StageBadge } from '../components/SkillMeta'
 import { TypeTag } from '../components/StudyMeta'
 import { ButtonLink, Card, Eyebrow, IconButton, Page, ScreenHeader } from '../components/ui'
 import { BAND_LABEL } from '../curriculum/evidence'
@@ -253,7 +253,7 @@ function SkillPageContent() {
           </Link>
         </div>
         {bank.status !== 'ready' ? <BankStatus /> : next ? (
-          <Card className="mt-3 p-4">
+          <Card className="mt-3 p-4" morphSource>
             <p data-testid="next-challenge-title" className="text-body-lg font-medium text-ink">{problemLabel(next.problem)}</p>
             <div className="mt-1.5">
               <DifficultyDots value={next.problem.difficulty} />
@@ -369,19 +369,12 @@ function SkillPageContent() {
               labelledBy="declare-heading"
               onChange={(level) => dispatch({ type: 'declareSkills', skillIds: [skill.id], level })}
             />
-            <div className="mt-3 flex flex-wrap gap-2">
-              <TogglePill
-                pressed={status.difficulty}
-                onClick={() => dispatch({ type: 'setSkillFlag', skillIds: [skill.id], flag: 'difficulty', value: !status.difficulty })}
-              >
-                Tenho dificuldade
-              </TogglePill>
-              <TogglePill
-                pressed={status.deepen}
-                onClick={() => dispatch({ type: 'setSkillFlag', skillIds: [skill.id], flag: 'deepen', value: !status.deepen })}
-              >
-                Quero aprofundar
-              </TogglePill>
+            <div className="mt-3">
+              <SkillMarkers
+                difficulty={status.difficulty}
+                deepen={status.deepen}
+                onToggle={(flag, value) => dispatch({ type: 'setSkillFlag', skillIds: [skill.id], flag, value })}
+              />
             </div>
           </div>
         </Card>

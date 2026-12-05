@@ -12,6 +12,7 @@ import { cn } from '../lib/cn'
 import { relativeDay } from '../lib/date'
 import { courseLinkFor, type CourseLink } from '../lib/courseLink'
 import { useEditing } from '../lib/keyboard'
+import { hintNextPage } from '../lib/motion'
 import { useGoBack } from '../lib/nav'
 import { nextPendingIn, useCatalog } from '../state/catalog'
 import { useSkills } from '../state/skills'
@@ -293,6 +294,8 @@ function StudySession({ itemId }: { itemId: string }) {
             onClick={() => {
               dispatch({ type: 'removeItem', itemId: item.id })
               toast('Atividade removida')
+              // de volta ao módulo, com a transição de voltar (lib/motion)
+              hintNextPage('back')
               navigate(`/trilha/${module.id}`, { replace: true })
             }}
             className="mt-4 h-11 self-start rounded-full px-1 text-body-sm text-faint hover:text-mute"

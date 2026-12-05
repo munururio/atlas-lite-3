@@ -1,3 +1,4 @@
+import { AccordionDetails, ExpandChevron } from '../components/Collapse'
 import { matchesBankFilters, sourceKey } from '../state/bankFilters'
 import { BankStatus } from '../components/BankStatus'
 import { useBank } from '../state/bank'
@@ -75,7 +76,7 @@ function ProblemCard({ problem, data }: { problem: OlympicProblem; data: ListDat
   const label = problemLabel(problem)
   return (
     <li data-problem-id={problem.id}>
-      <Card className="p-4">
+      <Card className="p-4" morphSource>
         <div className="flex items-start justify-between gap-3">
           <p className="text-body-lg font-medium leading-snug text-ink">{label}</p>
           <span className="shrink-0 text-caption-lg text-faint">{problem.origin === 'atlas' ? 'Atlas' : 'seu'}</span>
@@ -93,18 +94,24 @@ function ProblemCard({ problem, data }: { problem: OlympicProblem; data: ListDat
         )}
         {problem.warning && <div className="mt-3"><ProblemWarning problem={problem} /></div>}
         {problem.content && (
-          <details
+          <AccordionDetails
             open={statementOpen}
             className="mt-3 rounded-2xl border border-line px-3"
-            onToggle={(event) => {
-              const open = event.currentTarget.open
+            onToggle={(open) => {
               setStatementOpen(open)
               previews.toggle(problem.id, open)
             }}
+            summaryClassName="flex cursor-pointer list-none items-center gap-1.5 py-2 text-body font-medium text-ink [&::-webkit-details-marker]:hidden"
+            summary={(expanded) => (
+              <>
+                {/* a seta no lugar do triângulo do navegador: gira junto com o accordion */}
+                <ExpandChevron open={expanded} size={16} from="right" className="text-faint" />
+                Enunciado
+              </>
+            )}
           >
-            <summary className="cursor-pointer py-2 text-body font-medium text-ink">Enunciado</summary>
             {statementOpen && <div className="-mx-2 pb-3"><ProblemStatement content={problem.content} /></div>}
-          </details>
+          </AccordionDetails>
         )}
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ButtonLink to={problemHref(problem.id, { from: 'treinar' })} variant="secondary" aria-label={`Resolver: ${label}`}>
@@ -141,23 +148,31 @@ function SkillGroup({ skillId, problems, data, open, onToggle }: {
   const ready = problems.filter((p) => !data.missingOf(p).length).length
   return (
     <li>
-      <details open={open} onToggle={(event) => onToggle(event.currentTarget.open)} className="group rounded-card border border-line/80 bg-surface shadow-card">
-        <summary className="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden">
-          <span className="min-w-0 flex-1">
-            <span className="block text-body-lg text-ink">{skillById.get(skillId)?.name ?? skillId}</span>
-            <span className="mt-0.5 block text-label text-faint">
-              {problems.length} {problems.length === 1 ? 'desafio' : 'desafios'}
-              {ready > 0 ? ` · ${ready} ${ready === 1 ? 'acessível' : 'acessíveis'} agora` : ''}
+      {/* aberto ou recolhido por um toque, como accordion; aberto por código (a memória da lista, PR5a), na hora */}
+      <AccordionDetails
+        open={open}
+        onToggle={onToggle}
+        className="rounded-card border border-line/80 bg-surface shadow-card"
+        summaryClassName="flex min-h-14 cursor-pointer list-none items-center gap-3 px-4 py-3 [&::-webkit-details-marker]:hidden"
+        summary={(expanded) => (
+          <>
+            <span className="min-w-0 flex-1">
+              <span className="block text-body-lg text-ink">{skillById.get(skillId)?.name ?? skillId}</span>
+              <span className="mt-0.5 block text-label text-faint">
+                {problems.length} {problems.length === 1 ? 'desafio' : 'desafios'}
+                {ready > 0 ? ` · ${ready} ${ready === 1 ? 'acessível' : 'acessíveis'} agora` : ''}
+              </span>
             </span>
-          </span>
-          <ChevronDown size={18} className="shrink-0 text-faint transition-transform group-open:rotate-180" aria-hidden />
-        </summary>
+            <ExpandChevron open={expanded} className="text-faint" />
+          </>
+        )}
+      >
         <ul className="space-y-3 border-t border-line/70 p-3">
           {problems.map((p) => (
             <ProblemCard key={p.id} problem={p} data={data} />
           ))}
         </ul>
-      </details>
+      </AccordionDetails>
     </li>
   )
 }

@@ -1,4 +1,5 @@
 import { BankBoundary } from '../components/BankBoundary'
+import { useListReveal } from '../components/Collapse'
 import { CircleAlert, GraduationCap } from 'lucide-react'
 import { minutesLabel, PlanTaskRow, SchoolBlockRow } from '../components/PlanItems'
 import { TODAY_COLUMNS, TODAY_FRAME, TodayHeader } from '../components/TodayHeader'
@@ -84,6 +85,8 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
   const isToday = date === today
   const tasks = session ? (expanded ? session.tasks : session.tasks.slice(0, TASK_PREVIEW)) : []
   const empty = !session && !blocks.length && !dayExams.length && !doneDay && !blocked
+  // as atividades a mais entram e saem como accordion, na mesma lista
+  const reveal = useListReveal<HTMLUListElement>(expanded, setExpanded, TASK_PREVIEW)
 
   return (
     <li
@@ -125,7 +128,7 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
               </span>
               <span className="font-mono text-label text-faint tabular">~{minutesLabel(session.plannedMinutes)}</span>
             </p>
-            <ul className="-mx-2">
+            <ul ref={reveal.ref} className="-mx-2">
               {tasks.map((task) => (
                 <PlanTaskRow key={`${task.source}:${task.itemId}`} task={task} sessionDate={session.date} />
               ))}
@@ -133,7 +136,7 @@ function DayCard({ date, plan, today }: { date: string; plan: WeeklyPlan; today:
             {session.tasks.length > TASK_PREVIEW && (
               <button
                 type="button"
-                onClick={() => setExpanded((v) => !v)}
+                onClick={reveal.toggle}
                 aria-expanded={expanded}
                 className="flex h-9 items-center text-body-sm text-mute hover:text-ink"
               >

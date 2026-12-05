@@ -1,6 +1,7 @@
 import { BankStatus } from '../components/BankStatus'
+import { Collapse, ExpandChevron } from '../components/Collapse'
 import { useBank } from '../state/bank'
-import { ArrowRight, ChevronDown, ChevronRight, Compass, Info } from 'lucide-react'
+import { ArrowRight, ChevronRight, Compass, Info } from 'lucide-react'
 import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react'
 import { Link, useNavigate } from 'react-router'
 import { Mascot } from '../components/Mascot'
@@ -388,7 +389,8 @@ function PlanCard({ plans }: { plans: Plans }) {
       olympic={problemMinutes > 0 ? { problemMinutes, unMinutes } : undefined}
       onlyProblems={isToday && (unPending || !!choices.onlyProblems) ? !!choices.onlyProblems : undefined}
       onOpenProblem={openProblem}
-      reveal={revealed}
+      // o accordion (Collapse) já esmaece a lista ao abrir: ela não esmaece de novo por conta própria
+      reveal={false}
     />
   )
 
@@ -425,7 +427,7 @@ function PlanCard({ plans }: { plans: Plans }) {
                   className="-mr-1 inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-body-sm font-semibold text-ink underline underline-offset-4"
                 >
                   {expanded ? 'Esconder detalhes' : 'Ver detalhes'}
-                  <ChevronDown size={16} className={cn('shrink-0 transition-transform', expanded && 'rotate-180')} aria-hidden />
+                  <ExpandChevron open={expanded} size={16} />
                 </button>
               </div>
             )}
@@ -452,8 +454,9 @@ function PlanCard({ plans }: { plans: Plans }) {
 
       {!isToday ? (
         // dia sem sessão: o roteiro da próxima sessão só aparece quando pedido, sem repetir o resumo do cartão
-        expanded && (
-          <div role="region" aria-labelledby="roteiro-heading" className={cn(revealed && 'animate-reveal')}>
+        // aberto por um toque, como accordion (Collapse); voltando a Hoje com ele aberto, já está lá
+        <Collapse open={expanded} animate={revealed}>
+          <div role="region" aria-labelledby="roteiro-heading">
             <Card className="overflow-hidden pt-5">
               <h2 id="roteiro-heading" className="px-5 font-display text-heading-xs font-bold text-ink">
                 Roteiro de {formatDay(s.date)}
@@ -461,7 +464,7 @@ function PlanCard({ plans }: { plans: Plans }) {
               {list}
             </Card>
           </div>
-        )
+        </Collapse>
       ) : (
         /* região sem <section>: os grupos de habilidade dentro dela é que são as seções do roteiro */
         <div role="region" aria-labelledby="roteiro-heading">
@@ -513,12 +516,17 @@ function PlanCard({ plans }: { plans: Plans }) {
                   className="mt-4 flex h-11 w-full items-center justify-between gap-2 rounded-full border border-border-control bg-raised px-4 text-body font-semibold text-ink transition-[transform,translate,scale,background-color,color] duration-150 hover:bg-raised-hover active:scale-[0.98] active:bg-raised-hover active:duration-75"
                 >
                   {expanded ? 'Recolher o roteiro' : `Ver o roteiro (${pending.length})`}
-                  <ChevronDown size={18} className={cn('shrink-0 transition-transform', expanded && 'rotate-180')} aria-hidden />
+                  <ExpandChevron open={expanded} />
                 </button>
               )}
             </div>
 
-            {pending.length > 0 && expanded && list}
+            {/* o roteiro abre e recolhe como accordion quando você toca no botão (Collapse). Recolhido, fica no lugar
+                dele o respiro de baixo do cartão, como o de cima (o botão "Ver o roteiro" não encosta na borda): a
+                altura do cartão vai do respiro à lista e volta, sem pulo */}
+            <Collapse open={pending.length > 0 && expanded} animate={revealed} rest={20}>
+              {list}
+            </Collapse>
 
             <div className="px-5 pb-5 pt-3 empty:hidden">
               <AttemptFollowUp />
@@ -638,7 +646,7 @@ function EtapaBlock({
   onToggle: (open: boolean) => void
   children: ReactNode
 }) {
-  // aberta por um toque aqui, a etapa aparece esmaecendo; aberta de saída (a memória da visita, PR5a), não (PR5b)
+  // aberta por um toque aqui, a etapa abre como accordion; aberta de saída (a memória da visita, PR5a), não (PR5b)
   const [touched, setTouched] = useState(false)
   const collapsible = etapa.tasks.length > 1 && etapa.kind !== 'desafio' && etapa.kind !== 'review'
   if (!collapsible) return <ul>{children}</ul>
@@ -668,12 +676,13 @@ function EtapaBlock({
             {etapa.tasks.length} atividades · {minutesLabel(minutes)}
           </span>
         </span>
-        <ChevronDown size={18} className={cn('shrink-0 text-faint transition-transform', open && 'rotate-180')} aria-hidden />
+        <ExpandChevron open={open} className="text-faint" />
       </button>
-      {/* recolhida, a etapa continua no documento (hidden): as linhas só não aparecem */}
-      <ul id={id} hidden={!open} className={cn(touched && open && 'animate-reveal')}>
-        {children}
-      </ul>
+      {/* recolhida, a etapa continua no documento (hidden): as linhas só não aparecem. Aberta ou recolhida por um toque,
+          como accordion (Collapse); aberta de saída (a memória da visita, PR5a), já está lá */}
+      <Collapse open={open} animate={touched} keep>
+        <ul id={id}>{children}</ul>
+      </Collapse>
     </div>
   )
 }
@@ -700,24 +709,28 @@ function OnlyProblemsToggle({ pressed }: { pressed: boolean }) {
 /** Os outros motivos do estado vazio, a um toque. */
 function MoreReasons({ reasons }: { reasons: string[] }) {
   const [open, setOpen] = useState(false)
+  const [touched, setTouched] = useState(false)
   return (
     <div className="mt-2">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setTouched(true)
+          setOpen((v) => !v)
+        }}
         aria-expanded={open}
         aria-controls="motivos-sem-sessao"
         className="inline-flex min-h-11 items-center gap-1 rounded-full px-1 text-body-sm font-semibold text-mute underline underline-offset-2 hover:text-ink"
       >
         {open ? 'Esconder os outros motivos' : `Ver todos os motivos (${reasons.length + 1})`}
       </button>
-      {open && (
-        <ul id="motivos-sem-sessao" className="mt-1 animate-reveal space-y-1 text-body leading-relaxed text-mute">
+      <Collapse open={open} animate={touched} className="pt-1">
+        <ul id="motivos-sem-sessao" className="space-y-1 text-body leading-relaxed text-mute">
           {reasons.map((reason) => (
             <li key={reason}>{reason}</li>
           ))}
         </ul>
-      )}
+      </Collapse>
     </div>
   )
 }
@@ -728,6 +741,7 @@ function MoreReasons({ reasons }: { reasons: string[] }) {
  */
 function PlanNotices({ plans }: { plans: Plans }) {
   const [open, setOpen] = useState(false)
+  const [touched, setTouched] = useState(false)
   const shown: Array<(typeof plans.current.notes)[number]['code']> = ['nudge-unmet', 'only-problems', 'olympic-gap', 'un-left-out', 'nothing-pending', 'no-material', 'custom-unplanned']
   const notices = [
     ...plans.current.limitations.filter((l) => l.code === 'no-challenges'),
@@ -740,7 +754,10 @@ function PlanNotices({ plans }: { plans: Plans }) {
     <section aria-labelledby="notices-heading">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setTouched(true)
+          setOpen((v) => !v)
+        }}
         aria-expanded={open}
         aria-controls="avisos-do-plano"
         className="flex min-h-12 w-full items-center gap-3 rounded-2xl border border-line px-4 text-left text-body text-mute transition-[transform,translate,scale,background-color,color] duration-150 hover:text-ink active:scale-[0.98] active:bg-white/[0.04] active:text-ink active:duration-75"
@@ -749,10 +766,10 @@ function PlanNotices({ plans }: { plans: Plans }) {
         <span id="notices-heading" className="min-w-0 flex-1">
           Avisos do plano ({notices.length})
         </span>
-        <ChevronDown size={18} className={cn('shrink-0 transition-transform', open && 'rotate-180')} aria-hidden />
+        <ExpandChevron open={open} />
       </button>
-      {open && (
-        <Notice id="avisos-do-plano" className="mt-2 animate-reveal space-y-1">
+      <Collapse open={open} animate={touched} className="pt-2">
+        <Notice id="avisos-do-plano" className="space-y-1">
           {notices.map((n) => (
             <p key={`${n.code}:${n.message}`}>{presentPlannerMessage(n, context)}</p>
           ))}
@@ -771,7 +788,7 @@ function PlanNotices({ plans }: { plans: Plans }) {
             )}
           </div>
         </Notice>
-      )}
+      </Collapse>
     </section>
   )
 }

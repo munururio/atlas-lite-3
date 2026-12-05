@@ -353,9 +353,9 @@
 
 /*
  * Expansões do <details> (grupos e prévias do Treinar): ao abrir, o conteúdo aparece esmaecendo. Uma lista que já volta
- * aberta (a memória da lista, PR5a) não anima, e fechar é imediato. A altura não é animada de propósito: nada abaixo
- * desliza nem muda de lugar quadro a quadro (a devolução da rolagem mede essas posições). Navegadores sem
- * `::details-content` ignoram a regra inteira.
+ * aberta (a memória da lista, PR5a) não anima, e fechar é imediato. Aqui a altura não é animada: abrir por código e a
+ * devolução da rolagem não mexem em nada quadro a quadro. O toque no resumo abre e recolhe como accordion (rodada 3 do
+ * PR3 do APK, abaixo). Navegadores sem `::details-content` ignoram a regra inteira.
  */
 details::details-content {
   opacity: 0;
@@ -366,6 +366,14 @@ details[open]::details-content {
      `content-visibility` (allow-discrete) atrasaria em quadros a entrada do conteúdo no layout, e a lista abaixo
      pularia depois do toque */
   transition: opacity 180ms var(--ease-out-soft);
+}
+/* aberto ou recolhido por um toque, o <details> anima pelo accordion (components/Collapse, `AccordionDetails`), que já
+   esmaece o conteúdo: este esmaecer fica de fora enquanto ele roda (abrir por código, ou a lista que volta aberta,
+   continua com o esmaecer curto daqui, sem mexer na altura) */
+details[data-accordion-running]::details-content,
+details[open][data-accordion-running]::details-content {
+  opacity: 1;
+  transition: none;
 }
 
 /* Anel da tela Hoje */
@@ -383,6 +391,15 @@ details[open]::details-content {
   50% {
     opacity: 1;
   }
+}
+
+/*
+ * O palco das telas enquanto a tela nova entra (AppShell, lib/motion): ~200 ms sem receber toques, como um app do
+ * sistema durante a transição. A tela desliza alguns pixels ao entrar; um toque começado nesse meio-tempo não termina em
+ * outro alvo (8ª rodada do PR5b): ele simplesmente não pega, e o próximo, com a tela parada, pega. A rolagem continua.
+ */
+[data-page-moving] {
+  pointer-events: none;
 }
 
 /* Mascote: um único movimento de chegada, só para quem não pediu menos movimento. */

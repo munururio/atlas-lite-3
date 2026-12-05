@@ -28,7 +28,10 @@ export default function TrailPage() {
 
   return (
     <Page width="wide">
-      <ScreenHeader title="Aprender" aside={<MobileSecondaryNav />} />
+      {/* o lugar do acesso secundário na mesma altura das outras abas (rodada 4): lá ele fica numa linha de 48 px no topo
+          (centrado: 2 px abaixo dela); aqui, na linha do título, com 8 px de respiro acima — 6 px mais baixo. Sobe os
+          6 px pelo layout (`top`, que entra no offsetTop que o acesso persistente lê), sem mexer no título */}
+      <ScreenHeader title="Aprender" aside={<MobileSecondaryNav className="relative -top-1.5" />} />
 
       <SegmentedControl label="Ver Aprender por" options={views} value={view} onChange={changeView} />
 
