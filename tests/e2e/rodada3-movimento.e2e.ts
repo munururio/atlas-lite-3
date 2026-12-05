@@ -420,12 +420,29 @@ test.describe('item 3 e 8: todo expansível abre e recolhe em accordion, com a s
     expect(await details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true)
     expect((await chevron(summary)).rotate).toBe('180deg')
     // recolher: a seta volta já, o conteúdo encolhe, e só no fim o <details> fecha
-    await heights(page, `#${id}`)
+    // (rodada 4: o "aberto durante o recolher" é lido NA PÁGINA, a cada quadro do recolher, e não numa leitura avulsa
+    // depois do clique — no CI, o clique e as leituras levam 100–250 ms, e a leitura avulsa caía depois do fim dos 200 ms
+    // da animação; a exigência ficou mais forte: aberto em TODO quadro intermediário, não num instante)
+    const id2 = id
+    await page.evaluate((id) => {
+      const w = window as unknown as { __closing: [number, boolean][] }
+      w.__closing = []
+      const tick = () => {
+        const el = document.getElementById(id) as HTMLDetailsElement
+        w.__closing.push([el.getBoundingClientRect().height, el.open])
+        if (w.__closing.length < 60) requestAnimationFrame(tick)
+      }
+      requestAnimationFrame(tick)
+    }, id2)
     await summary.click()
     expect(await chevron(summary)).toMatchObject({ state: 'closed', duration: '0.2s', easing: 'ease-in' })
-    expect(await details.evaluate((d) => (d as HTMLDetailsElement).open), 'ainda aberto durante o recolher').toBe(true)
-    const closing = await heightsDone(page)
-    expect(closing.filter((x) => x > Math.min(...closing) + 4 && x < Math.max(...closing) - 4).length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
+    await expect.poll(() => page.evaluate(() => (window as unknown as { __closing: unknown[] }).__closing.length)).toBe(60)
+    const frames = await page.evaluate(() => (window as unknown as { __closing: [number, boolean][] }).__closing)
+    const closedHeight = frames.at(-1)![0]
+    const openHeight = frames[0][0]
+    const middle = frames.filter(([h]) => h > closedHeight + 4 && h < openHeight - 4)
+    expect(middle.length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
+    expect(middle.every(([, open]) => open), 'ainda aberto durante o recolher (em todo quadro intermediário)').toBe(true)
     await expect.poll(() => details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(false)
     expect(errors).toEqual([])
   })

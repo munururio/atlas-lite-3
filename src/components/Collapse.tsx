@@ -8,14 +8,37 @@ import { EASE_OUT_SOFT, reducedMotion } from '../lib/motion'
 export const COLLAPSE_OPEN = { duration: 260, easing: EASE_OUT_SOFT }
 export const COLLAPSE_CLOSE = { duration: 200, easing: 'ease-in' }
 
+/** Folga além do fim da área visível: o corte do accordion nunca aparece na borda de baixo da tela. */
+const VISIBLE_SLACK = 32
+
+/**
+ * Até onde a altura de `node` aparece na tela: do topo dele até o fim da área visível (com folga). Um conteúdo mais alto
+ * que isso (um grupo do Treinar com dezenas de cartões, o roteiro perto da borda) só é visto até aqui: animar a altura
+ * inteira faria a parte à vista mexer só no fim da curva (o recolher "instantâneo" da rodada 4).
+ */
+function visibleLimit(node: HTMLElement): number {
+  const viewport = typeof window === 'undefined' ? 0 : (window.visualViewport?.height ?? window.innerHeight)
+  return viewport + VISIBLE_SLACK - node.getBoundingClientRect().top
+}
+
 /**
  * A animação de um accordion em `node`: a altura vai de `from` a `to` (px), esmaecendo junto, com o conteúdo cortado
  * durante o caminho. A mesma para todo expansível do app (o roteiro de Hoje, os grupos do Treinar, o ponto de partida,
  * a Semana...). É a única animação de altura do app, de propósito: num bloco só, e só quando aberto ou recolhido por um
- * toque. Devolve a animação; no fim ou no cancelamento, `node` volta ao normal. `fade` falso: só a altura (uma lista
- * que mostra mais itens, em que a prévia continua à vista).
+ * toque. `fade` falso: só a altura (uma lista que mostra mais itens, em que a prévia continua à vista).
+ *
+ * Só a parte à vista anima (rodada 4): abrindo, a altura vai até o fim da tela e o resto (abaixo da borda) entra no fim;
+ * recolhendo, o que está abaixo da borda sai no primeiro quadro, sem ninguém ver, e a parte à vista recolhe a curva
+ * inteira.
+ *
+ * Abrindo, no fim (ou no cancelamento) `node` volta ao normal. Recolhendo, a animação PARA no fim (`fill`), com o
+ * conteúdo fechado, até quem a chamou fechar de fato (desmontar, esconder, fechar o `<details>`) e cancelá-la: sem isso,
+ * entre o fim da animação e o fechamento, um quadro mostraria o conteúdo inteiro de novo (o "flick" da rodada 4).
  */
 export function animateAccordion(node: HTMLElement, open: boolean, from: number, to: number, fade = true): Animation {
+  const limit = visibleLimit(node)
+  if (open && limit > from && limit < to) to = limit
+  if (!open && limit > to && limit < from) from = limit
   node.style.overflow = 'clip'
   const animation = node.animate(
     fade
@@ -24,15 +47,24 @@ export function animateAccordion(node: HTMLElement, open: boolean, from: number,
           { height: `${to}px`, opacity: open ? 1 : 0 },
         ]
       : [{ height: `${from}px` }, { height: `${to}px` }],
-    { ...(open ? COLLAPSE_OPEN : COLLAPSE_CLOSE), id: 'collapse' },
+    { ...(open ? COLLAPSE_OPEN : COLLAPSE_CLOSE), fill: open ? 'none' : 'forwards', id: 'collapse' },
   )
   const clear = () => {
-    if (node.getAnimations().some((a) => a.id === 'collapse' && a !== animation && a.playState === 'running')) return
+    if (node.getAnimations().some((a) => a.id === 'collapse' && a !== animation && a.playState !== 'idle')) return
     node.style.overflow = ''
   }
-  animation.addEventListener('finish', clear)
+  if (open) animation.addEventListener('finish', clear)
   animation.addEventListener('cancel', clear)
   return animation
+}
+
+/**
+ * Fecha de fato no fim do recolher, no mesmo quadro: `close` (o estado que esconde o conteúdo) é aplicado na hora
+ * (`flushSync`) e só então a animação, parada no fim, é cancelada — nunca um quadro com o conteúdo de volta.
+ */
+function closeThen(animation: Animation, close: () => void) {
+  flushSync(close)
+  animation.cancel()
 }
 
 /**
@@ -85,7 +117,7 @@ export function Collapse({ open, animate, rest = 0, keep, onClosed, className, c
       () => {
         if (running.current !== animation) return
         running.current = null
-        if (!open) close()
+        if (!open) closeThen(animation, close)
       },
       () => undefined,
     )
@@ -184,8 +216,12 @@ export function AccordionDetails({ open: controlled, defaultOpen = false, onTogg
       () => {
         if (running.current !== animation) return
         running.current = null
-        setClosing(false)
-        set(false)
+        // o `<details>` fecha e o esmaecer próprio volta no mesmo quadro em que a animação sai
+        closeThen(animation, () => {
+          setClosing(false)
+          set(false)
+        })
+        delete node.dataset.accordionRunning
       },
       () => undefined,
     )
@@ -274,7 +310,7 @@ export function useListReveal<T extends HTMLElement>(expanded: boolean, setExpan
       () => {
         if (running.current !== animation) return
         running.current = null
-        setExpanded(false)
+        closeThen(animation, () => setExpanded(false))
       },
       () => undefined,
     )
