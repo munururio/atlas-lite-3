@@ -33,6 +33,8 @@ async function slowCpu(page: Page, rate = 4) {
 }
 
 interface Frame {
+  /** quando o quadro foi desenhado (ms, `performance.now()` na página) */
+  t: number
   /** a altura do expansível no quadro (0: fora da tela, já fechado) */
   height: number
   /** a opacidade do conteúdo no quadro */
@@ -49,7 +51,7 @@ interface Frame {
 const recordFrames = (page: Page, selector: string, content: string, count = 60) =>
   page.evaluate(
     ({ selector, content, count }) => {
-      const w = window as unknown as { __frames: Frame[]; __finishes: { height: number; to: number; visible: boolean }[]; __hooked?: boolean }
+      const w = window as unknown as { __frames: Frame[]; __finishes: { height: number; to: number; visible: boolean; ran: number }[]; __hooked?: boolean }
       w.__frames = []
       w.__finishes = []
       // o flick, sem depender de em que quadro o React comita: no instante em que um recolher termina (o evento `finish`,
@@ -64,9 +66,10 @@ const recordFrames = (page: Page, selector: string, content: string, count = 60)
           const [from, to] = [parseFloat(String(frames[0]?.height)), parseFloat(String(frames.at(-1)?.height))]
           if (typeof options === 'object' && options.id === 'collapse' && to < from) {
             const el = this as HTMLElement
+            const started = performance.now()
             animation.addEventListener('finish', () => {
               const visible = el.isConnected && el.getClientRects().length > 0 && !el.closest('details:not([open]), [hidden]')
-              w.__finishes.push({ height: el.getBoundingClientRect().height, to, visible })
+              w.__finishes.push({ height: el.getBoundingClientRect().height, to, visible, ran: performance.now() - started })
             })
           }
           return animation
@@ -78,6 +81,7 @@ const recordFrames = (page: Page, selector: string, content: string, count = 60)
         // dentro de um <details> fechado, o conteúdo não é desenhado (mesmo com caixa no layout)
         const shown = !!body && body.getClientRects().length > 0 && !(el instanceof HTMLDetailsElement && !el.open)
         w.__frames.push({
+          t: performance.now(),
           height: el ? el.getBoundingClientRect().height : 0,
           opacity: shown ? Number(getComputedStyle(body!).opacity) : 0,
           open: el instanceof HTMLDetailsElement ? el.open : shown,
@@ -90,15 +94,28 @@ const recordFrames = (page: Page, selector: string, content: string, count = 60)
   )
 const frames = async (page: Page, count = 60) => {
   await expect.poll(() => page.evaluate(() => (window as unknown as { __frames: unknown[] }).__frames.length), { timeout: 10_000 }).toBe(count)
-  const finishes = await page.evaluate(() => (window as unknown as { __finishes: { height: number; to: number; visible: boolean }[] }).__finishes)
+  const finishes = await page.evaluate(() => (window as unknown as { __finishes: { height: number; to: number; visible: boolean; ran: number }[] }).__finishes)
   expect(finishes.length, 'o recolher terminou (o fim foi observado)').toBeGreaterThanOrEqual(1)
-  for (const f of finishes) expect(f.visible && f.height > f.to + 1, `no fim do recolher, o conteúdo não volta (${Math.round(f.height)} px à vista, o fim era ${f.to} px)`).toBe(false)
+  for (const f of finishes) {
+    expect(f.visible && f.height > f.to + 1, `no fim do recolher, o conteúdo não volta (${Math.round(f.height)} px à vista, o fim era ${f.to} px)`).toBe(false)
+    // a animação do recolher correu de verdade, pelo relógio da página (sem depender de quantos quadros a máquina desenha)
+    expect(f.ran, `o recolher durou a animação (≥ ${MIN_CLOSE_MS} ms dos 200 ms)`).toBeGreaterThanOrEqual(MIN_CLOSE_MS)
+  }
   return page.evaluate(() => (window as unknown as { __frames: Frame[] }).__frames)
 }
 
+/** O recolher dura 200 ms (COLLAPSE_CLOSE): exige-se pelo menos 150 ms — folga de um quadro lento, longe de "na hora". */
+const MIN_CLOSE_MS = 150
+
 /**
- * O recolher, quadro a quadro: começa aberto, anima (vários quadros no meio do caminho, ainda aberto em todos), nunca
- * volta a crescer nem a reaparecer (sem flick) e termina fechado.
+ * O recolher, quadro a quadro: começa aberto, anima (quadros no meio do caminho, ainda aberto em todos, por pelo menos
+ * 150 ms entre o último quadro aberto por inteiro e o primeiro fechado), nunca volta a crescer nem a reaparecer (sem
+ * flick) e termina fechado.
+ *
+ * A exigência de animação é por TEMPO, e não por quantidade de quadros (CI da rodada 4): uma máquina lenta (o runner do
+ * CI, com a CPU 4× mais lenta por cima) desenha poucos quadros em 200 ms — ali vieram 2 no meio do caminho, os dois
+ * abertos —, e contar ≥ 4 media a máquina, não o produto. Fechar na hora continua reprovado: daria 0 quadros no meio do
+ * caminho e uma animação de ~0 ms.
  */
 function expectAnimatedClose(recorded: Frame[], name: string, viewport: number) {
   const start = recorded[0]
@@ -110,8 +127,14 @@ function expectAnimatedClose(recorded: Frame[], name: string, viewport: number) 
   expect(first, `${name}: o recolher começou`).toBeGreaterThan(0)
   const closing = recorded.slice(first)
   const middle = closing.filter((f) => f.height > end.height + 4 && f.height < start.height - 4)
-  expect(middle.length, `${name}: recolhe aos poucos (quadros no meio do caminho)`).toBeGreaterThanOrEqual(4)
+  expect(middle.length, `${name}: recolhe aos poucos (quadros no meio do caminho)`).toBeGreaterThanOrEqual(2)
   expect(middle.every((f) => f.open), `${name}: aberto em todo quadro do recolher (só fecha no fim)`).toBe(true)
+  // quanto o recolher levou na tela: do último quadro ainda aberto por inteiro ao primeiro já fechado
+  const closedAt = closing.findIndex((f) => !f.open)
+  expect(closedAt, `${name}: fecha dentro da gravação, depois do meio do caminho`).toBeGreaterThan(0)
+  expect(closing.slice(0, closedAt).every((f) => f.open), `${name}: aberto até o quadro em que fecha`).toBe(true)
+  const elapsed = closing[closedAt].t - recorded[first - 1].t
+  expect(elapsed, `${name}: o recolher leva o tempo da animação (≥ ${MIN_CLOSE_MS} ms), não fecha na hora`).toBeGreaterThanOrEqual(MIN_CLOSE_MS)
   // a parte à vista recolhe a curva inteira: o primeiro quadro do recolher já não passa da tela (o que está abaixo da
   // borda sai sem ninguém ver), e ainda há bastante a recolher dali
   expect(closing[0].height, `${name}: só a parte à vista anima`).toBeLessThanOrEqual(viewport + 40)
@@ -197,14 +220,14 @@ test.describe('rodada 4: recolher animado em todo expansível, sem o conteúdo r
     await expect.poll(() => list.locator(':scope > li').count()).toBeGreaterThan(preview)
     await settle(page)
     await page.evaluate(() => {
-      const w = window as unknown as { __list: [number, number][] }
+      const w = window as unknown as { __list: [number, number, number][] }
       w.__list = []
     })
     await page.evaluate((id) => {
-      const w = window as unknown as { __list: [number, number][] }
+      const w = window as unknown as { __list: [number, number, number][] }
       const tick = () => {
         const el = document.getElementById(id)!
-        w.__list.push([el.getBoundingClientRect().height, el.children.length])
+        w.__list.push([el.getBoundingClientRect().height, el.children.length, performance.now()])
         if (w.__list.length < 60) requestAnimationFrame(tick)
       }
       requestAnimationFrame(tick)
@@ -214,11 +237,16 @@ test.describe('rodada 4: recolher animado em todo expansível, sem o conteúdo r
     // o fim do recolher (o mesmo cheque do flick dos outros expansíveis)
     await frames(page)
     await expect.poll(() => page.evaluate(() => (window as unknown as { __list: unknown[] }).__list.length), { timeout: 10_000 }).toBe(60)
-    const recorded = await page.evaluate(() => (window as unknown as { __list: [number, number][] }).__list)
+    const recorded = await page.evaluate(() => (window as unknown as { __list: [number, number, number][] }).__list)
     const [start, end] = [recorded[0][0], recorded.at(-1)![0]]
     expect(recorded.at(-1)![1], 'no fim, só a prévia').toBe(preview)
+    // por tempo, como nos outros: ≥ 2 quadros no meio do caminho e ≥ 150 ms do último quadro inteiro ao primeiro na prévia
     const middle = recorded.filter(([h]) => h > end + 4 && h < start - 4)
-    expect(middle.length, 'recolhe aos poucos').toBeGreaterThanOrEqual(4)
+    expect(middle.length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
+    const began = recorded.findIndex(([h]) => h < start - 0.5)
+    const ended = recorded.findIndex(([h], i) => i >= began && h <= end + 0.5)
+    expect(began, 'o recolher começou').toBeGreaterThan(0)
+    expect(recorded[ended][2] - recorded[began - 1][2], `o recolher leva o tempo da animação (≥ ${MIN_CLOSE_MS} ms)`).toBeGreaterThanOrEqual(MIN_CLOSE_MS)
     for (let i = 1; i < recorded.length; i++) expect(recorded[i][0], `quadro ${i}: a lista não volta a crescer`).toBeLessThanOrEqual(recorded[i - 1][0] + 0.5)
   })
 

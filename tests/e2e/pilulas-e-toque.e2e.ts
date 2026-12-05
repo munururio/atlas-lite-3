@@ -289,14 +289,17 @@ test.describe('as outras pílulas: o mesmo indicador deslizante', () => {
       await settle(page)
       await expectOver(container, from)
       const [a, b] = [await pillBox(from), await pillBox(to)]
-      // a cada quadro, onde está o indicador e as propriedades das animações dele
+      // a cada quadro, onde está o indicador e as propriedades das animações dele. O indicador é o que está na tela NAQUELE
+      // quadro, achado de novo a cada quadro pelo rótulo do recipiente (rodada 4): no Hoje/Semana, a tela da Semana monta
+      // o seletor dela no meio do deslize e continua de onde o da Hoje estava (`continuity`, rodada 3); amostrar só o
+      // elemento da Hoje perdia o meio do caminho quando a Semana comitava cedo (falhava 2 em 8 vezes)
       await container.evaluate((el) => {
         const w = window as unknown as { __seg: { xs: number[]; props: string[] } }
         w.__seg = { xs: [], props: [] }
-        const indicator = el.querySelector<HTMLElement>('[data-sliding-indicator]')!
+        const label = el.getAttribute('aria-label')!
         const tick = () => {
-          const live = el.isConnected ? el : null
-          if (live) {
+          const indicator = document.querySelector<HTMLElement>(`main [aria-label="${label}"] [data-sliding-indicator]`)
+          if (indicator) {
             w.__seg.xs.push(indicator.getBoundingClientRect().left)
             for (const anim of indicator.getAnimations()) for (const f of (anim.effect as KeyframeEffect).getKeyframes()) for (const k of Object.keys(f)) if (!['offset', 'computedOffset', 'easing', 'composite'].includes(k) && !w.__seg.props.includes(k)) w.__seg.props.push(k)
           }
