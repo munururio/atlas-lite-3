@@ -1,4 +1,4 @@
-# atlas.
+# atlas lite.
 
 Protótipo navegável do Atlas, um planejador acadêmico pessoal especializado em matemática, com as aulas como centro. Ele segue a [`ATLAS_SPEC.md`](./ATLAS_SPEC.md). A v0.2 acrescenta a **agenda de provas escolares** de todas as matérias.
 

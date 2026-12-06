@@ -4,7 +4,6 @@ import { Link } from 'react-router'
 import { NewModuleSheet } from '../components/ModuleForms'
 import { ORIGIN_META } from '../components/StudyMeta'
 import { Button, EmptyState, IconButton, ListRow, Page, ScreenHeader } from '../components/ui'
-import { COURSE_SOURCE } from '../data/courseCatalog'
 import type { Module, StudyItem } from '../data/types'
 import { useGoBack } from '../lib/nav'
 import { normalize } from '../lib/text'
@@ -150,7 +149,7 @@ export default function LibraryPage() {
         )}
 
         <p className="mt-10 text-center text-label text-faint">
-          Títulos e ordem do seu curso ({COURSE_SOURCE.pages} páginas) · o guia não é o catálogo inteiro do curso
+          Módulos e atividades criados por você
         </p>
       </div>
 

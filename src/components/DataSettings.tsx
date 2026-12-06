@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { catalogItems, catalogModules } from '../data/courseCatalog'
 import { clearAllDrafts } from '../lib/answerDraft'
 import { dispatch } from '../state/store'
 import { Sheet } from './Sheet'
@@ -23,10 +22,7 @@ export function DataSettings() {
 
       <Sheet open={dialog === 'about'} onClose={close} title="Sobre os dados">
         <div className="space-y-3 pb-2 text-body-lg leading-relaxed text-mute">
-          <p>
-            A trilha vem do seu curso: {catalogModules.length} módulos e {catalogItems.length} atividades, com os títulos e
-            a ordem do material. O curso não é o catálogo inteiro do curso.
-          </p>
+          <p>O Atlas Lite não vem com catálogo de curso: os módulos e as atividades são os que você cria.</p>
           <p>
             Tempos são estimativas: o tempo de cada dia do cronograma original divididas pelas atividades daquele dia.
             Não são a duração real das aulas.

@@ -6,7 +6,7 @@ import type { CapacitorConfig } from '@capacitor/cli'
 // (`npx cap add android`) e não vai para o repositório.
 const config: CapacitorConfig = {
   appId: 'com.atlaslite.app',
-  appName: 'Atlas',
+  appName: 'Atlas Lite',
   webDir: 'dist',
   // fundo da WebView enquanto o app carrega: a mesma noite índigo do app (sem clarão branco)
   backgroundColor: '#17142A',

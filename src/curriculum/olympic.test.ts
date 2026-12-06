@@ -1,6 +1,5 @@
 import { getBankSnapshot, loadBank } from '../state/bank'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
-import bankFile from '../data/olympicBank.json'
 import { buildCatalog } from '../state/catalog'
 import { olympicOf } from '../state/olympic'
 import { buildSkillsView } from '../state/skills'
@@ -17,7 +16,6 @@ import {
   nextHelp,
   helpAfterMissingIdea,
   helpSteps,
-  parseOlympicBank,
   problemLabel,
   validateAttempt,
   validateInProgress,
@@ -341,21 +339,9 @@ describe('schema v2: referência e classificação explícitas, sem inferência'
 })
 
 describe('compatibilidade do schema: dados e tentativas existentes', () => {
-  it('os 45 mantêm os ids e metadados legados, sem faixa inventada', () => {
-    const before = structuredClone(bankFile)
-    const { problems, issues } = parseOlympicBank(bankFile, known)
-    expect(issues).toEqual([])
-    expect(problems).toHaveLength(45)
-    expect(problems.map(p => p.id)).toEqual(bankFile.problems.map(p => p.id))
-    for (const [i, p] of problems.entries()) {
-      expect(p).toEqual({ ...bankFile.problems[i], origin: 'atlas', review: { status: 'a-reclassificar' } })
-    }
-    expect(bankFile).toEqual(before)
-  })
-
   it('preserva problemas pessoais com técnicas livres e todas as tentativas dos dois bancos', () => {
     const personal = problem('pessoal-antigo', { techniques: ['técnica livre antiga'], requires: ['fun.fracoes'] })
-    const ids = [...bankFile.problems.map(p => p.id), personal.id]
+    const ids = [...getBankSnapshot().problems.map(p => p.id), personal.id]
     const attempts = ids.flatMap((problemId, i) => (['sozinho', 'com-dica', 'nao-resolvi'] as const).map((result, j) => ({
       id: `tentativa-${i}-${j}`, problemId, at: '2026-10-20T10:00:00Z', result, minutes: 20, notes: 'Nota antiga',
     })))
@@ -435,35 +421,6 @@ describe('validação: nada entra sem fonte, link https e habilidade', () => {
     expect(validateProblem({ ...raw, verifiedAt: '2026-10-21' }, 'atlas', known)).toMatchObject({ origin: 'atlas' })
   })
 
-  it('o arquivo do banco: só referências oficiais da Olimpíada Exemplo, conferidas, sem enunciado e sem item recusado', () => {
-    const { problems, issues } = parseOlympicBank(bankFile, known)
-    expect(issues).toEqual([])
-    expect(problems.length).toBe(bankFile.problems.length)
-    const drive = /^https:\/\/example\.org\/file\/d\/[\w-]+\/view$/
-    for (const p of problems) {
-      expect(p, p.id).toMatchObject({ origin: 'atlas', verifiedAt: '2026-10-18', source: { competition: 'Olimpíada Exemplo' } })
-      expect(p.source.level).toMatch(/^Nível [23]$/)
-      expect(p.source.phase).toMatch(/^[12]ª fase$/)
-      expect(p.url, p.id).toMatch(drive)
-      expect(p.solutionUrl, p.id).toMatch(drive)
-      expect(p.id).toBe(`exemplo-${p.source.year}-n${p.source.level!.slice(-1)}-f${p.source.phase![0]}-q${p.source.number.padStart(2, '0')}`)
-    }
-    // só os campos do formato: nenhum enunciado ou solução copiados para o arquivo
-    const fields = new Set(['id', 'source', 'url', 'solutionUrl', 'skills', 'requires', 'difficulty', 'techniques', 'verifiedAt'])
-    for (const raw of bankFile.problems) expect(Object.keys(raw).filter((k) => !fields.has(k))).toEqual([])
-    // a mesma questão não entra duas vezes
-    expect(new Set(problems.map((p) => `${p.url}#${p.source.number}`)).size).toBe(problems.length)
-    // prioridade (combinatória e lógica): cada habilidade tem desafio, e as principais têm progressão
-    const of = (id: string) => problems.filter((p) => p.skills.includes(id))
-    for (const id of ['cnt.pfc', 'cnt.permutacoes', 'cnt.combinacoes', 'cnt.inclusao-exclusao', 'cnt.casa-pombos', 'cnt.probabilidade', 'cnt.prob-condicional', 'log.raciocinio']) {
-      expect(of(id).length, id).toBeGreaterThan(0)
-    }
-    for (const id of ['cnt.pfc', 'cnt.combinacoes', 'cnt.probabilidade', 'log.raciocinio']) {
-      expect(new Set(of(id).map((p) => p.difficulty)).size, id).toBeGreaterThanOrEqual(3)
-    }
-    const dup = { ...raw, verifiedAt: '2026-10-21' }
-    expect(parseOlympicBank({ problems: [dup, dup] }, known).issues).toEqual(['p1: id repetido'])
-  })
 })
 
 describe('recomendação de desafios', () => {

@@ -1,5 +1,4 @@
 import { isTimestamp, stageIndex, type SkillStage } from './knowledge'
-import vocab from '../data/bank/vocab.json'
 import { ANSWER_CHOICES, isProblemAnswer, PROBLEM_ANSWER_ERROR } from './answer'
 import { validateAnswerItems, type AnswerItem } from './answerItems'
 
@@ -88,10 +87,11 @@ export interface OlympicProblem {
 // O app continua usando OlympicProblem e a progressão antiga nesta etapa.
 // Estes metadados não são deduzidos de difficulty, da prova ou de skills[0].
 
-export const PROBLEM_TYPES = vocab.types
-export const SOLUTION_TECHNIQUES = vocab.techniques
-export type OlympicProblemType = keyof typeof PROBLEM_TYPES
-export type OlympicTechnique = keyof typeof SOLUTION_TECHNIQUES
+// Atlas Lite: sem banco de problemas, os vocabulários de classificação começam vazios.
+export const PROBLEM_TYPES: Record<string, string> = {}
+export const SOLUTION_TECHNIQUES: Record<string, string> = {}
+export type OlympicProblemType = string
+export type OlympicTechnique = string
 
 export const SOURCE_KINDS = ['olimpiada', 'vestibular', 'banco', 'revista', 'livro', 'outro'] as const
 export const PROBLEM_FORMATS = ['multipla-escolha', 'resposta', 'discursiva', 'demonstracao'] as const
