@@ -1,3 +1,4 @@
+import '../test/vocabulary'
 import { describe, expect, it } from 'vitest'
 import { buildEvidence, type Band } from '../curriculum/evidence'
 import type { DeclaredLevel } from '../curriculum/knowledge'

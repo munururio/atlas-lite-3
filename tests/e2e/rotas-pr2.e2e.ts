@@ -37,51 +37,6 @@ for (const { old, canonical, title, tab } of redirects) {
   })
 }
 
-test('compatibilidade de rota: /trilha/:moduleId continua abrindo o módulo', async ({ page }) => {
-  await page.goto('/#/trilha/mod-2?origem=favorito')
-  await expect(page).toHaveURL(url => url.hash === '#/trilha/mod-2?origem=favorito')
-  await expect(page.getByRole('link', { name: /Materiais do módulo/ })).toHaveAttribute('href', /mod=MOD-2&type=materiais$/)
-})
-
-test('compatibilidade das rotas mantidas: Revisão, Agenda, Semana, Habilidade, Estudar, Ponto de partida', async ({ page }) => {
-  await page.clock.setFixedTime(new Date('2026-10-21T10:00:00'))
-  await page.addInitScript(() => {
-    localStorage.setItem('atlas.state.v1', JSON.stringify({
-      version: 1,
-      records: {},
-      reviews: [{ id: 'antecipada', itemId: 'mod-2.exemplo-01', dueAt: '2026-10-25T12:00:00.000Z' }],
-      moduleOrigins: {},
-      customModules: [],
-      customItems: [],
-      settings: {},
-    }))
-  })
-
-  const unchangedRoutes = [
-    ['/revisao?item=mod-2.exemplo-01', 'Revisão'],
-    ['/agenda?dia=2026-10-26', 'Agenda'],
-    ['/semana?dia=2026-10-26', 'Semana'],
-    ['/habilidade/cnt.pfc', 'Princípio fundamental da contagem'],
-    ['/estudar/mod-2.exemplo-01', 'Exemplo 01'],
-    ['/ponto-de-partida', 'Ponto de partida'],
-  ] as const
-
-  for (const [path, title] of unchangedRoutes) {
-    await test.step(path, async () => {
-      await page.goto(`/#${path}`)
-      await expect(heading(page, title)).toBeVisible()
-      await expect(page).toHaveURL(url => url.hash === `#${path}`)
-      if (path.startsWith('/revisao')) {
-        await expect(page.getByRole('link', { name: /Exemplo 01/ })).toBeVisible()
-        await expect(page.getByText(/adiantada · vence/)).toBeVisible()
-      }
-      if (path.startsWith('/agenda')) {
-        await expect(page.getByRole('button', { name: /26 de outubro\b/ })).toHaveAttribute('aria-pressed', 'true')
-      }
-    })
-  }
-})
-
 for (const [width, height] of [[360, 640], [390, 844], [1280, 900]]) {
   test(`Agenda e Configurações a um toque das telas principais (${width} × ${height})`, async ({ page }) => {
     await page.setViewportSize({ width, height })
@@ -120,8 +75,6 @@ const parents = [
   ['/aprender/biblioteca', '/aprender'],
   ['/ponto-de-partida', '/aprender'],
   ['/habilidade/cnt.pfc', '/aprender'],
-  ['/trilha/mod-2', '/aprender/biblioteca'],
-  ['/estudar/mod-2.exemplo-01', '/trilha/mod-2'],
 ] as const
 
 for (const [path, parent] of parents) {

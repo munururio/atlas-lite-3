@@ -88,6 +88,14 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
   '.webmanifest': 'application/manifest+json',
 }
+/*
+ * Figura de teste e uma "versão nova" dela (outra imagem no mesmo URL, de tamanho diferente). O Atlas Lite não traz
+ * figuras no dist/: o servidor de teste serve em /figuras/ dois PNGs do próprio app (ícones de tamanhos diferentes).
+ */
+const FIGURE = 'figuras/teste/figura.png'
+const FIGURE_V1 = readFileSync(path.join(DIST, 'icons/icon-192.png'))
+const FIGURE_V2 = readFileSync(path.join(DIST, 'icons/icon-512.png'))
+const FIGURE_V1_SIZE = FIGURE_V1.length
 const assetNamed = (prefix: string) => {
   const file = readdirSync(path.join(DIST, 'assets')).find((name) => name.startsWith(prefix) && name.endsWith('.js'))
   if (!file) throw new Error(`dist/assets/${prefix}*.js não encontrado`)
@@ -142,6 +150,11 @@ async function serveSite(options: SiteOptions = {}) {
       res.writeHead(forged.status ?? 200, forged.headers ?? {})
       return void res.end(forged.body)
     }
+    // a figura de teste não está no dist/: sai da memória, como um arquivo comum
+    if (rel === FIGURE) {
+      res.writeHead(200, { 'content-type': 'image/png', 'cache-control': 'no-cache', ...forged?.headers })
+      return void res.end(FIGURE_V1)
+    }
     // pedaço renomeado de uma versão: mesmo conteúdo do original
     const original = rel.replace(/^(assets\/.+)-[0-9a-f]{12}\.js$/, '$1.js')
     const file = path.join(DIST, rel === '' ? 'index.html' : original)
@@ -156,7 +169,7 @@ async function serveSite(options: SiteOptions = {}) {
       } else if (rel === 'sw.js' && v) {
         body = rename(body.toString('utf8').replace(/const BUILD_ID = "[0-9a-f]+"/, `const BUILD_ID = "${v}"`), v)
       } else if (rel === 'manifest.webmanifest' && v) {
-        body = body.toString('utf8').replace('"name": "Atlas"', `"name": "Atlas ${v}"`)
+        body = body.toString('utf8').replace('"name": "Atlas Lite"', `"name": "Atlas Lite ${v}"`)
       }
       res.writeHead(200, { 'content-type': MIME[path.extname(file)] ?? 'application/octet-stream', 'cache-control': 'no-cache', ...forged?.headers })
       res.end(body)
@@ -371,7 +384,7 @@ test('manifest: a versão nova serve o manifest dela, não o da versão anterior
       const read = async () => ((await (await fetch('manifest.webmanifest')).json()) as { name: string }).name
       return [await read(), await read()]
     })
-    expect(names).toEqual([`Atlas ${next}`, `Atlas ${next}`])
+    expect(names).toEqual([`Atlas Lite ${next}`, `Atlas Lite ${next}`])
   } finally {
     await site.close()
   }
@@ -440,7 +453,7 @@ test('autorreparo: com o cache da versão apagado, abrir online repõe o pré-ca
 })
 
 test('figuras: a vista online numa versão abre offline depois que a versão nova assume', async ({ context, page }) => {
-  const figure = 'figuras/modelo/p-23.png'
+  const figure = FIGURE
   const loadFigure = () =>
     page.evaluate(async (url) => {
       try {
@@ -467,11 +480,6 @@ test('figuras: a vista online numa versão abre offline depois que a versão nov
     await site.close()
   }
 })
-
-// figura de teste e uma "versão nova" dela (outra imagem no mesmo URL, de tamanho diferente)
-const FIGURE = 'figuras/modelo/p-23.png'
-const FIGURE_V2 = readFileSync(path.join(DIST, 'figuras/modelo/p-45.png'))
-const FIGURE_V1_SIZE = readFileSync(path.join(DIST, FIGURE)).length
 
 /** Pede a figura pela página: status e tamanho (0 se o pedido falhar). */
 const loadFigureFrom = (page: Page) =>
@@ -694,7 +702,7 @@ test('escopo: a pasta /atlas/:lab/ não perde o cache quando a versão de /atlas
 })
 
 test('gravação no cache recusada (Vary: *) não derruba a resposta que o servidor deu', async ({ page }) => {
-  const figure = 'figuras/modelo/p-23.png'
+  const figure = FIGURE
   const site = await serveSite({ forge: (rel) => (rel === figure ? { headers: { vary: '*' } } : undefined) })
   try {
     await openControlled(page, site.url())

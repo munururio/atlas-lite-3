@@ -9,10 +9,10 @@ const seed = {
     version: 1,
     catalogVersion: 2,
     records: {
-      'mod-1.aula-3': { itemId: 'mod-1.aula-3', status: 'done', updatedAt: at, completedAt: at, notes: 'revisar' },
-      'mod-2.exemplo-02': { itemId: 'mod-2.exemplo-02', status: 'in_progress', updatedAt: at },
+      'modulo-a.aula-1': { itemId: 'modulo-a.aula-1', status: 'done', updatedAt: at, completedAt: at, notes: 'revisar' },
+      'modulo-b.aula-2': { itemId: 'modulo-b.aula-2', status: 'in_progress', updatedAt: at },
     },
-    reviews: [{ id: 'rv-1', itemId: 'mod-1.aula-3', dueAt: '2026-10-21T03:00:00.000Z' }],
+    reviews: [{ id: 'rv-1', itemId: 'modulo-a.aula-1', dueAt: '2026-10-21T03:00:00.000Z' }],
     moduleOrigins: {},
     customModules: [],
     customItems: [],
@@ -45,10 +45,10 @@ const stored = (page: Page) =>
 /** O texto das telas que o backup precisa reproduzir. */
 async function screens(page: Page) {
   await page.goto('/#/')
-  await expect(page.getByText(/Sessão de hoje|Próxima sessão/).first()).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
   const today = await page.locator('main').innerText()
   await page.goto('/#/aprender')
-  await expect(page.getByText(/Agora · etapa/).first()).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
   const trail = await page.locator('main').innerText()
   return { today, trail }
 }

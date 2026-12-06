@@ -6,7 +6,7 @@ import type { Nudge, ProblemRole, SelectorState, SessionProblem, UnReason } from
 import type { ExamDifficulty } from '../data/exams'
 import type { StudyStatus } from '../data/types'
 
-/** Preferências do planejamento (ATLAS_PLANEJADOR_V02.md, "Preferências iniciais confirmadas"). */
+/** Preferências do planejamento (preferências iniciais confirmadas). */
 export interface PlannerPreferences {
   /** sessões de matemática obrigatórias por semana */
   sessionsPerWeek: number

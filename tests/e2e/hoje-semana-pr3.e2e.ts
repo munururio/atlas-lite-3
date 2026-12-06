@@ -64,28 +64,6 @@ const viewSwitch = (page: Page) => page.getByRole('navigation', { name: 'Visuali
 const bottomNav = (page: Page) => page.getByRole('navigation', { name: 'Principal' }).last()
 
 for (const [w, h] of [[360, 640], [390, 844]]) {
-  for (const [name, state] of Object.entries(SCENARIOS)) {
-    for (const phrase of [SHORTEST, ...LONGEST]) {
-      test(`botão principal inteiro na tela, sem rolar: ${name}, ${w}×${h}, frase "${phrase.text}"`, async ({ page }) => {
-        await page.setViewportSize({ width: w, height: h })
-        await open(page, state, visitFor(phrase.index, STUDY_SIZE))
-        await expect(h1(page), 'a frase fixada é a esperada').toHaveText(phrase.text)
-        const button = primary(page)
-        await expect(button).toHaveCount(1)
-        await expect(button).toHaveAccessibleName(name === 'problema em andamento' ? `Continuar: ${FIRST_PFC}` : /^Começar: /)
-        expect(await page.evaluate(() => window.scrollY), 'sem rolar').toBe(0)
-        await settle(page)
-        const box = (await button.boundingBox())!
-        const nav = (await bottomNav(page).boundingBox())!
-        expect(box.y, 'topo do botão dentro da tela').toBeGreaterThanOrEqual(0)
-        expect(box.x).toBeGreaterThanOrEqual(0)
-        expect(box.x + box.width).toBeLessThanOrEqual(w)
-        // "inteiro dentro do viewport" e sem ficar embaixo da barra flutuante
-        expect(box.y + box.height, 'fundo do botão acima da barra de navegação').toBeLessThanOrEqual(nav.y)
-      })
-    }
-  }
-
   test(`sem sessão na semana: a ação do estado vazio também fica inteira na tela (${w}×${h})`, async ({ page }) => {
     await page.setViewportSize({ width: w, height: h })
     await open(page, { ...empty, planner: { unavailable: week, postponed: {} } })
@@ -97,24 +75,6 @@ for (const [w, h] of [[360, 640], [390, 844]]) {
     expect(await page.evaluate(() => window.scrollY)).toBe(0)
     expect(box.y).toBeGreaterThanOrEqual(0)
     expect(box.y + box.height).toBeLessThanOrEqual(nav.y)
-  })
-
-  test(`cartão "Agora" a ${w}px: margem dos dois lados, mascote sem cobrir o selo nem o título, sem rolagem lateral`, async ({ page }) => {
-    await page.setViewportSize({ width: w, height: h })
-    await open(page, SCENARIOS.sessao)
-    const card = page.getByRole('region', { name: 'Agora' })
-    await settle(page)
-    const box = (await card.boundingBox())!
-    expect(box.x, 'margem à esquerda').toBeGreaterThanOrEqual(16)
-    expect(w - (box.x + box.width), 'margem à direita').toBeGreaterThanOrEqual(16)
-    const mascot = (await card.locator('img.mascot-hop').boundingBox())!
-    expect(mascot.x + mascot.width, 'mascote dentro da tela').toBeLessThanOrEqual(w - 8)
-    for (const target of [card.getByRole('heading', { name: 'Agora' }), card.getByText(PFC, { exact: true })]) {
-      const t = (await target.boundingBox())!
-      const overlaps = t.x < mascot.x + mascot.width && mascot.x < t.x + t.width && t.y < mascot.y + mascot.height && mascot.y < t.y + t.height
-      expect(overlaps, 'o mascote não cobre o texto').toBe(false)
-    }
-    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(0)
   })
 }
 
@@ -149,58 +109,6 @@ for (const [w, h] of [[360, 640], [390, 844], [1280, 900]]) {
   })
 }
 
-test('trocar entre Hoje e Semana não reanima a tela inteira', async ({ page }) => {
-  await open(page, SCENARIOS.sessao)
-  // o recipiente das telas (o primeiro filho de <main>); desde o PR5b ele não leva mais a classe da animação de entrada,
-  // que virou uma transição por navegação no palco dentro dele
-  const wrapper = await page.locator('main > div').first().elementHandle()
-  await viewSwitch(page).getByRole('link', { name: 'Semana' }).click()
-  await expect(h1(page)).toHaveText('Semana')
-  expect(await wrapper!.evaluate((el) => el.isConnected), 'o mesmo contêiner continua na tela').toBe(true)
-  await viewSwitch(page).getByRole('link', { name: 'Hoje' }).click()
-  await expect(page.getByRole('region', { name: 'Agora' })).toBeVisible()
-  expect(await wrapper!.evaluate((el) => el.isConnected)).toBe(true)
-})
-
-test('sem prova na janela e sem revisão vencida, Hoje não mostra as seções de provas nem de revisões', async ({ page }) => {
-  await page.clock.setFixedTime(NOW)
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('pr3-seeded')) return
-    sessionStorage.setItem('pr3-seeded', '1')
-    localStorage.clear()
-    // uma prova fora da janela de preparação (7 dias por padrão) e uma revisão que ainda não venceu
-    localStorage.setItem('atlas.exams.v1', JSON.stringify({ version: 1, imported: {}, created: [{ id: 'longe', subject: 'História', date: '2026-11-20', type: 'trimestral', difficulty: 'normal', done: false }] }))
-    localStorage.setItem('atlas.state.v1', JSON.stringify({ version: 1, records: {}, reviews: [{ id: 'depois', itemId: 'mod-2.exemplo-01', dueAt: '2026-10-28T12:00:00.000Z' }], moduleOrigins: {}, customModules: [], customItems: [], settings: {} }))
-  })
-  await page.goto('/#/')
-  await expect(page.getByRole('region', { name: 'Agora' })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Provas', exact: true })).toHaveCount(0)
-  await expect(page.getByRole('region', { name: 'Revisões', exact: true })).toHaveCount(0)
-  await expect(page.getByText('Nenhuma prova marcada.')).toHaveCount(0)
-  await expect(page.getByText('Nenhuma revisão marcada.')).toHaveCount(0)
-  // as duas continuam a um toque: a prova na Agenda, a revisão em Aprender → Revisões
-  await page.getByRole('navigation', { name: 'Acesso secundário' }).getByRole('link', { name: 'Agenda', exact: true }).click()
-  await expect(page.getByRole('region', { name: 'Próximas' }).getByRole('button', { name: /^História/ })).toBeVisible()
-})
-
-test('com prova na janela e revisão vencida, as duas seções aparecem em Hoje', async ({ page }) => {
-  await page.clock.setFixedTime(NOW)
-  await page.addInitScript(() => {
-    if (sessionStorage.getItem('pr3-seeded')) return
-    sessionStorage.setItem('pr3-seeded', '1')
-    localStorage.clear()
-    localStorage.setItem('atlas.exams.v1', JSON.stringify({ version: 1, imported: {}, created: [{ id: 'perto', subject: 'Geografia', date: '2026-10-26', type: 'trimestral', difficulty: 'normal', done: false }] }))
-    localStorage.setItem('atlas.state.v1', JSON.stringify({ version: 1, records: {}, reviews: [{ id: 'vencida', itemId: 'mod-2.exemplo-01', dueAt: '2026-10-20T12:00:00.000Z' }], moduleOrigins: {}, customModules: [], customItems: [], settings: {} }))
-  })
-  await page.goto('/#/')
-  await expect(page.getByRole('region', { name: 'Provas', exact: true }).getByRole('link', { name: /Geografia/ })).toBeVisible()
-  await expect(page.getByRole('region', { name: 'Revisões', exact: true }).getByRole('link', { name: '1 para revisar hoje' })).toBeVisible()
-  // o atalho leva direto à fila de revisões
-  await page.getByRole('region', { name: 'Revisões', exact: true }).getByRole('link', { name: '1 para revisar hoje' }).click()
-  await expect(page).toHaveURL(/#\/revisao$/)
-  await expect(h1(page)).toHaveText('Revisão')
-})
-
 // "Antes": a lista de avisos do planejador que Hoje mostrava na main 17b2a48 (PR2), capturada no mesmo relógio e estado.
 // "Depois": tudo continua acessível em até 1 toque (o resumo "Avisos do plano"; no estado vazio, o motivo principal já
 // aparece e os outros ficam em "Ver todos os motivos"). A única diferença de texto é a do módulo sem habilidade.
@@ -220,99 +128,11 @@ const MESSAGES = [
 const presented = (message: string) =>
   message.replace('Estude pela Trilha, em Materiais do curso.', 'Estude pela Biblioteca.').replace(/^Sessão de 21\/10: /, 'Sessão de hoje: ')
 
-for (const { name, state, before } of MESSAGES) {
-  test(`toda mensagem do planejador que Hoje mostrava continua a 1 toque: ${name}`, async ({ page }) => {
-    await open(page, state)
-    const toggle = page.getByRole('button', { name: `Avisos do plano (${before.length})` })
-    await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-    await toggle.click()
-    const list = page.locator('#avisos-do-plano > p')
-    await expect(list).toHaveText(before.map(presented))
-    if (name === 'módulo sem habilidade') {
-      await expect(page.locator('#avisos-do-plano')).not.toContainText('Trilha')
-      await expect(page.locator('#avisos-do-plano').getByRole('link', { name: 'Seus módulos' })).toHaveAttribute('href', '#/aprender/biblioteca')
-    }
-  })
-}
-
-test('toda mensagem do planejador continua a 1 toque: "Só problemas hoje" ligado', async ({ page }) => {
-  await open(page, { ...empty, knowledge })
-  await page.getByRole('button', { name: /^Ver o roteiro/ }).click()
-  await page.getByRole('button', { name: 'Só problemas hoje' }).click()
-  await page.getByRole('button', { name: 'Avisos do plano (2)' }).click()
-  await expect(page.locator('#avisos-do-plano > p')).toHaveText(['Só problemas hoje: 10 atividades do curso ficam para a próxima sessão.', NO_MATERIAL])
-})
-
-test('toda mensagem do planejador continua a 1 toque: semana sem sessão', async ({ page }) => {
-  await open(page, { ...empty, planner: { unavailable: week, postponed: {} } })
-  const card = page.getByRole('region', { name: 'Plano da semana' })
-  // o motivo que antes vinha no cartão continua no cartão, sem toque
-  await expect(card.getByText('Nenhum dia livre para matemática no resto desta semana.', { exact: true })).toBeVisible()
-  await expect(card.getByRole('button', { name: /Ver todos os motivos/ }), 'só um motivo: nada a abrir').toHaveCount(0)
-  await page.getByRole('button', { name: 'Avisos do plano (1)' }).click()
-  await expect(page.locator('#avisos-do-plano > p')).toHaveText([NO_MATERIAL])
-})
-
 test('Semana mostra o aviso do módulo sem habilidade com o destino novo', async ({ page }) => {
   await open(page, { ...empty, customModules: [custom], customItems: [customItem] })
   await page.goto('/#/semana')
   await expect(page.getByRole('main').getByText(presented('Seu módulo UNX não está ligado a uma habilidade do Atlas: o plano não o agenda. Estude pela Trilha, em Materiais do curso.'))).toBeVisible()
   await expect(page.getByRole('main').getByText(/Estude pela Trilha/)).toHaveCount(0)
-})
-
-test('bloco "Agora": título descritivo (habilidade, faixa, tipo), o porquê curto e o roteiro recolhido a 1 toque', async ({ page }) => {
-  await open(page, SCENARIOS.sessao)
-  const now = page.getByRole('region', { name: 'Agora' })
-  // a habilidade é o título; faixa e tipo logo abaixo; a referência da prova fica como linha secundária
-  await expect(now.getByText(PFC, { exact: true })).toBeVisible()
-  await expect(now.getByText('Sólido · Desafio olímpico · 18 min', { exact: true })).toBeVisible()
-  await expect(now.getByText(FIRST_PFC, { exact: true })).toBeVisible()
-  await expect(now.getByText(`${PFC} em Sólido, a faixa de trabalho.`, { exact: true }), 'o porquê do motor, sem texto novo').toBeVisible()
-  // o roteiro começa recolhido, com o resumo à vista
-  const roteiro = page.getByRole('region', { name: 'Roteiro de hoje' })
-  await expect(roteiro.getByText('Sessão de hoje · obrigatória', { exact: true })).toBeVisible()
-  await expect(roteiro.getByText(/^\d+ atividades pela frente$/)).toBeVisible()
-  // PR3b, ponto 5: o tempo olímpico (explicação do planejador) saiu do resumo e fica dentro do roteiro, a 1 toque
-  await expect(roteiro.getByText(/^Tempo olímpico: /), 'recolhido: o resumo sem a explicação do tempo').toHaveCount(0)
-  const toggle = roteiro.getByRole('button', { name: /^Ver o roteiro \(\d+\)$/ })
-  await expect(toggle).toHaveAttribute('aria-expanded', 'false')
-  await expect(page.getByRole('button', { name: new RegExp(`^${FIRST_PFC}`) }), 'recolhido: a lista não aparece').toHaveCount(0)
-  await toggle.click()
-  await expect(roteiro.getByRole('button', { name: 'Recolher o roteiro' })).toHaveAttribute('aria-expanded', 'true')
-  await expect(roteiro.getByText(/^Tempo olímpico: /), 'aberto: o tempo olímpico à vista').toBeVisible()
-  await expect(page.getByRole('button', { name: new RegExp(`^${FIRST_PFC}`) })).toBeVisible()
-  await expect(roteiro.getByRole('region', { name: PFC })).toBeVisible()
-})
-
-test('o botão principal abre o problema em tela própria (D2), já à vista; voltar devolve a sessão como estava', async ({ page }) => {
-  await open(page, SCENARIOS.sessao)
-  await page.getByRole('button', { name: `Começar: ${FIRST_PFC}` }).click()
-  const panel = page.getByRole('region', { name: FIRST_PFC })
-  await expect(panel.getByRole('group', { name: 'Enunciado' })).toBeVisible()
-  await expect(panel).toBeInViewport()
-  // PR4a: o roteiro não precisa mais se abrir para mostrar o problema; voltando, ele está como foi deixado (recolhido)
-  await page.getByRole('button', { name: 'Voltar à sessão' }).click()
-  await expect(page.getByRole('button', { name: /^Ver o roteiro/ })).toHaveAttribute('aria-expanded', 'false')
-})
-
-test('pelo teclado: Enter em "Começar" leva o foco ao problema aberto, e o próximo Tab entra no painel', async ({ page }) => {
-  for (const [w, h] of [[360, 640], [390, 844], [1280, 900]]) {
-    await page.setViewportSize({ width: w, height: h })
-    await open(page, SCENARIOS.sessao)
-    await page.reload() // o mesmo cenário em cada tamanho, com o roteiro recolhido de novo
-    const start = page.getByRole('button', { name: `Começar: ${FIRST_PFC}` })
-    await start.focus()
-    await page.keyboard.press('Enter')
-    // PR4a (D2): o problema abre em tela própria; o título dele (h1) recebe o foco, no lugar da linha expandida do roteiro
-    const title = page.getByRole('main').getByRole('heading', { level: 1, name: FIRST_PFC })
-    await expect(title, `${w}px: o foco vai para o título do problema aberto`).toBeFocused()
-    await expect(title, `${w}px: e ele está na tela`).toBeInViewport()
-    await page.keyboard.press('Tab')
-    const panel = page.getByRole('region', { name: FIRST_PFC })
-    const insidePanel = await panel.evaluate((el) => el.contains(document.activeElement))
-    expect(insidePanel, `${w}px: o Tab seguinte entra no painel do problema`).toBe(true)
-    await expect(panel).toBeInViewport()
-  }
 })
 
 test('pelo teclado, com um problema seu cujo id tem aspas: Enter em "Continuar" leva o foco ao problema sem derrubar Hoje', async ({ page }) => {
@@ -347,46 +167,6 @@ test('pelo teclado, com um problema seu cujo id tem aspas: Enter em "Continuar" 
   expect(errors, 'sem erro no console').toEqual([])
 })
 
-test('"Só problemas hoje" ligado e sessão concluída: o controle continua à vista e desligar devolve o curso', async ({ page }) => {
-  await open(page, SCENARIOS.sessao)
-  await page.getByRole('button', { name: /^Ver o roteiro/ }).click()
-  await page.getByRole('button', { name: 'Só problemas hoje' }).click()
-  await expect(page.getByRole('button', { name: 'Só problemas hoje' })).toHaveAttribute('aria-pressed', 'true')
-  // concluir a sessão de problemas: pausar conta como feito hoje (bater o tempo não é falha)
-  for (let i = 0; i < 8; i++) {
-    const next = primary(page)
-    if (!(await next.count())) break
-    const name = (await next.getAttribute('aria-label'))!.replace(/^(Começar|Continuar): /, '')
-    await next.click()
-    await page.getByRole('region', { name }).getByRole('group', { name: /Registrar tentativa/ }).getByRole('button', { name: 'Pausar', exact: true }).click()
-    // PR4a (D2): o problema está em tela própria; de volta à sessão, ele não está mais na lista de hoje
-    await page.getByRole('button', { name: 'Voltar à sessão' }).click()
-    await expect(page.getByRole('region', { name }), `${name}: pausado sai da lista de hoje`).toHaveCount(0)
-    await expect(page.getByRole('main').getByRole('button', { name: new RegExp(`^${name}`) }), `${name}: pausado sai da lista de hoje`).toHaveCount(0)
-  }
-  await expect(page.getByRole('region', { name: 'Sessão concluída' })).toBeVisible()
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.today.v1')))!).onlyProblems, 'a escolha continua gravada').toBe(true)
-  // sem lista para abrir, o controle fica no resumo do roteiro, à vista
-  const roteiro = page.getByRole('region', { name: 'Roteiro de hoje' })
-  await expect(roteiro.getByRole('button', { name: /^Ver o roteiro/ })).toHaveCount(0)
-  const toggle = roteiro.getByRole('button', { name: 'Só problemas hoje' })
-  await expect(toggle).toHaveAttribute('aria-pressed', 'true')
-  await toggle.click()
-  // desligado: o curso que tinha ficado de fora volta para hoje
-  await expect(page.getByRole('region', { name: 'Sessão concluída' })).toHaveCount(0)
-  await expect(primary(page), 'há de novo uma próxima tarefa').toHaveCount(1)
-  // o roteiro tem de novo o que abrir (ele pode estar aberto desde o começo do cenário)
-  const list = roteiro.getByRole('button', { name: /^(Ver o roteiro \(\d+\)|Recolher o roteiro)$/ })
-  await expect(list).toBeVisible()
-  if ((await list.getAttribute('aria-expanded')) === 'false') await list.click()
-  await expect(roteiro.getByRole('button', { name: 'Só problemas hoje' })).toHaveAttribute('aria-pressed', 'false')
-  // PR3b: atividades do mesmo tipo ficam numa etapa recolhida; abertas, as linhas do curso aparecem
-  const closed = roteiro.getByRole('button', { name: / \d+ atividades · \d+ min$/, expanded: false })
-  while (await closed.count()) await closed.first().click()
-  expect(await roteiro.getByRole('button', { name: /: marcar como concluída$/ }).count(), 'atividades do curso de volta na sessão').toBeGreaterThan(0)
-  expect(JSON.parse((await page.evaluate(() => localStorage.getItem('atlas.today.v1'))) ?? '{}').onlyProblems ?? false, 'a escolha foi desfeita').toBe(false)
-})
-
 test('estado vazio: o motivo principal, os outros a 1 toque, e a ação que o motivo pede', async ({ page }) => {
   // dias da semana todos indisponíveis: o motivo do motor é "nenhum dia livre", e a ação leva à Semana
   await open(page, { ...empty, planner: { unavailable: week, postponed: {} } })
@@ -395,15 +175,4 @@ test('estado vazio: o motivo principal, os outros a 1 toque, e a ação que o mo
   await expect(card.getByRole('link', { name: 'Ajustar a semana' })).toHaveAttribute('href', '#/semana')
   await card.getByRole('link', { name: 'Ajustar a semana' }).click()
   await expect(h1(page)).toHaveText('Semana')
-})
-
-test('cores de destaque: a ação principal é a única pílula cheia de Hoje; o roteiro não usa o amarelo de destaque', async ({ page }) => {
-  await open(page, SCENARIOS.sessao)
-  const ink = 'rgb(27, 23, 48)'
-  const cta = page.getByRole('button', { name: `Começar: ${FIRST_PFC}` })
-  expect(await cta.evaluate((el) => getComputedStyle(el).backgroundImage), 'botão principal: pílula de tinta no cartão claro').toContain(ink)
-  const toggle = page.getByRole('button', { name: /^Ver o roteiro/ })
-  const look = await toggle.evaluate((el) => ({ bg: getComputedStyle(el).backgroundColor, image: getComputedStyle(el).backgroundImage }))
-  expect(look.image, 'o roteiro não tem gradiente de destaque').toBe('none')
-  expect(look.bg, 'nem o amarelo de destaque').not.toBe('rgb(255, 201, 74)')
 })

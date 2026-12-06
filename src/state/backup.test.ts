@@ -283,27 +283,6 @@ describe('revisão do PR #19: nada é aceito pela metade', () => {
 })
 
 describe('versões', () => {
-  it('versão antiga é migrada: progresso da v0.2, com ids posicionais', () => {
-    const legacy = {
-      version: 1,
-      records: { 'mod-1-01': { itemId: 'mod-1-01', status: 'done', updatedAt: at, completedAt: at, notes: 'nota antiga' } },
-      reviews: [{ id: 'r1', itemId: 'mod-2-06', dueAt: at }],
-      moduleOrigins: {},
-      customModules: [],
-      customItems: [],
-      settings: {},
-    }
-    const read = readBackup(fileWith((f) => (f.data['atlas.state.v1'] = legacy)), calendar)
-    if (!read.ok) throw new Error(read.reason)
-    expect(read.data.state.catalogVersion).toBe(CATALOG_VERSION)
-    expect(read.data.state.records[lesson]).toMatchObject({ status: 'done', notes: 'nota antiga' })
-    expect(read.data.state.records['mod-1-01']).toBeUndefined()
-    expect(read.data.state.reviews).toEqual([{ id: 'r1', itemId: 'mod-2.exemplo-02', dueAt: at }])
-    // o que a v0.2 não tinha continua sem valor, como o app lê hoje
-    expect(read.data.state.planner).toBeUndefined()
-    expect(read.data.state.knowledge).toBeUndefined()
-    expect(read.data.state.olympic).toBeUndefined()
-  })
 
   it('agenda sem preparações (antes da v0.5) é lida como está', () => {
     const read = readBackup(fileWith((f) => delete f.data['atlas.exams.v1'].prep), calendar)

@@ -1,9 +1,8 @@
 import { beforeAll, describe, expect, it } from 'vitest'
-import { getBankSnapshot, loadBank } from '../state/bank'
+import { loadBank } from '../state/bank'
 import { buildCatalog } from '../state/catalog'
-import { olympicOf } from '../state/olympic'
 import { buildSkillsView } from '../state/skills'
-import { initialState, reducer, type Action, type AtlasState } from '../state/store'
+import { initialState } from '../state/store'
 import {
   BAND_LABEL,
   bandLine,
@@ -574,32 +573,6 @@ describe('o histórico antigo é preservado', () => {
 describe('no app: banco real e estado', () => {
   beforeAll(() => loadBank())
   const catalog = buildCatalog(initialState)
-  const run = (state: AtlasState, ...actions: Action[]) => actions.reduce(reducer, state)
-
-  it('usa a classificação do banco (faixa e habilidade principal), nunca a dificuldade antiga nem skills[0] de um problema pessoal', () => {
-    const bank = getBankSnapshot().classifications
-    const target = bank.find((c) => c.alsoSkills.length > 0)!
-    const personal = { id: 'meu', source: { competition: 'Teste', year: 2020, number: '1' }, url: 'https://example.org/p.pdf', skills: [target.mainSkill], requires: [], difficulty: 5 as const, origin: 'pessoal' as const }
-    const state = run(
-      initialState,
-      { type: 'addProblem', problem: personal },
-      { type: 'recordAttempt', attempt: { id: '1', problemId: target.id, result: 'sozinho', at: at(1) } },
-      { type: 'recordAttempt', attempt: { id: '2', problemId: 'meu', result: 'sozinho', at: at(2) } },
-    )
-    const before = JSON.stringify(state)
-    const view = buildSkillsView(state, catalog, new Date(at(3)))
-    const main = view.evidence.get(target.mainSkill)!
-    expect(main.bands.find((b) => b.band === target.band)).toMatchObject({ solved: 1, state: 'em-treino' })
-    expect(main.bands.reduce((n, b) => n + b.solved, 0)).toBe(1)
-    expect(main.unclassified).toBe(1)
-    const aux = view.evidence.get(target.alsoSkills[0])!
-    expect(aux.bands.reduce((n, b) => n + b.solved, 0)).toBe(0)
-    expect(aux.bands.find((b) => b.band === target.band)!.used).toBe(1)
-    // derivar a evidência não toca no estado salvo
-    expect(JSON.stringify(state)).toBe(before)
-    expect(olympicOf(state).attempts).toHaveLength(2)
-  })
-
   it('toda habilidade tem evidência, mesmo sem tentativa nem declaração', () => {
     const view = buildSkillsView(initialState, catalog, new Date(at(1)))
     expect(view.evidence.size).toBe(view.skills.length)

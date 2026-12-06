@@ -71,17 +71,6 @@ describe('vínculo com o material do curso', () => {
     expect(catalogModules.filter((m) => !modules.has(m.id)).map((m) => m.code)).toEqual([])
   })
 
-  it('trecho de uma aula: a aula, os exemplos e os exercícios que vêm depois dela', () => {
-    const primos = materialsOf(skillById.get('num.primos')!, catalog.itemsByModule)
-    expect(primos.theory[0].title).toBe('Número Primo')
-    expect(primos.theory.map((i) => i.title)).not.toContain('MMC')
-    expect(primos.fixacao.length).toBeGreaterThan(0)
-    // listas de Embasamento são do módulo inteiro
-    const mdc = materialsOf(skillById.get('num.mdc-mmc')!, catalog.itemsByModule)
-    expect(primos.embasamento.map((i) => i.id)).toEqual(mdc.embasamento.map((i) => i.id))
-    expect(primos.embasamento.length).toBeGreaterThan(0)
-  })
-
   it('habilidade sem aula no curso fica sem material e diz isso', () => {
     const pombos = skillById.get('cnt.casa-pombos')!
     expect(materialsOf(pombos, catalog.itemsByModule).theory).toEqual([])

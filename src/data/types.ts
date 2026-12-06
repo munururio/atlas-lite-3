@@ -1,4 +1,4 @@
-// Modelo de dados (ATLAS_SPEC.md §7). Mantido enxuto de propósito.
+// Modelo de dados. Mantido enxuto de propósito.
 
 export interface Area {
   id: string

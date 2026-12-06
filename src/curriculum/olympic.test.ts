@@ -1,3 +1,4 @@
+import '../test/vocabulary'
 import { getBankSnapshot, loadBank } from '../state/bank'
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest'
 import { buildCatalog } from '../state/catalog'

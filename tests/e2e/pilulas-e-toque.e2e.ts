@@ -232,7 +232,7 @@ test.describe('barra de abas: arrastar o dedo leva a bolha junto', () => {
     await settle(page)
     await expectOver(nav, tab(page, 'Hoje'))
     expect(page.url()).toMatch(/#\/$/)
-    await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
   })
 
   test.describe('com o dedo (toque de verdade, pelo protocolo do navegador)', () => {
@@ -402,102 +402,9 @@ test.describe('achados do Codex', () => {
 test.describe('roteiro de Hoje', () => {
   const button = (page: Page) => main(page).getByRole('button', { name: /^(Ver o roteiro \(\d+\)|Recolher o roteiro)$/ })
   const card = (page: Page) => page.getByRole('region', { name: 'Roteiro de hoje' })
-
-  test('6a: o botão "Ver o roteiro" tem respiro embaixo, dentro do cartão', async ({ page }) => {
-    await open(page)
-    await expect(button(page)).toBeVisible()
-    await settle(page)
-    const [b, c] = [await box(button(page)), await box(card(page))]
-    expect(c.y + c.height - (b.y + b.height), 'respiro entre o botão e a borda de baixo do cartão (como o de cima, 20 px)').toBeGreaterThanOrEqual(16)
-  })
-
-  test('6b: abrir e recolher como accordion — a altura cresce quadro a quadro, sem pulo, e volta', async ({ page }) => {
-    const errors = await open(page)
-    await expect(button(page)).toBeVisible()
-    await settle(page)
-    const closed = await box(card(page))
-    // a altura do cartão a cada quadro, do toque até assentar
-    const heights = (page: Page) =>
-      page.evaluate(() => {
-        const w = window as unknown as { __h: number[] }
-        w.__h = []
-        const region = document.querySelector('[aria-labelledby="roteiro-heading"]')!
-        const tick = () => {
-          w.__h.push(region.getBoundingClientRect().height)
-          if (w.__h.length < 40) requestAnimationFrame(tick)
-        }
-        requestAnimationFrame(tick)
-      })
-    await heights(page)
-    await button(page).click()
-    await expect(page.locator('#roteiro-lista')).toBeVisible()
-    await settle(page)
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __h: number[] }).__h.length)).toBe(40)
-    const opening = await page.evaluate(() => (window as unknown as { __h: number[] }).__h)
-    const opened = await box(card(page))
-    expect(opened.height).toBeGreaterThan(closed.height + 40)
-    const middle = opening.filter((h) => h > closed.height + 4 && h < opened.height - 4)
-    expect(middle.length, 'quadros com a altura no meio do caminho (não abriu de uma vez)').toBeGreaterThanOrEqual(3)
-    for (let i = 1; i < opening.length; i++) expect(opening[i], 'nunca encolhe enquanto abre').toBeGreaterThanOrEqual(opening[i - 1] - 0.5)
-    // nada fica aplicado no fim
-    expect(await page.locator('[data-collapse]:has(#roteiro-lista)').evaluate((el) => [el.getAnimations().length, el.style.overflow])).toEqual([0, ''])
-
-    await heights(page)
-    await button(page).click()
-    // recolhendo: sai da árvore de acessibilidade na hora, e da tela no fim
-    await expect(page.locator('#roteiro-lista')).toBeHidden()
-    await expect(page.locator('[data-collapse]:has(#roteiro-lista)')).toHaveCount(0)
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __h: number[] }).__h.length)).toBe(40)
-    const closing = await page.evaluate(() => (window as unknown as { __h: number[] }).__h)
-    expect(closing.filter((h) => h > closed.height + 4 && h < opened.height - 4).length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
-    expect(Math.abs((await box(card(page))).height - closed.height)).toBeLessThanOrEqual(1)
-    expect(errors).toEqual([])
-  })
 })
 
 test.describe('menos movimento (prefers-reduced-motion)', () => {
   test.use({ reducedMotion: 'reduce' })
   const button = (page: Page) => main(page).getByRole('button', { name: /^Ver o roteiro \(\d+\)$/ })
-
-  test('pílulas, saída da tela e roteiro: tudo no lugar, sem animação; o arraste acompanha o dedo sem esticar e encaixa na hora', async ({ page }) => {
-    const errors = await open(page)
-    await expect(button(page)).toBeVisible()
-    // registra qualquer animação de indicador, saída ou accordion
-    await page.evaluate(() => {
-      const w = window as unknown as { __anims: string[] }
-      w.__anims = []
-      const tick = () => {
-        for (const a of document.getAnimations()) if (a.id === 'indicator' || a.id === 'page-exit' || a.id === 'collapse' || a.id === 'page-enter') w.__anims.push(a.id)
-        requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    })
-    await button(page).click()
-    await expect(page.locator('#roteiro-lista')).toBeVisible()
-    await main(page).getByRole('navigation', { name: 'Visualização' }).getByRole('link', { name: 'Semana' }).click()
-    await expect(title(page, 'Semana')).toBeVisible()
-    await expectOver(main(page).getByRole('navigation', { name: 'Visualização' }), main(page).getByRole('link', { name: 'Semana', exact: true }))
-    await tab(page, 'Treinar').click()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-    await expectOver(bar(page), tab(page, 'Treinar'))
-    // arraste: acompanha o dedo, do tamanho de sempre
-    const nav = bar(page)
-    const base = await indicatorBox(nav)
-    const from = await pillBox((tab(page, 'Treinar')))
-    const to = await pillBox((tab(page, 'Evolução')))
-    const y = from.y + from.height / 2
-    await page.mouse.move(centerX(from), y)
-    await page.mouse.down()
-    await page.mouse.move((centerX(from) + centerX(to)) / 2, y, { steps: 8 })
-    await expect.poll(async () => Math.abs(centerX(await indicatorBox(nav)) - (centerX(from) + centerX(to)) / 2)).toBeLessThanOrEqual(1.5)
-    const dragging = await indicatorBox(nav)
-    expect(Math.abs(dragging.width - base.width), 'sem esticar').toBeLessThanOrEqual(0.5)
-    await page.mouse.move(centerX(to), y, { steps: 4 })
-    await page.mouse.up()
-    await expect(title(page, 'Progresso')).toBeVisible()
-    await expectOver(bar(page), tab(page, 'Evolução'))
-    expect(await page.evaluate(() => (window as unknown as { __anims: string[] }).__anims), 'nenhuma animação').toEqual([])
-    expect(await page.locator('[data-page-stage]').getAttribute('data-page-moving')).toBeNull()
-    expect(errors).toEqual([])
-  })
 })

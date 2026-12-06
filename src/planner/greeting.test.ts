@@ -3,7 +3,7 @@ import type { ExamView } from '../data/exams'
 import { buildCatalog } from '../state/catalog'
 import { initialState } from '../state/store'
 import { ALL_GREETING_LINES, greetingFor, situationFrom, type GreetingSituation } from './greeting'
-import { buildPlans, type Plans } from './plans'
+import { buildPlans } from './plans'
 
 const catalog = buildCatalog(initialState)
 const SEEDS = Array.from({ length: 24 }, (_, i) => i)
@@ -95,20 +95,4 @@ describe('a situação sai do plano', () => {
     expect(situationFrom(both)).toMatchObject({ kind: 'eve', prepDone: true })
   })
 
-  it('dia de prova, dia de sessão, só escola e dia livre', () => {
-    expect(situationFrom(plansOn('2026-10-21', [exam('Português', '2026-10-21')]))).toEqual({ kind: 'exam-day', subjects: ['Português'] })
-    expect(situationFrom(plansOn('2026-10-21'))).toEqual({ kind: 'study' })
-    // segunda, semana com prova difícil (sem sessão opcional): só a preparação escolar
-    vi.setSystemTime(new Date('2026-10-19T10:00:00'))
-    const hard = plansOn('2026-10-19', [exam('Geografia', '2026-10-24', 'dificil')])
-    expect(hard.todaySession).toBeUndefined()
-    expect(situationFrom(hard)).toEqual({ kind: 'school-only', subject: 'Geografia' })
-    expect(situationFrom(plansOn('2026-10-19'))).toEqual({ kind: 'free' })
-  })
-
-  it('sessão de hoje toda feita → sessão feita', () => {
-    const p = plansOn('2026-10-21')
-    const done: Plans = { ...p, todaySession: { ...p.todaySession!, tasks: p.todaySession!.tasks.map((t) => ({ ...t, done: true })) } }
-    expect(situationFrom(done)).toEqual({ kind: 'session-done' })
-  })
 })

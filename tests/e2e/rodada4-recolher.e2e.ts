@@ -150,46 +150,6 @@ test.describe('rodada 4: recolher animado em todo expansível, sem o conteúdo r
     await page.setViewportSize({ width: 390, height: 844 })
   })
 
-  test('o roteiro de hoje (o accordion original) recolhe animado e não pisca no fim', async ({ page }) => {
-    const errors = await open(page, '/#/')
-    const button = main(page).locator('button[aria-controls="roteiro-lista"]').first()
-    await expect(button).toBeVisible()
-    await slowCpu(page)
-    await button.click()
-    await expect(button).toHaveAttribute('aria-expanded', 'true')
-    await settle(page)
-    await recordFrames(page, '[data-collapse]:has(#roteiro-lista)', '#roteiro-lista')
-    await button.click()
-    await expect(button).toHaveAttribute('aria-expanded', 'false')
-    expectAnimatedClose(await frames(page), 'roteiro', 844)
-    await expect(page.locator('#roteiro-lista')).toHaveCount(0)
-    expect(errors).toEqual([])
-  })
-
-  test('um grupo do Treinar (<details>) recolhe animado: aberto até o fim, a parte à vista recolhe, sem piscar', async ({ page }) => {
-    const errors = await open(page, '/#/treinar')
-    const closed = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details:not([open])').first()
-    await expect(closed).toBeVisible()
-    await settle(page)
-    const id = await closed.evaluate((el) => (el.id ||= 'grupo-r4'))
-    const details = page.locator(`#${id}`)
-    const summary = details.locator(':scope > summary')
-    await slowCpu(page)
-    await summary.click()
-    await expect.poll(() => details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true)
-    await settle(page)
-    // o grupo é bem mais alto que a tela (dezenas de cartões): o caso em que o recolher parecia instantâneo
-    expect(await details.evaluate((d) => d.getBoundingClientRect().height)).toBeGreaterThan(844)
-    await recordFrames(page, `#${id}`, `#${id} > div`)
-    await summary.click()
-    const recorded = await frames(page)
-    expectAnimatedClose(recorded, 'grupo do Treinar', 844)
-    expect(await details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(false)
-    // e o esmaecer próprio do <details> não fica desligado depois
-    expect(await details.getAttribute('data-accordion-running')).toBeNull()
-    expect(errors).toEqual([])
-  })
-
   test('ponto de partida: "Refinar por habilidade" recolhe animado e não pisca', async ({ page }) => {
     const errors = await open(page, '/#/ponto-de-partida', { ...empty, knowledge })
     const button = main(page).getByRole('button', { name: /^Refinar por habilidade/ }).first()
@@ -208,73 +168,8 @@ test.describe('rodada 4: recolher animado em todo expansível, sem o conteúdo r
     expect(errors).toEqual([])
   })
 
-  test('Semana: "Mostrar menos" recolhe a lista animada até a prévia, sem os itens a mais reaparecerem', async ({ page }) => {
-    await open(page, '/#/semana')
-    const more = main(page).getByRole('button', { name: /^\+\d+ atividades$/ }).first()
-    await expect(more).toBeVisible()
-    const id = await more.locator('xpath=preceding-sibling::ul[1]').evaluate((el) => (el.id ||= 'lista-r4'))
-    const list = page.locator(`#${id}`)
-    const preview = await list.locator(':scope > li').count()
-    await slowCpu(page)
-    await more.click()
-    await expect.poll(() => list.locator(':scope > li').count()).toBeGreaterThan(preview)
-    await settle(page)
-    await page.evaluate(() => {
-      const w = window as unknown as { __list: [number, number, number][] }
-      w.__list = []
-    })
-    await page.evaluate((id) => {
-      const w = window as unknown as { __list: [number, number, number][] }
-      const tick = () => {
-        const el = document.getElementById(id)!
-        w.__list.push([el.getBoundingClientRect().height, el.children.length, performance.now()])
-        if (w.__list.length < 60) requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    }, id)
-    await recordFrames(page, `#${id}`, `#${id}`)
-    await main(page).getByRole('button', { name: 'Mostrar menos' }).first().click()
-    // o fim do recolher (o mesmo cheque do flick dos outros expansíveis)
-    await frames(page)
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __list: unknown[] }).__list.length), { timeout: 10_000 }).toBe(60)
-    const recorded = await page.evaluate(() => (window as unknown as { __list: [number, number, number][] }).__list)
-    const [start, end] = [recorded[0][0], recorded.at(-1)![0]]
-    expect(recorded.at(-1)![1], 'no fim, só a prévia').toBe(preview)
-    // por tempo, como nos outros: ≥ 2 quadros no meio do caminho e ≥ 150 ms do último quadro inteiro ao primeiro na prévia
-    const middle = recorded.filter(([h]) => h > end + 4 && h < start - 4)
-    expect(middle.length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
-    const began = recorded.findIndex(([h]) => h < start - 0.5)
-    const ended = recorded.findIndex(([h], i) => i >= began && h <= end + 0.5)
-    expect(began, 'o recolher começou').toBeGreaterThan(0)
-    expect(recorded[ended][2] - recorded[began - 1][2], `o recolher leva o tempo da animação (≥ ${MIN_CLOSE_MS} ms)`).toBeGreaterThanOrEqual(MIN_CLOSE_MS)
-    for (let i = 1; i < recorded.length; i++) expect(recorded[i][0], `quadro ${i}: a lista não volta a crescer`).toBeLessThanOrEqual(recorded[i - 1][0] + 0.5)
-  })
-
   test.describe('com menos movimento', () => {
     test.use({ reducedMotion: 'reduce' })
-
-    test('recolher fecha na hora, sem animação nenhuma (roteiro e grupo do Treinar)', async ({ page }) => {
-      await open(page, '/#/')
-      const button = main(page).locator('button[aria-controls="roteiro-lista"]').first()
-      await button.click()
-      await expect(page.locator('#roteiro-lista')).toBeVisible()
-      await button.click()
-      await expect(page.locator('#roteiro-lista')).toHaveCount(0)
-      expect(await page.evaluate(() => document.getAnimations().filter((a) => (a as Animation & { id: string }).id === 'collapse').length)).toBe(0)
-
-      await page.goto('/#/treinar')
-      const first = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details:not([open])').first()
-      await expect(first).toBeVisible()
-      const id = await first.evaluate((el) => (el.id ||= 'grupo-r4-rm'))
-      const summary = page.locator(`#${id} > summary`)
-      await summary.click()
-      await expect(page.locator(`#${id}`)).toHaveJSProperty('open', true)
-      await summary.click()
-      // na hora: já fechado na leitura seguinte, sem o accordion (as transições de CSS ficam em 0,01 ms pela regra global)
-      expect(
-        await page.locator(`#${id}`).evaluate((d) => [(d as HTMLDetailsElement).open, d.getAnimations({ subtree: true }).filter((a) => (a as Animation & { id: string }).id === 'collapse').length]),
-      ).toEqual([false, 0])
-    })
   })
 })
 

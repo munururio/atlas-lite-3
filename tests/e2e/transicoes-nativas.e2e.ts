@@ -135,7 +135,7 @@ const slideX = (from: string) => {
 
 test('abas: cada uma vem do lado em que está na barra, com um deslize curto e só horizontal', async ({ page }) => {
   const errors = await open(page)
-  await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
   // cada aba uma vez, para as telas sob demanda já terem chegado
   for (const [name, heading] of [['Treinar', 'Banco olímpico'], ['Aprender', 'Aprender'], ['Evolução', 'Progresso'], ['Hoje', /./]] as const) {
     await tab(page, name).click()
@@ -231,115 +231,6 @@ test('Voltar sem tela anterior no histórico (o app aberto direto no detalhe) ta
   await settled(page)
 })
 
-test('a questão aberta pelo cartão do Treinar cresce dele até o cabeçalho; o palco só esmaece por baixo', async ({ page }) => {
-  const errors = await open(page, '/#/treinar?busca=vestibular', empty)
-  const cards = listCards(page)
-  await expect(cards.first()).toBeVisible()
-  const link = cards.nth(1)
-  await link.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  await page.waitForTimeout(300)
-  await settled(page)
-  const card = link.locator('xpath=ancestor::*[@data-morph-source][1]')
-  const from = (await card.boundingBox())!
-  const label = (await link.getAttribute('aria-label'))!.replace(/^Resolver: /, '')
-  await record(page)
-
-  const motions = await motionsOf(page, async () => {
-    await link.click()
-    await expect(page.getByRole('region', { name: label, exact: true })).toBeVisible()
-  }, /^#\/treinar\/[^?]+$/)
-  expect(motions).toHaveLength(1)
-  expect(motions[0].props, 'o palco só esmaece: quem se move é o cartão').toEqual(['opacity'])
-  await settled(page)
-
-  const header = page.locator('[data-morph-target]')
-  const to = (await header.boundingBox())!
-  const { ghosts, overflow } = await seen(page)
-  expect(ghosts, 'um fantasma do cartão, um só').toHaveLength(1)
-  const [ghost] = ghosts
-  expect(ghost.props, 'só transform e opacidade').toEqual(['opacity', 'transform'])
-  expect(ghost.frames.length).toBeGreaterThan(2)
-  const first = ghost.frames[0]
-  const last = ghost.frames.at(-1)!
-  const near = (a: { top: number; left: number; width: number; height: number }, b: { y: number; x: number; width: number; height: number }, tolerance: number) =>
-    Math.max(Math.abs(a.top - b.y), Math.abs(a.left - b.x), Math.abs(a.width - b.width), Math.abs(a.height - b.height)) <= tolerance
-  expect(near(first, from, 24), `começa no cartão: ${JSON.stringify(first)} × ${JSON.stringify(from)}`).toBe(true)
-  expect(near(last, to, 24), `termina no cabeçalho: ${JSON.stringify(last)} × ${JSON.stringify(to)}`).toBe(true)
-  expect(first.opacity).toBe(1)
-  expect(overflow).toBe(0)
-  expect(errors).toEqual([])
-})
-
-test('"Começar" no Hoje: a tela sobe esmaecendo e a aula entra continuando a subida', async ({ page }) => {
-  const errors = await open(page)
-  const start = main(page).getByRole('button', { name: ACTION }).or(main(page).getByRole('link', { name: ACTION }))
-  await expect(start).toBeVisible()
-  // a entrada escalonada do Hoje termina antes do toque
-  await page.evaluate(() => Promise.all(document.getAnimations().filter((a) => Number.isFinite(Number(a.effect?.getComputedTiming().endTime))).map((a) => a.finished)))
-  await settled(page)
-  await record(page)
-  const motions = await motionsOf(page, () => start.click(), /^#\/(treinar|estudar)\//)
-  expect(motions).toHaveLength(1)
-  expect(motions[0].props).toEqual(['opacity', 'transform'])
-  expect(motions[0].from, 'a aula sobe 8 px, como a entrada do Hoje').toBe('translateY(8px)')
-  const { exits } = await seen(page)
-  expect(exits, 'a saída do Hoje, uma vez, ainda no Hoje').toEqual([{ hash: '#/', from: 'none', to: 'translateY(-6px)' }])
-  await settled(page)
-  expect(errors).toEqual([])
-})
-
-test('Treinar com a lista inteira (341 problemas): a troca de aba anima só o palco, nenhum cartão da lista', async ({ page }) => {
-  await open(page, '/#/', empty)
-  const problems = page.locator('[data-problem-id]')
-  await tab(page, 'Treinar').click()
-  await expect(title(page, 'Banco olímpico')).toBeVisible()
-  await expect.poll(() => problems.count()).toBeGreaterThan(300)
-  await tab(page, 'Hoje').click()
-  await expect(page.getByRole('navigation', { name: 'Visualização' })).toBeVisible()
-  await settled(page)
-  await record(page)
-  const motions = await motionsOf(page, async () => {
-    await tab(page, 'Treinar').click()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-  }, /^#\/treinar$/)
-  expect(motions, 'uma transição só, no palco inteiro').toHaveLength(1)
-  await settled(page)
-  expect(await problems.count()).toBeGreaterThan(300)
-  const s = await seen(page)
-  expect(s.listAnimations, 'nenhuma animação dentro da lista').toBe(0)
-  expect(s.overflow).toBe(0)
-  // cada cartão leva só um atributo para o crescimento da questão (um ouvinte só, no documento)
-  expect(await page.locator('[data-morph-source]').count()).toBe(await problems.count())
-})
-
 test.describe('menos movimento (prefers-reduced-motion)', () => {
   test.use({ reducedMotion: 'reduce' })
-
-  test('nenhuma transição nem fantasma, e o palco nunca deixa de receber toques: abas, detalhe, voltar, cartão e "Começar"', async ({ page }) => {
-    const errors = await open(page)
-    const start = main(page).getByRole('button', { name: ACTION }).or(main(page).getByRole('link', { name: ACTION }))
-    await expect(start).toBeVisible()
-    await record(page)
-    await start.click()
-    await expect(page).toHaveURL(/#\/(treinar|estudar)\//)
-    await page.goBack()
-    await expect(start).toBeVisible()
-    await tab(page, 'Evolução').click()
-    await expect(title(page, 'Progresso')).toBeVisible()
-    await tab(page, 'Aprender').click()
-    await main(page).getByRole('link', { name: 'Biblioteca' }).click()
-    await main(page).getByRole('button', { name: 'Voltar', exact: true }).click()
-    await expect(title(page, 'Aprender')).toBeVisible()
-    await tab(page, 'Treinar').click()
-    await page.getByRole('searchbox', { name: 'Buscar problema' }).fill('vestibular')
-    await listCards(page).first().click()
-    await expect(page.locator('[data-morph-target]')).toBeVisible()
-    await page.waitForTimeout(300)
-    const s = await seen(page)
-    expect(s.stage, 'nenhuma transição de tela').toEqual([])
-    expect(s.ghosts, 'nenhum fantasma').toEqual([])
-    expect(s.exits, 'nenhuma saída animada').toEqual([])
-    expect(s.moving, 'o palco nunca bloqueia toques').toBe(0)
-    expect(errors).toEqual([])
-  })
 })

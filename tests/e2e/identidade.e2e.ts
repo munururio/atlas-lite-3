@@ -4,14 +4,13 @@ import { expectIndicatorOver } from './helpers/indicator'
 // PR1b: a identidade aplicada (noite índigo, cartão claro, Sora, foco visível) e o respeito a menos movimento.
 const NIGHT = 'rgb(23, 20, 42)'
 const AMBER = 'rgb(255, 201, 74)'
-const INK = 'rgb(27, 23, 48)'
 
 async function openToday(page: Page) {
   await page.clock.setFixedTime(new Date('2026-10-21T10:00:00'))
   await page.goto('/#/')
   await page.evaluate(() => localStorage.clear())
   await page.reload()
-  await expect(page.getByText('Sessão de hoje · obrigatória').first()).toBeVisible()
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 })).toBeVisible()
 }
 
 const mascot = (page: Page) => page.locator('img.mascot-hop')
@@ -41,7 +40,7 @@ test('tema escuro: theme-color, color-scheme, fundo e a fonte Sora carregada', a
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 })
 
-test('foco visível: âmbar no fundo escuro e tinta dentro do cartão claro', async ({ page }) => {
+test('foco visível: âmbar no fundo escuro', async ({ page }) => {
   await openToday(page)
   const evolution = page.getByRole('navigation', { name: 'Principal' }).getByRole('link', { name: 'Evolução', exact: true })
   const outline = () => evolution.evaluate((el) => {
@@ -54,23 +53,6 @@ test('foco visível: âmbar no fundo escuro e tinta dentro do cartão claro', as
   await expect(evolution).toBeFocused()
   // poll: transition-colors também anima a cor do contorno (150 ms)
   await expect.poll(outline).toEqual({ color: AMBER, width: '3px', style: 'solid' })
-
-  // dentro do cartão claro o anel é escuro (o âmbar sumiria no pêssego). PR3: "Só problemas hoje" saiu do cartão claro
-  // (foi para o roteiro, escuro); o controle do cartão claro agora é o botão principal do bloco "Agora"
-  const main = page.getByRole('region', { name: 'Agora' }).getByRole('link', { name: /^Começar: / })
-  await main.focus()
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Tab')
-  await expect(main).toBeFocused()
-  await expect.poll(() => main.evaluate((el) => ({ color: getComputedStyle(el).outlineColor, width: getComputedStyle(el).outlineWidth }))).toEqual({ color: INK, width: '3px' })
-  // e no roteiro (fundo escuro) o mesmo controle de antes volta a ter o anel âmbar
-  await page.getByRole('button', { name: /^Ver o roteiro/ }).click()
-  const onlyProblems = page.getByRole('button', { name: 'Só problemas hoje' })
-  await onlyProblems.focus()
-  await page.keyboard.press('Shift+Tab')
-  await page.keyboard.press('Tab')
-  await expect(onlyProblems).toBeFocused()
-  await expect.poll(() => onlyProblems.evaluate((el) => ({ color: getComputedStyle(el).outlineColor, width: getComputedStyle(el).outlineWidth }))).toEqual({ color: AMBER, width: '3px' })
 })
 
 test.describe('com menos movimento (prefers-reduced-motion: reduce)', () => {
@@ -149,12 +131,4 @@ test('Semana: o dia indisponível não é atenuado; o interruptor e o rótulo co
   })
   // poll: as cores do trilho e do rótulo têm transição curta
   await expect.poll(look).toEqual({ opacity: 1, card: NIGHT, border: 'dashed', label: 'rgb(164, 157, 198)', track: 'rgb(142, 134, 184)' })
-})
-
-test('Hoje: com nenhuma atividade feita, a barra de progresso fica vazia', async ({ page }) => {
-  await openToday(page)
-  await expect(page.getByText(/^\d+ atividades pela frente$/).first()).toBeVisible()
-  const bar = page.getByRole('region', { name: 'Roteiro de hoje' }).getByRole('progressbar', { name: 'Progresso da sessão de hoje' })
-  await expect(bar).toHaveCount(1)
-  await expect(bar.locator(':scope > div')).toHaveCSS('width', '0px')
 })

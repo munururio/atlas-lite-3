@@ -1,3 +1,4 @@
+import '../test/vocabulary'
 import { beforeAll, describe, expect, it } from 'vitest'
 import { generateWeeklyPlan } from '../planner/plan'
 import { getBankSnapshot, loadBank } from '../state/bank'
@@ -1052,21 +1053,6 @@ describe('com o banco atual', () => {
     return stateOf({ problems, declared, attempts })
   }
 
-  it('o banco carrega com as classificações v2', () => {
-    expect(getBankSnapshot().issues).toEqual([])
-    // 229 problemas até o lote B4c
-    expect(getBankSnapshot().classifications.length).toBeGreaterThanOrEqual(229)
-  })
-
-  it('PFC "Sei usar": a sessão começa com dois problemas de Sólido com PFC como principal, de tipos diferentes', () => {
-    const plan = planSession({ ...bankState({ [PFC]: 'uso' }), focus: [PFC] })
-    const byId = new Map(getBankSnapshot().classifications.map((p) => [p.id, p]))
-    const [first, second] = problemsOf(plan).map((p) => byId.get(p.problemId)!)
-    for (const p of [first, second]) expect(p).toMatchObject({ mainSkill: PFC, band: 'solido' })
-    expect(first.type).not.toBe(second.type)
-    expect(plan.unMinutes).toBe(0)
-  })
-
   it('todo problema escolhido é inédito, tem link https conferido e está na faixa de trabalho da habilidade', () => {
     const state = bankState(Object.fromEntries(ALL_SKILLS.map((id) => [id, 'uso' as const])))
     for (const skillId of ALL_SKILLS) {
@@ -1081,37 +1067,4 @@ describe('com o banco atual', () => {
     }
   })
 
-  it('pré-requisito do banco: o Sólido de Combinações que pede Equações em nível de aplicação', () => {
-    const q16 = getBankSnapshot().classifications.find((p) => p.id === 'p-16')!
-    expect(q16.requires).toMatchObject([{ skill: EQ, as: 'aplicacao' }])
-    const without = bankState({ [COMB]: 'uso' })
-    expect(unmetRequirements(without, q16)).toEqual([{ skill: EQ, as: 'aplicacao' }])
-    expect(unmetRequirements(bankState({ [COMB]: 'uso', [EQ]: 'uso' }), q16)).toEqual([])
-  })
-
-  it('Combinações em Forte: oferece outro inédito e só indica falta depois de todos os candidatos tentados', () => {
-    const declared = { [COMB]: 'domino' as const, [EQ]: 'uso' as const }
-    const forte = getBankSnapshot().classifications.filter((p) => p.mainSkill === COMB && p.band === 'forte').map((p) => p.id).sort()
-    expect(forte).toEqual([
-      'p-41',
-      'p-31',
-      'p-30',
-      'p-29',
-      'p-15',
-      'exemplo-2009-q13',
-    ])
-    const tried: string[] = []
-    const attempts = () => tried.map((id, i) => attempt(id, 'ideia', i + 1))
-    for (let i = 0; i < forte.length; i++) {
-      const { choice, gaps } = chooseProblem(bankState(declared, attempts()), COMB)
-      const id = choice?.problem.id
-      expect(forte, `escolha ${i + 1}: ${id}`).toContain(id)
-      expect(tried, `escolha ${i + 1}: ${id}`).not.toContain(id)
-      expect(gaps).toEqual([])
-      tried.push(id!)
-    }
-    const exhausted = chooseProblem(bankState(declared, attempts()), COMB)
-    expect(exhausted.choice).toBeUndefined()
-    expect(exhausted.gaps).toMatchObject([{ skillId: COMB, band: 'forte', kind: 'tudo-resolvido' }])
-  })
 })

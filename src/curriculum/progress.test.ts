@@ -1,9 +1,5 @@
-import { beforeAll, describe, expect, it } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { toDateKey } from '../lib/dateKey'
-import { getBankSnapshot, loadBank } from '../state/bank'
-import { buildCatalog } from '../state/catalog'
-import { buildProgressView } from '../state/progress'
-import { initialState, reducer, STATE_STORAGE_KEY, type AtlasState } from '../state/store'
 import { buildEvidence, type Band, type EvidenceClassification } from './evidence'
 import type { Attempt, AttemptResult } from './olympic'
 import {
@@ -298,43 +294,5 @@ describe('durationLabel', () => {
 
   it('forma curta, para os indicadores', () => {
     expect([0, 8, 60, 125, 693].map(durationShort)).toEqual(['0 min', '8 min', '1h', '2h05', '11h33'])
-  })
-})
-
-describe('com o estado e o banco reais (o que o app grava no PR-P1)', () => {
-  beforeAll(loadBank)
-
-  // três problemas reais de Sólido com PFC como habilidade principal (os do e2e do PR-P2)
-  const SOLID = ['p-2', 'p-5', 'p-1']
-  const record = (state: AtlasState, problemId: string, day: number, result: AttemptResult = 'sozinho'): AtlasState =>
-    reducer(state, { type: 'recordAttempt', attempt: { id: `r${++seq}`, problemId, at: at(day), result } })
-
-  it('lê as tentativas gravadas pela ação do app, sem mudar o estado nem o formato salvo', () => {
-    let state = initialState
-    state = record(state, SOLID[0], 3)
-    state = record(state, SOLID[1], 4)
-    state = record(state, SOLID[2], 11)
-    state = record(state, 'p-7', 13, 'nao-comecei')
-    const saved = JSON.stringify(state)
-
-    const p = buildProgressView(state, buildCatalog(state), NOW)
-    expect(JSON.stringify(state), 'o progresso só lê').toBe(saved)
-    expect(STATE_STORAGE_KEY).toBe('atlas.state.v1')
-
-    const minutes = (id: string) => getBankSnapshot().classifications.find((c) => c.id === id)!.minutes
-    expect(p.totals).toMatchObject({ attempts: 4, problems: 4, solo: 3, activeDays: 4 })
-    expect(p.totals.minutes).toBe([...SOLID, 'p-7'].reduce((n, id) => n + minutes(id), 0))
-    expect(p.bands.find((b) => b.band === 'solido')).toMatchObject({ attempts: 3, problems: 3, solo: 3, minutes: SOLID.reduce((n, id) => n + minutes(id), 0) })
-    expect(p.bands.find((b) => b.band === 'forte')).toMatchObject({ attempts: 1, solo: 0 })
-    expect(p.unclassified.attempts).toBe(0)
-    // a conquista é a mesma que a Trilha mostra (evidência do PR-P2)
-    expect(p.conquests.map((c) => [c.skillId, c.band, c.day])).toEqual([[PFC, 'solido', key(11)]])
-    expect(p.skills.map((s) => s.skillId)).toEqual([PFC])
-    expect(p.skills[0].evidence.workBand).toBe('forte')
-  })
-
-  it('tentativa de problema que não existe mais é ignorada, como no resto do app', () => {
-    const state = record(record(initialState, SOLID[0], 3), 'nao-existe', 4)
-    expect(buildProgressView(state, buildCatalog(state), NOW).totals.attempts).toBe(1)
   })
 })

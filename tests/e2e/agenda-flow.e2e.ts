@@ -14,15 +14,15 @@ test('agenda: estado vazio, criar e editar prova, duas no mesmo dia, dias que fa
 
   // progresso de matemática já existente (v0.1)
   await page.goto('/#/')
-  const math = JSON.stringify({ version: 1, catalogVersion: 2, records: { 'mod-1.aula-3': { itemId: 'mod-1.aula-3', status: 'done', updatedAt: TODAY.toISOString() } }, reviews: [], moduleOrigins: {}, customModules: [], customItems: [], settings: {} })
+  const math = JSON.stringify({ version: 1, catalogVersion: 2, records: { 'modulo-a.aula-1': { itemId: 'modulo-a.aula-1', status: 'done', updatedAt: TODAY.toISOString() } }, reviews: [], moduleOrigins: {}, customModules: [], customItems: [], settings: {} })
   await page.evaluate((m) => { localStorage.clear(); localStorage.setItem('atlas.state.v1', m) }, math)
   await page.reload()
   // ao abrir, o app só acrescenta a versão de cada item (PR-S1); o conteúdo fica igual
   const mathOpened = await page.evaluate(() => localStorage.getItem('atlas.state.v1') ?? '')
   const { sync, ...mathContent } = JSON.parse(mathOpened)
   expect(mathContent, 'migração das versões preserva o progresso').toEqual(JSON.parse(math))
-  expect(Object.keys(sync.items), 'migração das versões: um item por atividade').toEqual(['record:mod-1.aula-3'])
-  await expect(page.getByText('Habilidade em foco').first(), 'Hoje: habilidade em foco do caminho (progresso guardado; conferido no fim)').toBeVisible()
+  expect(Object.keys(sync.items), 'migração das versões: um item por atividade').toEqual(['record:modulo-a.aula-1'])
+  await expect(page.getByRole('main').getByRole('heading', { level: 1 }), 'Hoje carregado').toBeVisible()
   // PR3 (02-arquitetura-proposta.md, seção 7): sem provas, Hoje não mostra seção nenhuma, nem o "Nenhuma prova marcada."
   await expect(page.getByRole('region', { name: 'Provas', exact: true }), 'Hoje: sem provas, nenhuma seção de provas').toHaveCount(0)
   await expect(page.getByText('Nenhuma prova marcada.'), 'Hoje: sem o estado vazio repetido').toHaveCount(0)

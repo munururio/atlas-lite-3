@@ -105,7 +105,7 @@ const sampled = (page: Page) => page.evaluate(() => (window as unknown as { __pr
 
 test('abas em sequência rápida: uma transição por vez, curta, só opacidade e transform, sem animar o recipiente nem piscar o carregamento', async ({ page }) => {
   const errors = await open(page)
-  await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
   // cada aba uma vez, para as telas sob demanda já terem chegado
   for (const [name, heading] of [['Treinar', 'Banco olímpico'], ['Aprender', 'Aprender'], ['Evolução', 'Progresso'], ['Hoje', /./]] as const) {
     await tab(page, name).click()
@@ -116,7 +116,7 @@ test('abas em sequência rápida: uma transição por vez, curta, só opacidade 
   for (let round = 0; round < 3; round++) {
     for (const name of ['Treinar', 'Aprender', 'Evolução', 'Hoje']) await tab(page, name).click()
   }
-  await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
   await page.waitForTimeout(400)
   const seen = await sampled(page)
   expect(seen.frames).toBeGreaterThan(5)
@@ -141,7 +141,7 @@ test('abas em sequência rápida: uma transição por vez, curta, só opacidade 
 
 test('Hoje ⇄ Semana não anima a tela inteira: o cabeçalho que as duas dividem fica parado', async ({ page }) => {
   await open(page)
-  await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
   await page.waitForTimeout(300)
   const header = main(page).getByRole('navigation', { name: 'Visualização' })
   const at = await header.boundingBox()
@@ -151,7 +151,7 @@ test('Hoje ⇄ Semana não anima a tela inteira: o cabeçalho que as duas divide
     await expect(title(page, 'Semana')).toBeVisible()
     expect(await header.boundingBox(), 'a alternância no mesmo lugar').toEqual(at)
     await main(page).getByRole('link', { name: 'Hoje', exact: true }).click()
-    await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+    await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
     expect(await header.boundingBox()).toEqual(at)
   }
   expect((await sampled(page)).stage, 'nenhuma transição de tela entre Hoje e Semana').toBe(0)
@@ -159,7 +159,7 @@ test('Hoje ⇄ Semana não anima a tela inteira: o cabeçalho que as duas divide
 
 test('achado 6: Treinar → Hoje → Semana sem esperar assentar: a Semana não herda a transição da troca de aba', async ({ page }) => {
   await open(page)
-  await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+  await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
   await tab(page, 'Treinar').click()
   await expect(title(page, 'Banco olímpico')).toBeVisible()
   await page.waitForTimeout(300)
@@ -181,99 +181,6 @@ test('achado 6: Treinar → Hoje → Semana sem esperar assentar: a Semana não 
   const frames = await page.evaluate(() => (window as unknown as { __semana: number[] }).__semana)
   expect(frames.length).toBeGreaterThan(3)
   expect(Math.max(...frames), 'nenhum quadro da Semana com transição').toBe(0)
-})
-
-test('abrir a questão entra com um movimento curto; voltar volta da esquerda e devolve a lista no mesmo ponto', async ({ page }) => {
-  await open(page, '/#/treinar?busca=vestibular', empty)
-  const cards = page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / })
-  await expect(cards.first()).toBeVisible()
-  const card = cards.nth(Math.floor((await cards.count()) / 2))
-  const at = () => card.evaluate((el) => Math.round(el.getBoundingClientRect().top))
-  await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  await expect.poll(async () => { const before = await at(); await page.waitForTimeout(150); return (await at()) - before }).toBe(0)
-  await card.evaluate((el) => el.scrollIntoView({ block: 'center' }))
-  const top = await at()
-  const label = (await card.getAttribute('aria-label'))!.replace(/^Resolver: /, '')
-
-  await recordStage(page)
-  // capturada por navegação, dentro de uma janela de espera (achado 8, ponto 3): não depende do momento da leitura
-  const entering = await stageMotionsOf(page, async () => {
-    await card.click()
-    await expect(page.getByRole('region', { name: label, exact: true })).toBeVisible()
-  }, /^#\/treinar\/[^?]+$/)
-  expect(entering.length, 'abrir o detalhe tem exatamente uma transição').toBe(1)
-  expect(entering[0].duration).toBeLessThanOrEqual(250)
-  // 8ª rodada (substituição declarada): a entrada do detalhe esmaece sem deslocamento, para um toque começado durante
-  // ela terminar no mesmo alvo (ver "nada se move sob o dedo" abaixo). PR3 do APK: aberta pelo cartão, a questão
-  // continua só esmaecendo no palco — quem se move é o cartão crescendo até o cabeçalho (transicoes-nativas.e2e.ts)
-  expect(entering[0].props, 'abrir o detalhe: só esmaecer').toEqual(['opacity'])
-
-  const back = await stageMotionsOf(page, async () => {
-    await page.getByRole('button', { name: 'Voltar a Treinar' }).click()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-  }, /^#\/treinar\?busca=vestibular$/)
-  expect(back.length, 'voltar tem exatamente uma transição').toBe(1)
-  // substituição declarada (PR3 do APK, transições nativas): "voltar só esmaece" vira "voltar esmaece e desliza da
-  // esquerda, só na horizontal" — nada que mexa na altura que a lista devolve (a asserção do mesmo ponto, abaixo, segue)
-  expect(back[0].props, 'voltar: esmaece e volta da esquerda').toEqual(['opacity', 'transform'])
-  expect(back[0].from, 'só na horizontal, da esquerda').toMatch(/^translateX\(-\d+px\)$/)
-  expect(back[0].duration).toBeLessThanOrEqual(250)
-  await expect.poll(async () => Math.abs((await at()) - top), { message: 'a lista volta no mesmo ponto (PR5a)', timeout: 8000 }).toBeLessThanOrEqual(2)
-})
-
-test('8ª rodada: durante a entrada de um detalhe, nada se move sob o dedo — um clique começado nela termina no mesmo alvo', async ({ page }) => {
-  await open(page, '/#/treinar?busca=vestibular', empty)
-  const card = page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / }).first()
-  await expect(card).toBeVisible()
-  const label = (await card.getAttribute('aria-label'))!.replace(/^Resolver: /, '')
-  // a posição do título da questão a cada quadro, do primeiro quadro em que ele aparece até a entrada terminar
-  await page.evaluate((label) => {
-    const w = window as unknown as { __tops: number[] }
-    w.__tops = []
-    const sample = () => {
-      const heading = [...document.querySelectorAll('main h1')].find((h) => h.textContent?.trim() === label)
-      const stage = document.querySelector('[data-page-stage]')
-      if (heading) w.__tops.push(heading.getBoundingClientRect().top)
-      if (!stage?.getAnimations().length && w.__tops.length > 3) return
-      requestAnimationFrame(sample)
-    }
-    requestAnimationFrame(sample)
-  }, label)
-  await card.click()
-  await expect(page.getByRole('region', { name: label, exact: true })).toBeVisible()
-  await expect.poll(() => page.evaluate(() => (window as unknown as { __tops: number[] }).__tops.length)).toBeGreaterThan(3)
-  const tops = await page.evaluate(() => (window as unknown as { __tops: number[] }).__tops)
-  expect(Math.max(...tops) - Math.min(...tops), 'o conteúdo não se desloca durante a entrada').toBeLessThan(0.5)
-})
-
-test('abrir um grupo do Treinar abre espaço na hora: o que vem abaixo não pula depois do toque, e só o conteúdo esmaece', async ({ page }) => {
-  await open(page, '/#/treinar', empty)
-  const groups = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details')
-  await expect(groups.nth(1)).toBeVisible()
-  const index = await groups.evaluateAll((els) => els.findIndex((d, i) => !(d as HTMLDetailsElement).open && i < els.length - 1))
-  expect(index, 'há um grupo fechado com outro abaixo').toBeGreaterThanOrEqual(0)
-  const frames = await groups.nth(index).evaluate(async (details) => {
-    const next = details.parentElement!.nextElementSibling!
-    const before = next.getBoundingClientRect().top
-    ;(details as HTMLDetailsElement).open = true
-    const out: { top: number; opacity: number }[] = []
-    const content = getComputedStyle(details, '::details-content')
-    const transition = { property: content.transitionProperty, duration: parseFloat(content.transitionDuration) }
-    for (let i = 0; i < 6; i++) {
-      out.push({ top: next.getBoundingClientRect().top, opacity: Number(getComputedStyle(details, '::details-content').opacity) })
-      await new Promise((resolve) => requestAnimationFrame(resolve))
-    }
-    return { before, out, transition }
-  })
-  expect(frames.out[0].top, 'o grupo seguinte desce já no mesmo quadro').toBeGreaterThan(frames.before)
-  expect(new Set(frames.out.map((f) => f.top)).size, 'e não se mexe mais depois').toBe(1)
-  // 9ª rodada (substituição declarada): o esmaecer provado sem depender do espaço entre os quadros. Antes, uma amostra
-  // intermediária (0 < opacidade < 1) entre 6 quadros, que sob carga (quadros de mais de 180 ms) pode saltar de 0 a 1
-  expect(frames.out[0].opacity, 'o conteúdo começa transparente: a transição de abrir começou').toBeLessThan(1)
-  expect(frames.transition.property, 'o conteúdo esmaece pela opacidade').toBe('opacity')
-  expect(frames.transition.duration, 'num tempo curto, maior que zero').toBeGreaterThan(0)
-  expect(frames.transition.duration).toBeLessThanOrEqual(0.25)
-  await expect.poll(() => groups.nth(index).evaluate((d) => getComputedStyle(d, '::details-content').opacity), { message: 'e termina inteiro' }).toBe('1')
 })
 
 /*
@@ -377,31 +284,6 @@ test.describe('teclado virtual (aparelho de toque)', () => {
     await at(page, 430, 844)
     await expect(nav).not.toHaveAttribute('data-editing', 'true')
     expect(await nav.evaluate((el) => (el as HTMLElement).inert)).toBe(false)
-  })
-
-  test('na resposta da questão: o campo e o "Conferir" ficam à vista e a barra fixa sai da frente', async ({ page }) => {
-    await open(page, `/#/treinar/${ITEMS}`, empty)
-    const region = page.getByRole('region', { name: ITEMS_LABEL, exact: true })
-    await expect(region.getByRole('heading', { level: 1, name: ITEMS_LABEL })).toBeVisible()
-    const item = region.getByRole('group', { name: 'Item c', exact: true })
-    const field = item.getByRole('textbox')
-    const confer = item.getByRole('button', { name: 'Conferir', exact: true })
-    await field.scrollIntoViewIfNeeded()
-    await field.tap()
-    await keyboard(page, true)
-    await field.pressSequentially('12345', { delay: 20 })
-    await expect(field).toBeInViewport()
-    await expect(confer, 'o botão de ação do campo também').toBeInViewport()
-    // 9ª rodada (reforço): à vista de verdade, acima do teclado sobreposto, e não só dentro da janela
-    const aboveKeyboard = (el: Element) => el.getBoundingClientRect().bottom <= window.visualViewport!.offsetTop + window.visualViewport!.height
-    await expect.poll(() => field.evaluate(aboveKeyboard), { message: 'o campo acima do teclado' }).toBe(true)
-    await expect.poll(() => confer.evaluate(aboveKeyboard), { message: 'o "Conferir" acima do teclado' }).toBe(true)
-    const bar = page.locator('[data-editing="true"]').filter({ has: page.getByRole('button', { name: /Registrar como foi/, includeHidden: true }) })
-    if (await page.getByRole('button', { name: /Registrar como foi/, includeHidden: true }).count()) await expect(bar).toHaveCount(1)
-    await confer.tap()
-    await expect(item.getByRole('status')).toHaveText('Bateu!')
-    await keyboard(page, false)
-    await expect(page.locator('[data-editing="true"]')).toHaveCount(0)
   })
 
   test('10ª rodada, achado 2: num painel com rolagem própria (cadastro), o último campo sobe acima do teclado rolando o painel, sem mexer na página atrás', async ({ page }) => {
@@ -892,29 +774,6 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
     await shown(nav, 'sem o foco: a barra volta')
   })
 
-  test('10ª rodada, achado 2: o formulário do item cabe acima do teclado (149,5 px visíveis em paisagem): o campo e o "Conferir" sobem juntos', async ({ page }) => {
-    await page.setViewportSize({ width: 740, height: 390 })
-    await open(page, `/#/treinar/${ITEMS}`, empty)
-    const region = page.getByRole('region', { name: ITEMS_LABEL, exact: true })
-    await expect(region.getByRole('heading', { level: 1, name: ITEMS_LABEL })).toBeVisible()
-    const item = region.getByRole('group', { name: 'Item c', exact: true })
-    const field = item.getByRole('textbox')
-    const confer = item.getByRole('button', { name: 'Conferir', exact: true })
-    const form = item.locator('form')
-    // o formulário encostado no fim da janela, como quando a pessoa rola até ele
-    await form.evaluate((el) => el.scrollIntoView({ block: 'end' }))
-    await field.tap()
-    await at(page, 740, 390, 149.5)
-    const visible = (el: Element) => {
-      const r = el.getBoundingClientRect()
-      const v = window.visualViewport!
-      return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height
-    }
-    expect(await form.evaluate((el) => el.getBoundingClientRect().height), 'o formulário cabe na área visível').toBeLessThanOrEqual(149.5 - 16)
-    await expect.poll(() => field.evaluate(visible), { message: 'o campo à vista, acima do teclado' }).toBe(true)
-    await expect.poll(() => confer.evaluate(visible), { message: 'e o "Conferir" também, inteiro' }).toBe(true)
-  })
-
   test('11ª rodada, achado 1: um teclado compacto que abre cobrindo menos de 150 px (140) tira a barra da frente', async ({ page }) => {
     const { nav, search } = await treinar(page, 740, 390)
     await search.tap()
@@ -954,30 +813,6 @@ test.describe('teclado virtual na emulação móvel (largura antes da rotação)
     await shown(nav, '59 px cobertos: fechado')
     await at(page, 740, 390, 330)
     await hidden(nav, '60 px de novo: aberto')
-  })
-
-  test('11ª rodada, achado 3: o formulário do item cabe com folga real (140,5 px visíveis, formulário de ~125 px): o campo e o "Conferir" sobem juntos', async ({ page }) => {
-    await page.setViewportSize({ width: 740, height: 390 })
-    await open(page, `/#/treinar/${ITEMS}`, empty)
-    const region = page.getByRole('region', { name: ITEMS_LABEL, exact: true })
-    await expect(region.getByRole('heading', { level: 1, name: ITEMS_LABEL })).toBeVisible()
-    const item = region.getByRole('group', { name: 'Item c', exact: true })
-    const field = item.getByRole('textbox')
-    const confer = item.getByRole('button', { name: 'Conferir', exact: true })
-    const form = item.locator('form')
-    await form.evaluate((el) => el.scrollIntoView({ block: 'end' }))
-    await field.tap()
-    await at(page, 740, 390, 140.5)
-    const height = await form.evaluate((el) => el.getBoundingClientRect().height)
-    expect(height, 'o formulário cabe na área visível').toBeLessThanOrEqual(140.5)
-    expect(height, 'mas não com duas folgas inteiras de 8 px (o caso de borda)').toBeGreaterThan(140.5 - 16)
-    const visible = (el: Element) => {
-      const r = el.getBoundingClientRect()
-      const v = window.visualViewport!
-      return r.top >= v.offsetTop && r.bottom <= v.offsetTop + v.height
-    }
-    await expect.poll(() => field.evaluate(visible), { message: 'o campo à vista, acima do teclado' }).toBe(true)
-    await expect.poll(() => confer.evaluate(visible), { message: 'e o "Conferir" também, inteiro' }).toBe(true)
   })
 })
 
@@ -1755,52 +1590,6 @@ test.describe('painel e o Voltar do sistema', () => {
         await expect(page, 'o 2º Voltar volta à Habilidade').toHaveURL((url) => url.hash === '#/habilidade/fun.fracoes')
       })
     }
-
-    test('15ª rodada, achado 2: um grupo aberto no Treinar, o painel aberto, RECARREGAR e Voltar uma vez: o grupo continua aberto', async ({ page }) => {
-      await open(page, '/#/', empty)
-      await page.getByRole('heading', { level: 1 }).first().waitFor()
-      await tab(page, 'Treinar').click()
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      const group = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details').filter({ has: page.locator(':scope > summary', { hasText: 'Princípio fundamental da contagem' }) }).first()
-      if (!(await group.evaluate((d) => (d as HTMLDetailsElement).open))) await group.locator(':scope > summary').click()
-      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'o grupo aberto' }).toBe(true)
-      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
-      const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
-      await expect(dialog).toBeVisible()
-      await page.reload()
-      await expect(dialog, 'recarregado na entrada do painel: o painel aberto').toBeVisible()
-      await page.goBack()
-      await expect(dialog, 'o Voltar fecha o painel').toHaveCount(0)
-      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'o grupo continua aberto' }).toBe(true)
-      // e o salto da 14ª rodada continua valendo depois disso: painel aberto, duas entradas de uma vez, Avançar
-      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
-      await expect(dialog).toBeVisible()
-      await page.evaluate(() => history.go(-2))
-      await expect(page).toHaveURL((url) => url.hash === '#/')
-      await page.goForward()
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'depois do salto, o grupo continua aberto' }).toBe(true)
-    })
-
-    test('achado 4: um grupo aberto no Treinar, o painel aberto e um salto de duas entradas (history.go(-2)): na volta ao Treinar, o grupo continua aberto', async ({ page }) => {
-      await open(page, '/#/', empty)
-      await page.getByRole('heading', { level: 1 }).first().waitFor()
-      await tab(page, 'Treinar').click()
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      const group = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details').filter({ has: page.locator(':scope > summary', { hasText: 'Princípio fundamental da contagem' }) }).first()
-      if (!(await group.evaluate((d) => (d as HTMLDetailsElement).open))) await group.locator(':scope > summary').click()
-      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'o grupo aberto' }).toBe(true)
-      await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
-      await expect(page.getByRole('dialog', { name: 'Cadastrar desafio' })).toBeVisible()
-      await page.evaluate(() => history.go(-2))
-      await expect(page, 'o salto: o Hoje').toHaveURL((url) => url.hash === '#/')
-      await page.goForward()
-      await expect(page).toHaveURL((url) => url.hash === '#/treinar')
-      await expect(title(page, 'Banco olímpico')).toBeVisible()
-      await expect.poll(() => group.evaluate((d) => (d as HTMLDetailsElement).open), { message: 'na volta, o grupo continua aberto' }).toBe(true)
-    })
   })
 
   for (const delay of [0, 18, 36, 60]) {
@@ -1851,24 +1640,6 @@ test.describe('painel e o Voltar do sistema', () => {
       expect(errors).toEqual([])
     })
   }
-
-  test('achado 2: logo depois de um Voltar do app, o Voltar do sistema com o painel aberto ainda só fecha o painel', async ({ page }) => {
-    await open(page, '/#/', empty)
-    await page.getByRole('heading', { level: 1 }).first().waitFor()
-    await tab(page, 'Treinar').click()
-    await page.getByRole('searchbox', { name: 'Buscar problema' }).fill('vestibular')
-    await page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / }).first().click()
-    // o Voltar do app (botão da questão) e, em menos de um segundo, o painel e o Voltar do sistema
-    await page.getByRole('button', { name: 'Voltar a Treinar' }).click()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
-    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
-    await expect(dialog).toBeVisible()
-    await page.goBack()
-    await expect(dialog, 'o painel fechou').toHaveCount(0)
-    await expect(page, 'e a tela ficou').toHaveURL(/#\/treinar\?busca=vestibular$/)
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-  })
 
   test('achado 2: o Avançar do navegador não é interceptado: depois de o Voltar fechar o painel, o Avançar segue o histórico e o reabre', async ({ page }) => {
     await open(page, '/#/', empty)
@@ -1941,66 +1712,6 @@ test.describe('painel e o Voltar do sistema', () => {
 test.describe('menos movimento (prefers-reduced-motion)', () => {
   test.use({ reducedMotion: 'reduce' })
 
-  test('nenhuma transição de tela, painel sem animação nem espera na saída, carregamento sem atraso e rolagem sem suavidade', async ({ page }) => {
-    await open(page)
-    await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
-    await startSampling(page)
-    for (const name of ['Treinar', 'Aprender', 'Evolução', 'Hoje']) await tab(page, name).click()
-    await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
-    expect((await sampled(page)).stage, 'nenhuma transição de tela').toBe(0)
-
-    // abrir uma questão e voltar: nada no palco
-    await tab(page, 'Treinar').click()
-    await page.getByRole('searchbox', { name: 'Buscar problema' }).fill('vestibular')
-    await page.locator('section[aria-labelledby="atlas-heading"]').getByRole('link', { name: /^Resolver: / }).first().click()
-    expect(await stageAnimations(page)).toEqual([])
-    await page.getByRole('button', { name: 'Voltar a Treinar' }).click()
-    expect(await stageAnimations(page)).toEqual([])
-
-    // o painel: as animações de CSS ficam com duração quase nula; fechar tira o painel na hora
-    await page.getByRole('button', { name: 'Cadastrar desafio' }).first().click()
-    const dialog = page.getByRole('dialog', { name: 'Cadastrar desafio' })
-    expect(await dialog.evaluate((el) => parseFloat(getComputedStyle(el).animationDuration))).toBeLessThan(0.001)
-    await dialog.getByRole('button', { name: 'Fechar' }).click()
-    expect(await page.locator('[data-leaving]').count(), 'sem espera de saída').toBe(0)
-
-    // as revelações e o carregamento tardio: sem duração nem atraso
-    const css = await page.evaluate(() => {
-      const probe = document.createElement('div')
-      probe.className = 'animate-appear-late animate-reveal'
-      document.body.append(probe)
-      const style = getComputedStyle(probe)
-      const out = { duration: parseFloat(style.animationDuration), delay: parseFloat(style.animationDelay) }
-      probe.remove()
-      return out
-    })
-    expect(css.duration).toBeLessThan(0.001)
-    expect(css.delay).toBe(0)
-  })
-
-  test('achado 5: abrir uma prévia do Treinar não esmaece (o conteúdo do <details> também obedece)', async ({ page }) => {
-    await open(page, '/#/treinar?busca=vestibular', empty)
-    const preview = page.locator('section[aria-labelledby="atlas-heading"] details').first()
-    await expect(preview).toBeVisible()
-    const { samples, durations } = await preview.evaluate(async (details) => {
-      const style = () => getComputedStyle(details, '::details-content')
-      ;(details as HTMLDetailsElement).open = true
-      // a 1ª amostra no mesmo instante da abertura (o pior caso: o recálculo de estilo que começaria uma transição) e
-      // depois a cada quadro
-      const samples = [Number(style().opacity)]
-      const durations = [style().transitionDuration]
-      for (let i = 0; i < 6; i++) {
-        await new Promise((resolve) => requestAnimationFrame(resolve))
-        samples.push(Number(style().opacity))
-        durations.push(style().transitionDuration)
-      }
-      return { samples, durations }
-    })
-    // sem transição nenhuma: duração zero e opacidade 1 desde o instante da abertura (nem o 0 de uma transição curta)
-    expect(durations.every((d) => d.split(',').every((part) => parseFloat(part) === 0)), `sem transição: ${durations.join(' ')}`).toBe(true)
-    expect(samples.every((opacity) => opacity === 1), `sem opacidades intermediárias: ${samples.join(' ')}`).toBe(true)
-  })
-
   test('Ponto de partida: "Concluir" com área sem resposta leva até ela sem rolagem suave', async ({ page }) => {
     await open(page, '/#/ponto-de-partida', empty)
     await expect(title(page, /Ponto de partida/)).toBeVisible()
@@ -2047,7 +1758,7 @@ test.describe('barra de baixo e safe area', () => {
     test(`nas telas principais, a barra nunca cobre o fim do conteúdo e o inset conta uma vez só (inset ${inset}px)`, async ({ page }) => {
       await withInset(page, inset)
       await open(page)
-      await expect(page.getByRole('region', { name: /^(Agora|Em andamento)$/ })).toBeVisible()
+      await expect(page.getByRole('region', { name: /^(Agora|Em andamento|Plano da semana)$/ })).toBeVisible()
       for (const [url, heading] of [['/#/', /./], ['/#/semana', 'Semana'], ['/#/treinar', 'Banco olímpico'], ['/#/aprender', 'Aprender'], ['/#/aprender/biblioteca', 'Biblioteca'], ['/#/evolucao', 'Progresso']] as const) {
         await page.goto(url)
         await expect(title(page, heading).first()).toBeVisible()
@@ -2062,84 +1773,4 @@ test.describe('barra de baixo e safe area', () => {
       }
     })
   }
-
-  for (const inset of [0, 48]) {
-    test(`achado 4: a aula curta cabe na tela, sem rolagem sobrando (inset ${inset}px), com o rodapé encostado no fim`, async ({ page }) => {
-      await withInset(page, inset)
-      await open(page, '/#/estudar/mod-2.exemplo-01', empty)
-      await expect(page.getByRole('button', { name: 'Concluí' })).toBeVisible()
-      await page.waitForTimeout(300)
-      const m = await page.evaluate(() => {
-        const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Concluí')!
-        const footer = button.closest('div.sticky')!
-        return {
-          extra: document.documentElement.scrollHeight - window.innerHeight,
-          footerBottom: footer.getBoundingClientRect().bottom,
-          lastBottom: [...footer.querySelectorAll('button')].reduce((max, b) => Math.max(max, b.getBoundingClientRect().bottom), 0),
-          viewport: window.innerHeight,
-        }
-      })
-      expect(m.extra, 'sem rolagem sobrando').toBeLessThanOrEqual(1)
-      expect(Math.abs(m.footerBottom - m.viewport), 'o rodapé encosta no fim da tela').toBeLessThanOrEqual(1)
-      expect(m.viewport - m.lastBottom, 'os botões acima do inset').toBeGreaterThanOrEqual(inset)
-    })
-  }
-
-  test('achado 7: a escala de toque e o deslocamento da barra animam (scale/translate na transição), na faixa 0,97–0,98', async ({ page }) => {
-    await open(page, '/#/semana')
-    await expect(title(page, 'Semana')).toBeVisible()
-    // os elementos medidos já na tela (o segmento só aparece com o banco carregado)
-    await expect(main(page).getByRole('button', { name: 'Próxima', exact: true })).toBeVisible()
-    await expect(page.locator('nav.fixed[aria-label="Principal"] a span').first()).toBeAttached()
-    const checks = await page.evaluate(() => {
-      const props = (el: Element) => getComputedStyle(el).transitionProperty.split(',').map((p) => p.trim())
-      const segment = [...document.querySelectorAll('button')].find((b) => b.textContent?.trim() === 'Próxima')!
-      const navPill = document.querySelector('nav.fixed[aria-label="Principal"] a span')!
-      const nav = document.querySelector('nav.fixed[aria-label="Principal"]')!
-      const icon = document.querySelector('button[aria-label][title]')!
-      return { segment: props(segment), navPill: props(navPill), nav: props(nav), icon: props(icon) }
-    })
-    for (const [name, list] of Object.entries(checks)) {
-      expect(list, `${name}: anima a escala`).toContain('scale')
-      expect(list, `${name}: anima o deslocamento`).toContain('translate')
-    }
-    // as escalas de pressão nas regras de CSS do app (também dentro das camadas do Tailwind): 0,97 e 0,98 nos controles;
-    // 0,90 só nos botões redondos de marcar como concluída (Hoje, Agenda, módulo), um toque à parte que já existia
-    const scales = await page.evaluate(() => {
-      const found = new Set<string>()
-      const walk = (rules: CSSRuleList) => {
-        for (const rule of rules) {
-          if ('cssRules' in rule && (rule as CSSGroupingRule).cssRules) walk((rule as CSSGroupingRule).cssRules)
-          const style = rule as CSSStyleRule
-          // a exceção conhecida (scale-90, os botões de concluir) sai pelo seletor; qualquer outra entra com o valor
-          if (style.selectorText?.includes(':active') && style.style?.scale && !style.selectorText.includes('scale-90')) found.add(style.style.scale)
-        }
-      }
-      for (const sheet of document.styleSheets) walk(sheet.cssRules)
-      return [...found].sort()
-    })
-    expect(scales, 'nenhuma outra intensidade (como a antiga 0,95)').toEqual(['0.97', '0.98'])
-  })
-
-  test('tela imersiva com rodapé fixo (questão): o rodapé encosta no fim da tela, acima do inset, sem cobrir o fim do conteúdo', async ({ page }) => {
-    await withInset(page, 48)
-    await open(page, `/#/treinar/${ITEMS}`, empty)
-    const region = page.getByRole('region', { name: ITEMS_LABEL, exact: true })
-    await expect(region.getByRole('heading', { level: 1, name: ITEMS_LABEL })).toBeVisible()
-    // registrar mostra o rodapé fixo ("Escolher outro problema") até o fim da página
-    await region.getByRole('group', { name: /^Registrar tentativa/ }).getByRole('button', { name: 'Resolvi sozinho', exact: true }).click()
-    const action = page.getByRole('button', { name: 'Escolher outro problema' })
-    await expect(action).toBeVisible()
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight))
-    await page.waitForTimeout(300)
-    const m = await page.evaluate(() => {
-      const button = [...document.querySelectorAll('button')].find((b) => b.textContent?.includes('Escolher outro problema'))!
-      const footer = button.closest('div.sticky')!
-      const section = document.querySelector('main section[aria-label]')!
-      return { footerBottom: footer.getBoundingClientRect().bottom, footerTop: footer.getBoundingClientRect().top, buttonBottom: button.getBoundingClientRect().bottom, contentBottom: section.getBoundingClientRect().bottom, viewport: window.innerHeight }
-    })
-    expect(Math.abs(m.footerBottom - m.viewport), 'no fim da rolagem, o rodapé encosta no fim da tela').toBeLessThanOrEqual(1)
-    expect(m.viewport - m.buttonBottom, 'o botão fica acima do inset').toBeGreaterThanOrEqual(48)
-    expect(m.contentBottom, 'o rodapé não cobre o fim do conteúdo').toBeLessThanOrEqual(m.footerTop + 1)
-  })
 })

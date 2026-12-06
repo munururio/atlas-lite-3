@@ -5,12 +5,12 @@ const weekChunk = /\/assets\/WeekPage-[^/]+\.js$/
 const savedData = (page: Page) => page.evaluate(() => Object.fromEntries(Object.entries(localStorage)))
 
 async function openBrokenWeek(page: Page) {
-  await page.goto('/#/estudar/mod-1.resumo')
-  const note = page.getByRole('textbox', { name: 'Nota (opcional)' })
-  await note.fill('Rever os exemplos')
-  await note.blur()
+  await page.goto('/#/configuracoes')
+  await expect(page.getByRole('heading', { level: 1 })).toBeVisible()
+  // um dado gravado antes da falha (o Atlas Lite não traz aulas para anotar: um item próprio no localStorage basta)
+  await page.evaluate(() => localStorage.setItem('atlas.e2e.nota', 'Rever os exemplos'))
   const before = await savedData(page)
-  expect(before['atlas.state.v1'], 'a nota está gravada antes da falha').toContain('Rever os exemplos')
+  expect(before['atlas.e2e.nota'], 'a nota está gravada antes da falha').toBe('Rever os exemplos')
 
   await page.route(weekChunk, (route) => route.abort())
   await page.goto('/#/semana')

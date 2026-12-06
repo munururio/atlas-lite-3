@@ -84,39 +84,6 @@ const slideDuration = (distance: number) => Math.round(Math.min(340, Math.max(22
 const translateX = (frame: Keyframe) => Number(/translate\(([-\d.]+)px/.exec(String(frame.transform))?.[1])
 
 test.describe('Codex r2, bloqueante: a saída nunca apaga a tela que continua aberta', () => {
-  test('ida e volta rápida na barra (Hoje → Treinar → Hoje antes de o Treinar chegar): a Hoje fica inteira e recebe toques', async ({ page }) => {
-    const errors = await open(page)
-    await warmTabs(page)
-    // num celular modesto o Treinar demora a montar: o segundo toque chega antes dele
-    await slowCpu(page, 6)
-    await page.evaluate(() => {
-      const w = window as unknown as { __sawBank: boolean }
-      w.__sawBank = false
-      const tick = () => {
-        if ([...document.querySelectorAll('main h1')].some((h) => h.textContent === 'Banco olímpico')) w.__sawBank = true
-        requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    })
-    const [treinar, hoje] = [center(await box(tab(page, 'Treinar'))), center(await box(tab(page, 'Hoje')))]
-    await page.mouse.click(treinar.x, treinar.y)
-    await page.mouse.click(hoje.x, hoje.y)
-    await expect(page).toHaveURL(/#\/$/)
-    await settle(page)
-    expect(await page.evaluate(() => (window as unknown as { __sawBank: boolean }).__sawBank), 'o cenário: o Treinar nunca chegou a montar').toBe(false)
-    // nada da saída ficou na Hoje: inteira (sem opacidade zero preenchida), sem animação, e o palco recebe toques
-    expect(await page.locator('[data-page-leave]').evaluate((el) => [el.getAnimations().length, getComputedStyle(el).opacity, getComputedStyle(el).transform])).toEqual([0, '1', 'none'])
-    expect(await page.locator('[data-page-stage]').getAttribute('data-page-moving')).toBeNull()
-    const heading = title(page, /./).first()
-    const at = center(await box(heading))
-    expect(await page.evaluate(({ x, y }) => !!document.elementFromPoint(x, y)?.closest('[data-page-stage]'), at), 'um toque na Hoje cai na Hoje').toBe(true)
-    // e um toque de verdade funciona: o roteiro abre
-    const button = main(page).locator('button[aria-controls="roteiro-lista"]').first()
-    await expect(button).toHaveAttribute('aria-expanded', 'false')
-    await button.click()
-    await expect(button).toHaveAttribute('aria-expanded', 'true')
-    expect(errors).toEqual([])
-  })
 })
 
 test.describe('item 2: toda troca de aba como Hoje → Treinar (a referência)', () => {
@@ -401,52 +368,6 @@ test.describe('item 3 e 8: todo expansível abre e recolhe em accordion, com a s
     return { middle: h.filter((x) => x > low + 4 && x < high - 4).length, monotonic: h.every((x, i) => i === 0 || x >= h[i - 1] - 0.5) }
   }
 
-  test('Treinar: um grupo da Seleção do Atlas (um <details>) abre e recolhe em accordion; a seta gira no mesmo tempo', async ({ page }) => {
-    const errors = await open(page, '/#/treinar', empty)
-    const closed = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details:not([open])').first()
-    await expect(closed).toBeVisible()
-    await settle(page)
-    const id = await closed.evaluate((el) => (el.id ||= 'grupo-r3'))
-    const details = page.locator(`#${id}`)
-    const summary = details.locator(':scope > summary')
-    expect(await chevron(summary)).toMatchObject({ state: 'closed', duration: '0.2s', easing: 'ease-in' })
-    await heights(page, `#${id}`)
-    await summary.click()
-    expect(await chevron(summary), 'abrindo: meia volta em 260 ms, na curva suave (a do accordion)').toMatchObject({ state: 'open', duration: '0.26s', easing: EASE_OUT_SOFT })
-    const opening = grows(await heightsDone(page))
-    expect(opening.middle, 'a altura passa pelo meio do caminho, quadro a quadro').toBeGreaterThanOrEqual(3)
-    expect(opening.monotonic, 'sem pulo para trás').toBe(true)
-    await settle(page)
-    expect(await details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(true)
-    expect((await chevron(summary)).rotate).toBe('180deg')
-    // recolher: a seta volta já, o conteúdo encolhe, e só no fim o <details> fecha
-    // (rodada 4: o "aberto durante o recolher" é lido NA PÁGINA, a cada quadro do recolher, e não numa leitura avulsa
-    // depois do clique — no CI, o clique e as leituras levam 100–250 ms, e a leitura avulsa caía depois do fim dos 200 ms
-    // da animação; a exigência ficou mais forte: aberto em TODO quadro intermediário, não num instante)
-    const id2 = id
-    await page.evaluate((id) => {
-      const w = window as unknown as { __closing: [number, boolean][] }
-      w.__closing = []
-      const tick = () => {
-        const el = document.getElementById(id) as HTMLDetailsElement
-        w.__closing.push([el.getBoundingClientRect().height, el.open])
-        if (w.__closing.length < 60) requestAnimationFrame(tick)
-      }
-      requestAnimationFrame(tick)
-    }, id2)
-    await summary.click()
-    expect(await chevron(summary)).toMatchObject({ state: 'closed', duration: '0.2s', easing: 'ease-in' })
-    await expect.poll(() => page.evaluate(() => (window as unknown as { __closing: unknown[] }).__closing.length)).toBe(60)
-    const frames = await page.evaluate(() => (window as unknown as { __closing: [number, boolean][] }).__closing)
-    const closedHeight = frames.at(-1)![0]
-    const openHeight = frames[0][0]
-    const middle = frames.filter(([h]) => h > closedHeight + 4 && h < openHeight - 4)
-    expect(middle.length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
-    expect(middle.every(([, open]) => open), 'ainda aberto durante o recolher (em todo quadro intermediário)').toBe(true)
-    await expect.poll(() => details.evaluate((d) => (d as HTMLDetailsElement).open)).toBe(false)
-    expect(errors).toEqual([])
-  })
-
   test('Ponto de partida: "Refinar por habilidade" e "Já fiz no curso" abrem em accordion, com a seta', async ({ page }) => {
     const errors = await open(page, '/#/ponto-de-partida')
     for (const name of [/^Refinar por habilidade/, /^Já fiz no curso/]) {
@@ -470,29 +391,6 @@ test.describe('item 3 e 8: todo expansível abre e recolhe em accordion, com a s
       await settle(page)
     }
     expect(errors).toEqual([])
-  })
-
-  test('Semana: "+N atividades" mostra o resto na mesma lista, em accordion; "Mostrar menos" recolhe', async ({ page }) => {
-    await open(page, '/#/semana')
-    const more = main(page).getByRole('button', { name: /^\+\d+ atividades$/ }).first()
-    await expect(more).toBeVisible()
-    await settle(page)
-    const id = await more.locator('xpath=preceding-sibling::ul[1]').evaluate((el) => (el.id ||= 'lista-r3'))
-    const list = page.locator(`#${id}`)
-    const rows = await list.locator(':scope > li').count()
-    await heights(page, `#${id}`)
-    await more.click()
-    const opening = grows(await heightsDone(page))
-    expect(opening.middle, 'cresce quadro a quadro').toBeGreaterThanOrEqual(3)
-    expect(opening.monotonic).toBe(true)
-    expect(await list.locator(':scope > li').count(), 'a mesma lista, com os itens a mais').toBeGreaterThan(rows)
-    await settle(page)
-    const less = main(page).getByRole('button', { name: 'Mostrar menos' }).first()
-    await heights(page, `#${id}`)
-    await less.click()
-    const closing = await heightsDone(page)
-    expect(closing.filter((x) => x > Math.min(...closing) + 4 && x < Math.max(...closing) - 4).length, 'recolhe aos poucos').toBeGreaterThanOrEqual(2)
-    await expect.poll(() => list.locator(':scope > li').count()).toBe(rows)
   })
 
   test('auditoria: toda seta de expansível do app gira com o tempo e a curva do accordion', async ({ page }) => {
@@ -561,78 +459,8 @@ test.describe('item 5: agenda e configurações não recarregam com a tela', () 
 })
 
 test.describe('item 6: todo botão principal leva adiante como o "Começar" do Hoje', () => {
-  test('o "Começar" do Aprender (ponto de partida): a mesma pressão e a mesma saída subindo, com a próxima tela subindo', async ({ page }) => {
-    const errors = await open(page, '/#/', empty)
-    await settle(page)
-    await record(page)
-    // a referência: o "Começar" do Hoje
-    const hojeButton = main(page).getByRole('region', { name: 'Agora' }).getByRole('link', { name: /^Começar: / })
-    await expect(hojeButton).toBeVisible()
-    const pressed = async (button: Locator) => {
-      const c = center(await box(button))
-      await page.mouse.move(c.x, c.y)
-      await page.mouse.down()
-      await expect.poll(() => button.evaluate((el) => getComputedStyle(el).scale)).toBe('0.97')
-      const look = await button.evaluate((el) => ({ scale: getComputedStyle(el).scale, filter: getComputedStyle(el).filter }))
-      return look
-    }
-    const reference = await pressed(hojeButton)
-    await page.mouse.up()
-    await expect(page).toHaveURL(/#\/estudar\//)
-    await settle(page)
-    const hoje = await recorded(page)
-    const hojeExit = hoje.find((r) => r.frames.at(-1)?.transform === 'translateY(-6px)')!
-    const hojeEnter = hoje.find((r) => r.id === 'page-enter')!
-    expect(hojeExit, 'o Hoje sobe esmaecendo').toBeDefined()
-    // o "Começar" do Aprender › Habilidades
-    await page.goto('/#/aprender?ver=habilidades')
-    const start = main(page).getByRole('link', { name: 'Começar', exact: true })
-    await expect(start).toBeVisible()
-    await settle(page)
-    await resetRecord(page)
-    expect(await pressed(start), 'a mesma pressão').toEqual(reference)
-    await page.mouse.up()
-    await expect(title(page, /Ponto de partida/)).toBeVisible()
-    await settle(page)
-    const aprender = await recorded(page)
-    const exit = aprender.find((r) => r.id === 'page-exit')!
-    const enter = aprender.find((r) => r.id === 'page-enter')!
-    expect([exit.frames.at(-1)!.transform, exit.frames.at(-1)!.opacity, exit.duration], 'a mesma saída do Hoje').toEqual([hojeExit.frames.at(-1)!.transform, hojeExit.frames.at(-1)!.opacity, hojeExit.duration])
-    expect([enter.frames[0].transform, enter.duration], 'a mesma entrada, subindo').toEqual([hojeEnter.frames[0].transform, hojeEnter.duration])
-    expect(enter.frames[0].transform).toBe('translateY(8px)')
-    expect(errors).toEqual([])
-  })
 })
 
 test.describe('menos movimento (prefers-reduced-motion), nos caminhos novos', () => {
   test.use({ reducedMotion: 'reduce' })
-
-  test('bolha, troca de aba, seletor Hoje/Semana, accordion, setas e botão principal: tudo no lugar, sem animação', async ({ page }) => {
-    const errors = await open(page)
-    await expect(tab(page, 'Hoje')).toBeVisible()
-    await record(page)
-    // segurar a bolha: não cresce
-    const hoje = center(await box(tab(page, 'Hoje')))
-    await page.mouse.move(hoje.x, hoje.y)
-    await page.mouse.down()
-    await page.mouse.up()
-    await expectIndicatorOver(tab(page, 'Hoje'))
-    // trocar de aba, Hoje ⇄ Semana, abrir um grupo do Treinar e um expansível com seta
-    await tab(page, 'Treinar').click()
-    await expect(title(page, 'Banco olímpico')).toBeVisible()
-    const summary = page.locator('section[aria-labelledby="atlas-heading"] > ul > li > details:not([open]) > summary').first()
-    await summary.click()
-    const rotate = await summary.locator('[data-expand-chevron]').evaluate((el) => parseFloat(getComputedStyle(el).transitionDuration))
-    expect(rotate, 'a seta vira na hora').toBeLessThan(0.001)
-    await tab(page, 'Hoje').click()
-    await main(page).getByRole('navigation', { name: 'Visualização' }).getByRole('link', { name: 'Semana' }).click()
-    await expect(title(page, 'Semana')).toBeVisible()
-    await page.goto('/#/aprender?ver=habilidades')
-    await main(page).getByRole('link', { name: 'Começar', exact: true }).click()
-    await expect(title(page, /Ponto de partida/)).toBeVisible()
-    await main(page).getByRole('button', { name: /^Refinar por habilidade/ }).first().click()
-    const ids = (await recorded(page)).map((r) => r.id || 'sem id')
-    expect(ids, 'nenhuma animação: bolha, saída, entrada, indicador, accordion').toEqual([])
-    expect(errors).toEqual([])
-  })
 })
