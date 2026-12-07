@@ -23,9 +23,7 @@ function Prerequisites({ module, codeOf }: { module: Module; codeOf: (id: string
   const info = module.prerequisiteInfo ?? module.prerequisites.map((moduleId) => ({ moduleId, source: 'course' as const, reason: '' }))
   if (!info.length) return null
   const list = (source: 'course' | 'inferred') => {
-    const codes = info.filter((p) => p.source === source).map((p) => codeOf(p.moduleId)).filter(Boolean) as string[]
-    // os 4 módulos básicos aparecem como intervalo
-    return codes.length === 4 && codes.join() === 'MOD-1,MOD-8,MOD-9,MOD-10' ? ['MOD-1–MOD-10'] : codes
+    return info.filter((p) => p.source === source).map((p) => codeOf(p.moduleId)).filter(Boolean) as string[]
   }
   const fromCourse = list('course')
   const inferred = list('inferred')
@@ -242,7 +240,7 @@ function ModuleContent({ moduleId }: { moduleId: string }) {
 
       {!module.custom && module.coursePage && (
         <p className="mt-8 text-center text-label text-faint">
-          Do curso, a partir da p. {module.coursePage} · tempos são estimativas do cronograma
+          A partir da p. {module.coursePage} do material · tempos são estimativas
         </p>
       )}
 

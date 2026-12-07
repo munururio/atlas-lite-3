@@ -1,9 +1,8 @@
 /**
  * Configuração local do Atlas.
  *
- * Link geral do curso: opcional. Usado só quando a atividade e o
- * módulo não têm link próprio. Não há valor padrão porque não foi possível
- * conferir uma URL geral; para ativar, crie `.env.local` com
+ * Link geral de material de estudo: opcional. Usado só quando a atividade e o
+ * módulo não têm link próprio. Não há valor padrão; para ativar, crie `.env.local` com
  *   VITE_COURSE_HOME_URL=https://...
  * e reinicie `npm run dev` (ou rode `npm run build`). Só endereços https valem.
  */

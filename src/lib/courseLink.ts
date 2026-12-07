@@ -8,14 +8,14 @@ export interface CourseLink {
   label: string
 }
 
-/** Link mais específico disponível: atividade, módulo (Curso) ou geral configurado. Nunca inventa. */
+/** Link mais específico disponível: atividade, módulo ou geral configurado. Nunca inventa. */
 export function courseLinkFor(
   item: Pick<StudyItem, 'url'> | undefined,
   module: Pick<Module, 'url'> | undefined,
   generalUrl: string | undefined = COURSE_HOME_URL,
 ): CourseLink | undefined {
-  if (item?.url) return { url: item.url, scope: 'item', label: 'Abrir a aula no curso' }
-  if (module?.url) return { url: module.url, scope: 'module', label: 'Materiais do módulo no curso' }
-  if (generalUrl) return { url: generalUrl, scope: 'general', label: 'Abrir o curso' }
+  if (item?.url) return { url: item.url, scope: 'item', label: 'Abrir a aula' }
+  if (module?.url) return { url: module.url, scope: 'module', label: 'Materiais do módulo' }
+  if (generalUrl) return { url: generalUrl, scope: 'general', label: 'Abrir o material' }
   return undefined
 }

@@ -34,7 +34,7 @@ function CourseLinkCard({ link, detail }: { link?: CourseLink; detail: string })
         <MonitorPlay size={20} aria-hidden />
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block text-body-lg text-ink">{link ? link.label : 'Assista no curso'}</span>
+        <span className="block text-body-lg text-ink">{link ? link.label : 'Assista à aula'}</span>
         <span className="mt-0.5 block truncate text-body-sm text-faint">{link ? detail : `${detail} · sem link cadastrado`}</span>
       </span>
       {link && <ExternalLink size={18} className="shrink-0 text-mute" aria-hidden />}

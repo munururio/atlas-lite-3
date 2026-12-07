@@ -23,10 +23,7 @@ export function DataSettings() {
       <Sheet open={dialog === 'about'} onClose={close} title="Sobre os dados">
         <div className="space-y-3 pb-2 text-body-lg leading-relaxed text-mute">
           <p>O Atlas Lite não vem com catálogo de curso: os módulos e as atividades são os que você cria.</p>
-          <p>
-            Tempos são estimativas: o tempo de cada dia do cronograma original divididas pelas atividades daquele dia.
-            Não são a duração real das aulas.
-          </p>
+          <p>Os tempos das atividades são estimativas, não a duração real.</p>
           <p>Nenhum progresso vem pronto. O que você marcar fica só neste navegador.</p>
           <p>Apagar o progresso de matemática não mexe na agenda de provas.</p>
         </div>

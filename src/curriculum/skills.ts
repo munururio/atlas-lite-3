@@ -4,14 +4,12 @@ import type { AreaInfo, Skill } from './types'
  * ─────────────────────────────────────────────────────────────────────────
  *  HABILIDADES DO ATLAS
  * ─────────────────────────────────────────────────────────────────────────
- *  Organização pedagógica própria, pensada para matemática olímpica
- *  (olimpíadas e afins). O que é de cada fonte:
+ *  Organização pedagógica própria, pensada para matemática olímpica:
  *   • nomes, objetivos, pré-requisitos, motivos e pesos: decisão pedagógica
- *     do Atlas (revisável), não do curso;
- *   • `resources`: material de curso que ensina e pratica a habilidade
- *     (vazio no Atlas Lite: nenhum catálogo de curso vem embutido);
+ *     do Atlas (revisável);
+ *   • `resources`: material de estudo que ensina e pratica a habilidade
+ *     (vazio no Atlas Lite: nenhum catálogo vem embutido);
  *   • peso 1 = complementar: útil na escola, mas fora do caminho olímpico.
- *  Nenhum enunciado ou solução do curso é copiado.
  * ─────────────────────────────────────────────────────────────────────────
  */
 

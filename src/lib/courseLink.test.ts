@@ -3,16 +3,16 @@ import { httpsUrl } from '../config'
 import { courseLinkFor } from './courseLink'
 
 describe('courseLinkFor', () => {
-  const general = 'https://exemplo.invalid/curso'
+  const general = 'https://exemplo.invalid/material'
 
   it('usa o link mais específico disponível', () => {
     expect(courseLinkFor({ url: 'https://a.invalid/aula' }, { url: 'https://a.invalid/mod' }, general)?.scope).toBe('item')
     expect(courseLinkFor({}, { url: 'https://a.invalid/mod' }, general)).toMatchObject({
       scope: 'module',
       url: 'https://a.invalid/mod',
-      label: 'Materiais do módulo no curso',
+      label: 'Materiais do módulo',
     })
-    expect(courseLinkFor({}, {}, general)).toMatchObject({ scope: 'general', url: general })
+    expect(courseLinkFor({}, {}, general)).toMatchObject({ scope: 'general', url: general, label: 'Abrir o material' })
   })
 
   it('sem link cadastrado nem configurado, não inventa nenhum', () => {
